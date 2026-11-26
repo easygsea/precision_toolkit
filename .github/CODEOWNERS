@@ -1,0 +1,9 @@
+/.github/workflows/ @easygsea
+/.github/hooks/ @easygsea
+/.github/CODEOWNERS @easygsea
+/deployment/bamboo/ @easygsea
+/.pre-commit/ @easygsea
+/.pre-commit-config.yaml @easygsea
+/.semgrep/ @easygsea
+/commit-message.yaml @easygsea
+/src/check.sh @easygsea
