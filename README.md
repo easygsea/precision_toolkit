@@ -21,6 +21,7 @@ Every push to Bitbucket triggers the automated Bamboo build and verification pla
 Together, these checks help detect regressions, flag potential security issues, and verify toolkit functionality and workflow integration before deployment.
 
 See [Developer Setup](#developer-setup) for relevant commands and key configuration files.
+For GitHub issue-driven agent work and the Bitbucket handoff, see [Agent-Assisted Development](docs/agent-assisted-development.md).
 
 ## Continuous Delivery
 
@@ -103,7 +104,7 @@ amd64, arm64v8, ppc64le, s390x ([more info](https://github.com/docker-library/of
    To get a specific version, use:
 
    ```bash
-   apptainer pull docker://quay.io/easygsea/precision_toolkit:v1.4.3
+   apptainer pull docker://quay.io/easygsea/precision_toolkit:v1.5.0
    ```
 
 2. Run specific tools inside the container. Example:
