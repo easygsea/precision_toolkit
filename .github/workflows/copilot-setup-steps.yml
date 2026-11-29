@@ -20,6 +20,7 @@ jobs:
         with:
           enable-cache: true
           version: "0.13.5"
+          python-version: "3.13"
       - name: Install Python dependencies
         run: uv sync --locked --group dev
       - name: Put the virtualenv on PATH for console scripts

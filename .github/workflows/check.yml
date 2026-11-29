@@ -19,6 +19,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
+          python-version: "3.13"
       - run: uv sync --locked --group dev
       - run: src/check.sh --quick
 
@@ -37,6 +38,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
+          python-version: "3.13"
       - run: uv sync --locked --group dev
       - name: Set up Nextflow and the base image
         uses: ./.github/actions/setup-workflow-tests
