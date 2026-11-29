@@ -28,8 +28,15 @@ checks, not exceptions to TDD. Report the exact commands and outcomes; do not cl
 unrun or skipped checks passed.
 
 While iterating, run only the targeted tests and linters for the files you changed (see
-the targeted commands in `AGENTS.md`). Run `src/check.sh` once before reporting READY.
-In the report, quote only the failing or warning lines of command output, not full logs.
+the targeted commands in `AGENTS.md`). Before reporting READY, run
+`src/check.sh --quick` and the standalone tests for any CLI you changed; the `quick` PR
+check runs the full suite. On a revision, rerun only the tests for the files the
+findings touched, then `src/check.sh --quick` once. Workflow tests run in the
+`workflow-tests` PR check, not in your session; report them as not run locally. When a
+finding is a failed PR check, reproduce it with the matching targeted command where the
+session allows, and say so when it cannot be reproduced locally, such as a workflow test
+or a PNG checksum that only matches inside the image. In the report, quote only the
+failing or warning lines of command output, not full logs.
 
 Return a concise report with:
 

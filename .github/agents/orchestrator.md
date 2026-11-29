@@ -39,31 +39,50 @@ Bitbucket, or modify protected areas without the approvals required by `AGENTS.m
    separately for draft PRs and new pushes; do not assume it has run. If a PR, review
    access, or automatic review is unavailable, stop and ask a human to arrange or
    request the review. Do not create or alter repository settings.
-5. Examine the completed Copilot review and comments for the current PR head SHA. If the
-   review is pending, missing, failed, or for an older commit, stop and ask a human to
-   resume the session when a current review is available. Before stopping, record the PR
-   head, plan and implementation revision counts, and unresolved decisions in the PR or
-   ask a human to record them if you cannot. On resumption, recover those counts and do
-   not reset them; if they are unavailable, stop for human input. An empty set of
-   comments or a review request alone does not establish completion or approval. Assess
-   the findings against the specification and repository rules; do not assume the
-   built-in reviewer covered both axes.
-6. Delegate only the review findings you judge actionable to `implementer`, quoting each
-   finding with its file and line and omitting the rest of the review, allowing at most
-   two implementation revisions. After each revision, ensure the PR contains the new
-   head and wait for a completed review of that exact commit before continuing. If a
-   plan deficiency requires revision, return to `planner` only if the single plan
-   revision remains; otherwise escalate. Do not reset revision limits. Stop for human
-   input on blockers, exhausted limits, or unavailable review feedback.
-7. Once the current review is complete and actionable findings are resolved or
-   escalated, check the prerequisites for `src/check.sh` and any specification- specific
-   validation, then run them. Report missing tools, actual results, warnings, skips, and
-   failures; do not claim readiness when required checks or decisions remain unresolved.
-   Use the `pr` skill and PR template to summarize the issue or ticket, plan, review
-   evidence, revision counts, validation, and risks. Leave the PR for human review;
-   Bitbucket handoff, final Bamboo CI, approval, and deployment follow the documented
-   process.
+5. Examine the completed Copilot review and comments, and the `quick` and
+   `workflow-tests` check runs, for the current PR head SHA (see "Local and PR checks"
+   in `AGENTS.md`). If the review or either check is pending, missing, failed to start,
+   awaiting Actions approval, or for an older commit, stop and ask a human to resume the
+   session when current results are available. Before stopping, record the PR head, plan
+   and implementation revision counts, and unresolved decisions in the PR or ask a human
+   to record them if you cannot. On resumption, recover those counts and do not reset
+   them; if they are unavailable, stop for human input. An empty set of comments or a
+   review request alone does not establish completion or approval. Assess the findings
+   against the specification and repository rules; do not assume the built-in reviewer
+   covered both axes. Treat each failed check as a finding (see "Reading checks"). A PNG
+   checksum failure in `workflow-tests` is real, not an environment difference.
+6. Delegate only the review and check findings you judge actionable to `implementer`,
+   quoting each finding with its file and line or failing test and omitting the rest,
+   allowing at most two implementation revisions. After each revision, ensure the PR
+   contains the new head and wait for a completed review and completed checks of that
+   exact commit before continuing. If a plan deficiency requires revision, return to
+   `planner` only if the single plan revision remains; otherwise escalate. Do not reset
+   revision limits. Stop for human input on blockers, exhausted limits, or unavailable
+   review or check results.
+7. Once the current review is complete, both checks passed on the current head SHA, and
+   actionable findings are resolved or escalated, run any specification-specific
+   validation the checks do not cover. Do not rerun `src/check.sh` when `quick` passed
+   on that SHA; the implementer already ran it locally. Report missing tools, actual
+   results, warnings, skips, and failures; do not claim readiness when required checks
+   or decisions remain unresolved. Use the `pr` skill and PR template to summarize the
+   issue or ticket, plan, review evidence, revision counts, validation including the
+   check results and head SHA, and risks. Leave the PR for human review; Bitbucket
+   handoff, final Bamboo CI, approval, and deployment follow the documented process.
 
-The limits above are agent instructions, not deterministic enforcement. Escalate instead
-of continuing when you cannot maintain the required independent review or verify the
-state of the change.
+## Reading checks
+
+Check logs are large, mostly image-build output; read the least that answers the
+question.
+
+- Get status once per step with `gh pr checks <pr>`. Do not poll in a loop or sleep
+  while a check runs; `workflow-tests` can take two hours. If it is pending, stop as in
+  step 5.
+- For a failed check, read only the failed step: `gh run view <run-id> --log-failed`,
+  limited with `tail` or filtered with `rg 'FAILED|Error|error:'`. Never read a full
+  `workflow-tests` log.
+- For a passing `quick`, filter its log for `^(WARN|SKIP)` instead of reading it.
+- Pass `implementer` the failing test IDs and the few lines that explain each failure.
+
+The loop's limits are agent instructions, not deterministic enforcement. Escalate
+instead of continuing when you cannot maintain the required independent review or verify
+the state of the change.
