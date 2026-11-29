@@ -14,9 +14,12 @@ agent, and transfer reviewed commits back to Bitbucket.
 
 Supporting files:
 
+- [`../actions/setup-nextflow/`](../actions/setup-nextflow/action.yml): composite action
+  that installs Java and the pinned Nextflow version; used by Copilot Setup Steps and
+  `setup-workflow-tests`.
 - [`../actions/setup-workflow-tests/`](../actions/setup-workflow-tests/action.yml):
-  composite action that installs Java and Nextflow, frees runner disk space, and loads
-  the base Docker image from the Actions cache, building it on a miss.
+  composite action that sets up Nextflow, frees runner disk space, and loads the base
+  Docker image from the Actions cache, building it on a miss.
 - [`../scripts/handoff-reviews.jq`](../scripts/handoff-reviews.jq) and
   [`../scripts/handoff-checks.jq`](../scripts/handoff-checks.jq): the approval and check
   filters used by the handoff. `tests/ci/test_bitbucket_handoff.py` covers them.

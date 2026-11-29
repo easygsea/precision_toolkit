@@ -5,16 +5,25 @@ Copilot in the cloud, plus the VS Code-compatible `PreToolUse` event. It calls
 [`block-dangerous-git.sh`](./scripts/block-dangerous-git.sh) before shell commands
 execute.
 
-The script blocks these Git command families:
+The script splits the command into tokens, finds each `git` invocation (after `&&`, `;`,
+`|`, `$(...)`, `sudo`, a full path, global options such as `-C` and `-c`, or inside
+`sh -c` and `eval`), and blocks these operations:
 
 - `git push`, including forced pushes.
 - `git reset --hard`.
-- `git clean -f` and `git clean -fd`.
-- `git branch -D`.
-- `git checkout .` and `git restore .`.
+- `git clean` with `-f` or `--force`, in any flag order.
+- `git branch` force-deletes: `-D`, or `-d`/`--delete` with `-f`/`--force`.
+- `git checkout` of `.`, `:/` or `*`, and `git checkout -f`.
+- `git restore` of `.`, `:/` or `*`, unless it only unstages (`--staged`).
+- `--no-verify` on any Git command, and `git commit -n`.
+- `git stash clear` and `git stash drop`.
 
 Normal inspection commands such as `git status`, `git diff`, and `git log`, as well as
-non-destructive Git workflows, continue through Copilot's normal permission flow.
+non-destructive Git workflows, continue through Copilot's normal permission flow. The
+hook is a guardrail, not a sandbox: commands built at run time, such as variables that
+expand to `git push`, are not detected. It requires `jq`; without it every shell command
+is denied. [`tests/ci/test_git_safety_hook.py`](../../tests/ci/test_git_safety_hook.py)
+covers the policy.
 
 To test the policy without running a blocked command:
 

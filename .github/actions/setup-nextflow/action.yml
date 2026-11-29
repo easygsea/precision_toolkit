@@ -1,0 +1,23 @@
+name: Set up Nextflow
+description: Install Java 17 and the pinned Nextflow version, and put nextflow on PATH.
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Java for Nextflow
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - name: Install Nextflow
+      shell: bash
+      env:
+        NXF_VER: "26.10.7"
+      run: |
+        curl -fsSL https://get.nextflow.io | bash
+        ./nextflow -version
+        mkdir -p "$HOME/.local/bin"
+        mv nextflow "$HOME/.local/bin/"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        echo "NXF_VER=$NXF_VER" >> "$GITHUB_ENV"

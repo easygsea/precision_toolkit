@@ -11,14 +11,22 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its superseded runs, which can take two hours;
+# runs on main always finish so the base-image cache stays warm.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   quick:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
+          version: "0.13.5"
           python-version: "3.13"
       - run: uv sync --locked --group dev
       - name: Run check.sh
@@ -45,6 +53,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
+          version: "0.13.5"
           python-version: "3.13"
       - run: uv sync --locked --group dev
       - name: Set up Nextflow and the base image

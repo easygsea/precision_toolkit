@@ -28,7 +28,7 @@ repos:
         files: '\.(nf|config)$'
         pass_filenames: false
       - id: uv-audit
-        name: uv audit (auto-upgrade on findings)
+        name: uv audit (fail on known vulnerabilities)
         entry: .pre-commit/uv_audit_fix.sh
         language: script
         pass_filenames: false

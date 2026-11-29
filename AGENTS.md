@@ -57,7 +57,7 @@ uv run pytest tests/unit/test_diagnostic_metrics.py --no-cov
 uv run pytest tests/standalone/ --no-cov
 uv run pre-commit run --all-files
 nextflow lint -format .
-uv run pytest tests/workflow/test_signal_correlation.yaml --workflow-threads 1 --ga --symlink
+src/run_workflow_tests.sh /abs/path/pt.sif -k signal_correlation  # needs a locally built image
 ```
 
 Always run tests through `uv run`. Standalone tests invoke console scripts such as
@@ -97,7 +97,10 @@ These fail the Bamboo build. Follow them while writing code, not after.
     or `CDI-<n> <imperative verb> <summary>`, where the verb is one of the allowed list
     in that file (`add`, `fix`, `update`, `refactor`, `remove`, `support`, `test`,
     `document`, ...). Use an existing GitHub issue or CDI ticket; ask when neither is
-    available and never invent an identifier.
+    available and never invent an identifier. Git treats a line starting with `#` as a
+    comment when the message is edited, so pass `#<issue>` subjects with `-m` or
+    `-F <file>`; an editor, `--amend` without `-m`, or a reword drops the subject and
+    aborts the commit.
 10. **`uv.lock` must stay in sync** with `pyproject.toml` (`uv-lock` hook). After
     changing dependencies or `[project.scripts]`, run `uv lock` and commit the lockfile.
 11. **Markdown formatting** (`mdformat --wrap 88 --number`): the hook rewrites every

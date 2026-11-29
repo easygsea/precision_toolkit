@@ -37,19 +37,13 @@ critical paths and complex logic instead of every edge case.
 Ask: "What's the public interface, and which seams should we test?" Give each proposed
 seam a one-line note on what it catches and what it misses.
 
-When the shape of that interface is itself in question (how deep the module is, where
-the seam belongs, what the interface should expose), call the Skill tool with
-"codebase-design" for the vocabulary. It is the shared source of the module, interface,
-depth, seam, adapter, leverage and locality terms, and it is a reference to consult, not
-a session to run.
-
 ## Anti-patterns
 
 - **Implementation-coupled**: mocks internal collaborators, tests private methods, or
   verifies through a side channel (querying the database instead of using the
   interface). The tell: the test breaks when you refactor but behavior hasn't changed.
 - **Tautological**: the assertion recomputes the expected value the way the code does
-  (`expect(add(a, b)).toBe(a + b)`, a snapshot derived by hand the same way, a constant
+  (`assert add(a, b) == a + b`, a snapshot derived by hand the same way, a constant
   asserted equal to itself), so it passes by construction and can never disagree with
   the code. Expected values must come from an independent source of truth: a known-good
   literal, a worked example, the spec.

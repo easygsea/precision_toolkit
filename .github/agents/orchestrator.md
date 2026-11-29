@@ -35,10 +35,12 @@ Bitbucket, or modify protected areas without the approvals required by `AGENTS.m
    or malformed, request it once more; then stop if still inadequate. Verify that the
    reported changes are actually present in the working branch.
 4. Ensure a draft GitHub PR contains the implementation and links the confirmed issue or
-   ticket. Record the PR head SHA. GitHub's automatic Copilot code review is configured
-   separately for draft PRs and new pushes; do not assume it has run. If a PR, review
-   access, or automatic review is unavailable, stop and ask a human to arrange or
-   request the review. Do not create or alter repository settings.
+   ticket. Record the PR head SHA. In Copilot cloud agent sessions the platform pushes
+   your commits; elsewhere, such as Copilot CLI, the Git safety hook blocks `git push`,
+   so stop and ask a human to push and open or update the PR. GitHub's automatic Copilot
+   code review is configured separately for draft PRs and new pushes; do not assume it
+   has run. If a PR, review access, or automatic review is unavailable, stop and ask a
+   human to arrange or request the review. Do not create or alter repository settings.
 5. Examine the completed Copilot review and comments, and the `quick` and
    `workflow-tests` check runs, for the current PR head SHA (see "Local and PR checks"
    in `AGENTS.md`). If the review or either check is pending, missing, failed to start,

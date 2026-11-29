@@ -46,8 +46,9 @@ Use this template for writing the PR body:
 
 ### Risk Summary
 
-||Risk #||Severity||Probability||Detectability||Risk Level (Severity * (Probability + Detectability))||Revalidation/reverification required||
-|1|<severity>|<probability>|<detectability>|<risk_score> (<risk_level_description>)|<requirement>|
+| Risk # | Severity | Probability | Detectability | Risk Level (Severity * (Probability + Detectability)) | Revalidation/reverification required |
+| --- | --- | --- | --- | --- | --- |
+| 1 | <severity> | <probability> | <detectability> | <risk_score> (<risk_level_description>) | <requirement> |
 ```
 
 ## Sections
@@ -86,6 +87,10 @@ that now fails and passes, using pseudocode.
 List the `quick` and `workflow-tests` PR check results with the head SHA they ran on,
 and any `WARN` or `SKIP` lines from `quick`. Say which checks are still pending or were
 not run; never present them as passing.
+
+When the orchestrator agent prepared the PR, end Evidence with a **Process:** line: the
+plan in one sentence (or "small change, planned inline"), the review it assessed, and
+the plan and implementation revision counts.
 
 ### Merge Danger
 

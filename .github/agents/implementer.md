@@ -15,11 +15,11 @@ require human approval. A version bump, including the `container` tag in
 or transfer to Bitbucket.
 
 For every behavior change, including fixes prompted by review, follow the `tdd` skill.
-Confirm the test boundaries with the user before writing tests. Seams that a human
-listed in the issue's "Test seams - confirmed" section count as confirmed; otherwise,
-stop and request confirmation through the orchestrator. Demonstrate the failing test
-before implementing the smallest change that passes, one test and implementation at a
-time.
+You cannot ask the user directly. Seams that a human listed in the issue's "Test seams -
+confirmed" section, or that the orchestrator passes as human-confirmed, count as
+confirmed; otherwise, return BLOCKED with the proposed seams so the orchestrator can
+request confirmation. Demonstrate the failing test before implementing the smallest
+change that passes, one test and implementation at a time.
 
 For changes where a failing behavioral test is not meaningful, such as
 documentation-only edits, explain the exception and report the alternative validation.

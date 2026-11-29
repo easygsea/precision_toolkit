@@ -40,13 +40,14 @@ the repository and account.
 When a Copilot session runs on GitHub Actions, GitHub runs the
 [Copilot setup steps](../.github/workflows/copilot-setup-steps.yml) before the agent
 starts, provided the workflow is on the default branch. The setup installs project
-dependencies, Nextflow, shell linters, the pinned Python quality tools used by
-`src/check.sh`, and the configured `pre-commit` and `commit-msg` Git hooks. The hooks
-run for local Git commits in that checkout, but commits made through other mechanisms
-may not run them; they do not replace PR or Bamboo checks. Copilot code review uses the
-same setup by default in its separate environment. These setup steps do not apply to
-cloud-sandbox sessions. If setup fails, Copilot may still start; agents must report
-missing prerequisites and must not treat unrun checks as passing.
+dependencies, Nextflow, shell linters, and the configured `pre-commit` and `commit-msg`
+Git hooks with their environments, so `src/check.sh` does not download hook tools during
+the session. The hooks run for local Git commits in that checkout, but commits made
+through other mechanisms may not run them; they do not replace PR or Bamboo checks.
+Copilot code review uses the same setup by default in its separate environment. These
+setup steps do not apply to cloud-sandbox sessions. If setup fails, Copilot may still
+start; agents must report missing prerequisites and must not treat unrun checks as
+passing.
 
 The agent does not run workflow tests in its session. The `workflow-tests` job in the
 **Check** workflow runs them on every PR: it builds the base image (cached by the hash
