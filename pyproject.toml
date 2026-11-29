@@ -50,6 +50,7 @@ summarize-diagnostic-metrics = "precision_toolkit.cli.summarize_diagnostic_metri
 [tool.pytest.ini_options]
 testpaths = [
     "tests/unit",
+    "tests/ci",
     "tests/standalone",
     "tests/workflow",
 ]

@@ -1,0 +1,53 @@
+name: Copilot Setup Steps
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          version: "0.13.5"
+      - name: Install Python dependencies
+        run: uv sync --locked --group dev
+      - name: Put the virtualenv on PATH for console scripts
+        run: echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Install Python quality tools
+        run: |
+          uv tool install --python 3.13 'ty==0.0.91'
+          uv tool install --python 3.13 'bandit[toml]==1.9.4'
+          uv tool install --python 3.13 'semgrep==1.157.0'
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - name: Set up Java for Nextflow
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Nextflow
+        env:
+          NXF_VER: "26.10.7"
+        run: |
+          curl -fsSL https://get.nextflow.io | bash
+          ./nextflow -version
+          mkdir -p "$HOME/.local/bin"
+          mv nextflow "$HOME/.local/bin/"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "NXF_VER=$NXF_VER" >> "$GITHUB_ENV"
+      - name: Install shell linters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck shfmt
+      - name: Install Git hooks
+        run: uv run pre-commit install

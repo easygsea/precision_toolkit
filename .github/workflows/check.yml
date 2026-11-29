@@ -1,0 +1,64 @@
+name: Check
+
+on:
+  pull_request:
+  # Runs on main keep the base-image cache warm; PR branches can restore
+  # caches saved from main.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - run: uv sync --locked --group dev
+      - run: src/check.sh --quick
+
+  # Same image build and test command as Bamboo: Docker base cached by the hash
+  # of Dockerfile, pyproject.toml and uv.lock, apptainer.def layer for src/,
+  # then pytest-workflow under Apptainer. The Bitbucket handoff requires this
+  # job to pass on the reviewed commit.
+  workflow-tests:
+    name: workflow-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - run: uv sync --locked --group dev
+      - name: Set up Nextflow and the base image
+        uses: ./.github/actions/setup-workflow-tests
+      - name: Install Apptainer
+        run: |
+          sudo add-apt-repository -y ppa:apptainer/ppa
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apptainer
+          # Ubuntu 24.04 blocks the unprivileged user namespaces Apptainer uses.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build the test image
+        run: src/test_image.sh sif "$RUNNER_TEMP/precision_toolkit.sif"
+      - name: Free Docker storage
+        run: docker system prune -af
+      - name: Run workflow tests
+        run: >
+          src/run_workflow_tests.sh "$RUNNER_TEMP/precision_toolkit.sif"
+          --junit-xml="$RUNNER_TEMP/test_results_workflow.xml"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: workflow-test-results
+          path: ${{ runner.temp }}/test_results_workflow.xml
+          if-no-files-found: ignore
