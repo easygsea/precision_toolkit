@@ -8,12 +8,12 @@ description: "Use when a change adds or edits a CHANGELOG.md version heading, bu
 The version appears in four places. They must always agree, and
 `tests/unit/test_release_version.py` fails the build when they don't.
 
-| File | Exact form for version `1.5.0` |
-| --- | --- |
-| `pyproject.toml` | `version = "1.5.0"` (no `v`) |
-| `nextflow.config` | `container = "quay.io/easygsea/precision_toolkit:v1.5.0"` |
-| `README.md` | `apptainer pull docker://quay.io/easygsea/precision_toolkit:v1.5.0` (the pinned example, not the untagged "latest" one) |
-| `CHANGELOG.md` | `### v1.5.0 - <YYYY-MM-DD>` as the first version heading |
+| File              | Exact form for version `1.5.0`                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `pyproject.toml`  | `version = "1.5.0"` (no `v`)                                                                                            |
+| `nextflow.config` | `container = "quay.io/easygsea/precision_toolkit:v1.5.0"`                                                               |
+| `README.md`       | `apptainer pull docker://quay.io/easygsea/precision_toolkit:v1.5.0` (the pinned example, not the untagged "latest" one) |
+| `CHANGELOG.md`    | `### v1.5.0 - <YYYY-MM-DD>` as the first version heading                                                                |
 
 Never edit `uv.lock` by hand. Its project version follows `pyproject.toml`
 automatically; commit the `uv.lock` change it produces alongside the bump.

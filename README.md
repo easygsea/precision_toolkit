@@ -45,8 +45,8 @@ See [deployment](./deployment/README.md) for details.
 
 ## Supported Architectures
 
-amd64, arm64v8, ppc64le, s390x ([more
-info](https://github.com/docker-library/official-images#architectures-other-than-amd64))
+amd64, arm64v8, ppc64le, s390x
+([more info](https://github.com/docker-library/official-images#architectures-other-than-amd64))
 
 ## Dependencies
 
@@ -55,11 +55,13 @@ info](https://github.com/docker-library/official-images#architectures-other-than
 - Apptainer (>=1.3.1)
 
 ### Containerized dependencies (no installation required):
+
 > **Note:** These tools are preinstalled in the container and can be used directly
 > outside workflows. No installation required. For tool descriptions and official
 > documentation, see [Containerized Tools](./docs/containerized_tools/README.md).
 > **Architecture note:** The current Dockerfile installs precompiled `mafft`,
 > `bedtools`, `bedops`, and `d2` artifacts that are amd64-only.
+
 - bcftools 1.21
 - bedops 2.4.41
 - bedtools 2.31.0
@@ -83,6 +85,7 @@ info](https://github.com/docker-library/official-images#architectures-other-than
    ```
 
 2. Run specific workflow(s). Example:
+
    ```bash
    nextflow run <path/to/precision_toolkit>/main.nf \
        --workflows variant_benchmark \
@@ -92,9 +95,8 @@ info](https://github.com/docker-library/official-images#architectures-other-than
        --output_dir output_precision_toolkit
    ```
 
-> **Note:**
-> Nextflow saves Apptainer images to a `.apptainer` folder in each `work` directory,
-> using extra disk space. See
+> **Note:** Nextflow saves Apptainer images to a `.apptainer` folder in each `work`
+> directory, using extra disk space. See
 > [Nextflow docs](https://nextflow.io/docs/latest/container.html).
 >
 > To avoid this, set a shared cache by exporting before running the workflow:
@@ -105,8 +107,7 @@ info](https://github.com/docker-library/official-images#architectures-other-than
 >
 > Or set `apptainer.cacheDir` in `nextflow.config`.
 >
-> **Advanced users:**
-> If you have deployed precision_toolkit using the recommended
+> **Advanced users:** If you have deployed precision_toolkit using the recommended
 > [deployment and Bamboo plans](deployment/README.md), you do **not** need to manually
 > set up the Apptainer cache.
 
@@ -131,9 +132,11 @@ info](https://github.com/docker-library/official-images#architectures-other-than
    ```
 
 2. Run specific tools inside the container. Example:
+
    ```bash
    apptainer exec -B <data_path> </path/to/precision_toolkit_latest.sif> manual-diagnostic-metric-curation -h
    ```
+
    See the official
    [apptainer exec](https://apptainer.org/docs/user/main/cli/apptainer_exec.html) manual
    for more details on running commands within a container.
@@ -172,9 +175,9 @@ nextflow run <path/to/precision_toolkit>/main.nf \
 
 [Standalone Utilities Tests as Demos](./tests/standalone)
 
-Example: [Manual Diagnostic Metric Curation
-Tests](./tests/standalone/test_manual_diagnostic_metric_curation.py) Demo of manual
-sensitivity curation:
+Example:
+[Manual Diagnostic Metric Curation Tests](./tests/standalone/test_manual_diagnostic_metric_curation.py)
+Demo of manual sensitivity curation:
 
 ```bash
 apptainer exec \
@@ -189,8 +192,7 @@ apptainer exec \
 # Contents
 
 - [Manual](#manual)
-- [Resource Optimization and High-Performance
-  Computing](#resource-optimization-and-high-performance-computing)
+- [Resource Optimization and High-Performance Computing](#resource-optimization-and-high-performance-computing)
 - [Developer Setup](#developer-setup)
 
 ## Manual
@@ -200,28 +202,21 @@ The manual is detailed in the [docs](./docs/README.md) directory, including:
 - [Workflows](./docs/workflows/README.md)
   - [Signal Correlation](./docs/workflows/signal_correlation.md)
   - [Target Evaluation](./docs/workflows/target_evaluation.md)
-  - [Variant Benchmark (Diagnostic Metrics - Concordance, Sensitivity, Precision, F1
-    Score)](./docs/workflows/variant_benchmark.md)
+  - [Variant Benchmark (Diagnostic Metrics - Concordance, Sensitivity, Precision, F1 Score)](./docs/workflows/variant_benchmark.md)
 - [Standalone Utilities](./docs/standalone_utilities/README.md)
-  - [Compile DRAGEN
-    metrics](./docs/standalone_utilities/README.md#compile-dragen-metrics)
+  - [Compile DRAGEN metrics](./docs/standalone_utilities/README.md#compile-dragen-metrics)
     - `compile-dragen-metrics`
-  - [Convert Multi-Sample VCF File into Single-Sample VCF
-    files](./docs/standalone_utilities/README.md#convert-multi-sample-vcf-file-into-single-sample-vcf-files)
+  - [Convert Multi-Sample VCF File into Single-Sample VCF files](./docs/standalone_utilities/README.md#convert-multi-sample-vcf-file-into-single-sample-vcf-files)
     - `convert-multi-sample-vcf`
-  - [Count Variants By
-    Size](./docs/standalone_utilities/README.md#count-variants-by-size)
+  - [Count Variants By Size](./docs/standalone_utilities/README.md#count-variants-by-size)
     - `count-variants-by-size`
-  - [Generate Standardized
-    BED](./docs/standalone_utilities/README.md#generate-standardized-bed)
+  - [Generate Standardized BED](./docs/standalone_utilities/README.md#generate-standardized-bed)
     - `generate-standardized-bed`
   - [Jira Table Converter](./docs/standalone_utilities/README.md#jira-table-converter)
     - `jira-table`
-  - [Manual Diagnostic Metric
-    Curation](./docs/standalone_utilities/README.md#manual-diagnostic-metric-curation)
+  - [Manual Diagnostic Metric Curation](./docs/standalone_utilities/README.md#manual-diagnostic-metric-curation)
     - `manual-diagnostic-metric-curation`
-  - [Plot Contamination
-    VAFs](./docs/standalone_utilities/README.md#plot-contamination-vafs)
+  - [Plot Contamination VAFs](./docs/standalone_utilities/README.md#plot-contamination-vafs)
     - `plot-contamination-vafs`
   - [Plot DRAGEN metrics](./docs/standalone_utilities/README.md#plot-dragen-metrics)
     - `plot-dragen-metrics`
@@ -244,6 +239,7 @@ to high-performance computing (HPC) clusters.
 Its workflows implement several resource optimization strategies:
 
 1. **Dynamic Resource Allocation**:
+
    - Automatically allocates CPU and memory based on task requirements and retry
      attempts
    - Allocation scaling:
@@ -256,10 +252,12 @@ Its workflows implement several resource optimization strategies:
      options
 
 2. **Containerization**:
+
    - All dependencies are containerized using Docker
    - Reduces installation overhead and dependency conflicts
 
 3. **Parallel Execution**:
+
    - Processes samples in parallel where possible
 
 ### HPC Integration
@@ -267,6 +265,7 @@ Its workflows implement several resource optimization strategies:
 It supports seamless integration with HPC environments:
 
 1. **SLURM Support**:
+
    - Pre-configured SLURM profile for cluster execution
    - Customizable parameters:
      ```bash
@@ -276,6 +275,7 @@ It supports seamless integration with HPC environments:
    - Automatic job submission and monitoring
 
 2. **Resource Limits**:
+
    - Configurable maximum resource usage:
      ```bash
      --max_cpus <n>  # Maximum CPUs per task (default: 16)
@@ -283,6 +283,7 @@ It supports seamless integration with HPC environments:
      ```
 
 3. **Error Handling**:
+
    - Automatic retry for common HPC errors:
      - Memory allocation failures
      - Timeout errors
@@ -292,11 +293,13 @@ It supports seamless integration with HPC environments:
 ### Performance Optimization Tips
 
 1. **Local Execution**:
+
    ```bash
    nextflow run main.nf -profile standard
    ```
 
 2. **Cluster Execution**:
+
    ```bash
    nextflow run main.nf -profile slurm \
        --slurm_account <your_account> \
@@ -304,6 +307,7 @@ It supports seamless integration with HPC environments:
    ```
 
 3. **Resource Monitoring**:
+
    - Use Nextflow's built-in monitoring:
      ```bash
      nextflow log <run_id>
@@ -315,7 +319,7 @@ these recommendations when configuring your execution environment.
 
 # Developer Setup
 
-Install Git, Python (>=3.11,<4),
+Install Git, Python (>=3.11,\<4),
 [uv](https://docs.astral.sh/uv/getting-started/installation/), Java, and a Nextflow
 version supporting `nextflow lint` on your development machine (see
 [Dependencies](#dependencies)). Ensure Java and Nextflow are available to the hooks.
@@ -334,13 +338,13 @@ version that supports the audit and malware-check features configured in
 
 The setup is defined by these files:
 
-| File | Purpose |
-| --- | --- |
-| [pyproject.toml](./pyproject.toml) and [uv.lock](./uv.lock) | Define development dependencies, shared tool settings, and locked dependency versions. |
-| [.pre-commit-config.yaml](./.pre-commit-config.yaml) | Defines hook versions, stages, file filters, exclusions, and arguments. Checks cover branch names, Python linting and typing, dependency auditing and locking, Dockerfile and shell linting, structured file validation, whitespace, and security scanning. |
-| [.github/hooks/](./.github/hooks/) | Defines Copilot pre-tool hooks. |
-| [.semgrep/](./.semgrep/), [.pre-commit/](./.pre-commit/), and [commit-message.yaml](./commit-message.yaml) | Enforce custom code-scanning, branch-naming, and commit-message rules. |
-| [Bamboo environment setup](./deployment/bamboo/01-build-setup/04.create_virtual_environment.sh) and [Bamboo linting task](./deployment/bamboo/01-testing_and_linting/01.run_formatters_and_linters.sh) | Install the development environment and run the repository-wide checks in CI. |
+| File                                                                                                                                                                                                   | Purpose                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [pyproject.toml](./pyproject.toml) and [uv.lock](./uv.lock)                                                                                                                                            | Define development dependencies, shared tool settings, and locked dependency versions.                                                                                                                                                                      |
+| [.pre-commit-config.yaml](./.pre-commit-config.yaml)                                                                                                                                                   | Defines hook versions, stages, file filters, exclusions, and arguments. Checks cover branch names, Python linting and typing, dependency auditing and locking, Dockerfile and shell linting, structured file validation, whitespace, and security scanning. |
+| [.github/hooks/](./.github/hooks/)                                                                                                                                                                     | Defines Copilot pre-tool hooks.                                                                                                                                                                                                                             |
+| [.semgrep/](./.semgrep/), [.pre-commit/](./.pre-commit/), and [commit-message.yaml](./commit-message.yaml)                                                                                             | Enforce custom code-scanning, branch-naming, and commit-message rules.                                                                                                                                                                                      |
+| [Bamboo environment setup](./deployment/bamboo/01-build-setup/04.create_virtual_environment.sh) and [Bamboo linting task](./deployment/bamboo/01-testing_and_linting/01.run_formatters_and_linters.sh) | Install the development environment and run the repository-wide checks in CI.                                                                                                                                                                               |
 
 Some hooks modify files. Review the changes, rerun the checks, and restage the updated
 files before committing. If the audit hook upgrades dependencies, run the tests below
@@ -378,13 +382,14 @@ uv run pytest tests/workflow/ --workflow-threads 1 --ga --symlink
 
 For targeted testing, run an individual Python test file or the workflow tests defined
 in a specific YAML file:
+
 ```bash
 uv run pytest tests/unit/test_diagnostic_metrics.py
 uv run pytest tests/workflow/test_signal_correlation.yaml --workflow-threads 1 --ga --symlink
 ```
 
-See the [Bamboo test
-task](./deployment/bamboo/02-testing_and_linting/01.run_unit_and_integration_tests.sh)
+See the
+[Bamboo test task](./deployment/bamboo/02-testing_and_linting/01.run_unit_and_integration_tests.sh)
 for the CI commands, including workflow tests against the newly built local image.
 
 # Citation

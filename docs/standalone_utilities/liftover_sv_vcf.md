@@ -7,11 +7,12 @@ intervals) and is best used when you need to remap variant coordinates between
 assemblies (e.g., hg19 to hg38). For SNVs and indels, consider using Picard's
 LiftoverVcf.
 
----
+______________________________________________________________________
 
 ## Overview
 
 The tool performs the following steps:
+
 1. Converts VCF coordinates to BED format
 2. Runs UCSC liftover utility to convert coordinates
 3. Converts the lifted coordinates back to VCF format
@@ -26,6 +27,7 @@ The script requires the UCSC liftOver binary to be installed and available in yo
 https://genome.ucsc.edu/cgi-bin/hgLiftOver
 
 ### Chain Files
+
 You'll need appropriate chain files for the coordinate conversion you want to perform.
 Common chain files can be downloaded from UCSC:
 
@@ -37,11 +39,13 @@ Common chain files can be downloaded from UCSC:
 ## Usage
 
 ### Basic Usage
+
 ```bash
 <path/to/precision_toolkit/src/bin/>liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain
 ```
 
 ### Keep Temporary Files for Debugging
+
 ```bash
 <path/to/precision_toolkit/src/bin/>liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain \
     --temp-dir /path/to/temp \
@@ -51,14 +55,14 @@ Common chain files can be downloaded from UCSC:
 
 ### Command Line Options
 
-| Option | Description | Default |
-|--------|-------------|---------|
-| `input_vcf` | Path to input VCF file | Required |
-| `output_vcf` | Path to output VCF file | Required |
-| `chain_file` | Path to chain file for coordinate conversion | Required |
-| `--temp-dir` | Temporary directory for intermediate files | `./temp_liftover` |
-| `--keep-temp` | Keep temporary files after completion | False |
-| `-v, --verbose` | Enable verbose logging | False |
+| Option          | Description                                  | Default           |
+| --------------- | -------------------------------------------- | ----------------- |
+| `input_vcf`     | Path to input VCF file                       | Required          |
+| `output_vcf`    | Path to output VCF file                      | Required          |
+| `chain_file`    | Path to chain file for coordinate conversion | Required          |
+| `--temp-dir`    | Temporary directory for intermediate files   | `./temp_liftover` |
+| `--keep-temp`   | Keep temporary files after completion        | False             |
+| `-v, --verbose` | Enable verbose logging                       | False             |
 
 ## Input Format
 
@@ -81,18 +85,22 @@ The output VCF file maintains the same structure as the input with updated coord
 ## Common Issues and Solutions
 
 ### "UCSC liftOver utility not found"
+
 **Solution:** Install the UCSC liftOver utility as described in the Prerequisites
 section.
 
 ### "Chain file not found"
+
 **Solution:** Download the appropriate chain file for your coordinate conversion.
 
 ### "Failed to map variants"
+
 **Cause:** Some variants may not have corresponding coordinates in the target genome.
 **Solution:** Check the unmapped variants file (if `--keep-temp` is used) to identify
 problematic variants.
 
 ### Chromosome name mismatches
+
 **Cause:** Chain files may use different chromosome naming conventions. **Solution:**
 Ensure your VCF chromosome names match the chain file format (e.g., "chr1" vs "1").
 

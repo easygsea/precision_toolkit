@@ -100,12 +100,15 @@ repos:
     hooks:
       - id: shellcheck
 
-  - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.24.2
+  - repo: https://github.com/hukkin/mdformat
+    rev: 1.0.0
     hooks:
-      - id: markdownlint-cli2
+      - id: mdformat
+        args: ["--wrap", "88", "--number"]
+        additional_dependencies:
+          - mdformat-gfm==1.0.0
+          - mdformat-frontmatter==2.2.0
         exclude: ^CHANGELOG\.md$
-        language_version: 26.13.1
 
   - repo: https://github.com/scop/pre-commit-shfmt
     rev: v3.14.1-1

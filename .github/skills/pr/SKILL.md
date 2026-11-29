@@ -202,9 +202,9 @@ responsiveness, etc.
 ### Risk Assessment
 
 Identify every material risk introduced by the change. For each risk, describe the
-failure mode, list existing or proposed controls, and justify the severity,
-probability, and detectability scores.
+failure mode, list existing or proposed controls, and justify the severity, probability,
+and detectability scores.
 
-Calculate each risk level as `Severity * (Probability + Detectability)` and
-include a plain-language risk level description in the summary. State whether
-revalidation or reverification is required, including the scope when it is.
+Calculate each risk level as `Severity * (Probability + Detectability)` and include a
+plain-language risk level description in the summary. State whether revalidation or
+reverification is required, including the scope when it is.

@@ -10,21 +10,21 @@ sections you need. Never use GitHub Agent Finder or any remote skill discovery.
 
 ## Layout
 
-| Path | Contents |
-| --- | --- |
-| `src/precision_toolkit/cli/` | Thin `argparse` entry points, one module per console script, each exposing `main() -> None`. |
-| `src/precision_toolkit/core/` | Shared logic: `parsers/` (hap.py, som.py, Truvari, witty.er), `metrics/`, `statistics/`, `writers/`, `io.py`, `constants.py`, `logging_setup.py`. |
-| `src/precision_toolkit/analysis/`, `render/`, `dragen/` | Domain logic and plotting called by the CLIs. |
-| `src/third_party/` | Vendored code (Manta `convertInversions.py`). Excluded from all linting; do not reformat it. |
-| `modules/<domain>/main.nf` | Nextflow processes. |
-| `subworkflows/<name>/main.nf`, `workflows/<name>.nf` | Composition; `main.nf` dispatches on `--workflows` and holds the `helpMessage()`. |
-| `nextflow.config` | `params` defaults, profiles (`standard`, `slurm`), retry/resources, and the pinned `container`. |
-| `tests/unit/` | Fast pytest tests that import library code. |
-| `tests/ci/` | pytest tests for GitHub Actions safeguards (`.github/scripts/*.jq`, branch validator, Bitbucket handoff push); need `jq` and `git`. |
-| `tests/standalone/` | pytest tests that call console scripts via `subprocess`; data in `tests/standalone/data/` and `tests_data/`. |
-| `tests/workflow/*.yaml` | `pytest-workflow` integration tests that run `nextflow run main.nf ...` and check output md5 sums. |
-| `docs/` | User manual: `docs/workflows/*.md`, `docs/standalone_utilities/README.md`. |
-| `deployment/bamboo/` | CI/CD scripts executed by Bamboo over SSH. |
+| Path                                                    | Contents                                                                                                                                          |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/precision_toolkit/cli/`                            | Thin `argparse` entry points, one module per console script, each exposing `main() -> None`.                                                      |
+| `src/precision_toolkit/core/`                           | Shared logic: `parsers/` (hap.py, som.py, Truvari, witty.er), `metrics/`, `statistics/`, `writers/`, `io.py`, `constants.py`, `logging_setup.py`. |
+| `src/precision_toolkit/analysis/`, `render/`, `dragen/` | Domain logic and plotting called by the CLIs.                                                                                                     |
+| `src/third_party/`                                      | Vendored code (Manta `convertInversions.py`). Excluded from all linting; do not reformat it.                                                      |
+| `modules/<domain>/main.nf`                              | Nextflow processes.                                                                                                                               |
+| `subworkflows/<name>/main.nf`, `workflows/<name>.nf`    | Composition; `main.nf` dispatches on `--workflows` and holds the `helpMessage()`.                                                                 |
+| `nextflow.config`                                       | `params` defaults, profiles (`standard`, `slurm`), retry/resources, and the pinned `container`.                                                   |
+| `tests/unit/`                                           | Fast pytest tests that import library code.                                                                                                       |
+| `tests/ci/`                                             | pytest tests for GitHub Actions safeguards (`.github/scripts/*.jq`, branch validator, Bitbucket handoff push); need `jq` and `git`.               |
+| `tests/standalone/`                                     | pytest tests that call console scripts via `subprocess`; data in `tests/standalone/data/` and `tests_data/`.                                      |
+| `tests/workflow/*.yaml`                                 | `pytest-workflow` integration tests that run `nextflow run main.nf ...` and check output md5 sums.                                                |
+| `docs/`                                                 | User manual: `docs/workflows/*.md`, `docs/standalone_utilities/README.md`.                                                                        |
+| `deployment/bamboo/`                                    | CI/CD scripts executed by Bamboo over SSH.                                                                                                        |
 
 ## Commands
 
@@ -62,39 +62,41 @@ Always run tests through `uv run`. Standalone tests invoke console scripts such 
 
 These fail the Bamboo build. Follow them while writing code, not after.
 
-1. **No code comments in Python or shell files under `src/` and `tests/`**
-   (`.semgrep/no-comment.yaml`). Express intent with names, docstrings, and small
-   functions. Only `# nosec`, `# noqa`, and `# ty: ignore[...]` markers are matched by
-   the exemption, and two of those are banned separately (next rule).
-2. **No suppressions.** `# noqa` is forbidden. `# ty: ignore` is only allowed with a
-   specific code, e.g. `# ty: ignore[invalid-argument-type]`, and fixing the type is
-   preferred. Do not add rules to `per-file-ignores` to get a change through.
-3. **Ruff** with Google-style docstrings (`D`), full type annotations (`ANN`), import
-   sorting (`I`), `pyupgrade` (`UP`), bugbear (`B`), simplify (`SIM`), and no magic
-   numbers in `src/` (`PLR2004`; move them to `core/constants.py` or a named module
-   constant). Line length 88.
-4. **ty** type checking over the whole repo except `src/third_party/`.
-5. **No shebangs** in Python files under `src/precision_toolkit/` and `tests/`. Python
-   files are not executable. Shell scripts must have a shebang and be executable, and
-   must pass `shellcheck` and `shfmt --indent 2`.
-6. **bandit** on `src/`. Use `subprocess` with argument lists, never `shell=True`;
-   justify unavoidable findings with `# nosec <code>` only after confirming they are
-   safe.
-7. **`nextflow lint -format .`** formats and lints all `.nf` and `.config` files.
-8. **Branch names** (`.pre-commit/validate_branch_name.sh`):
-   `feature|bugfix|improvement/<id>.<desc>`, `release/v<x.y.z>.<id>`,
-   `hotfix/v<x.y.z>.<id>.<desc>`. The identifier is a GitHub issue number or `CDI-<n>`.
-   Descriptions use letters, digits, `_` or `-`.
-9. **Commit subjects** (`commit-message.yaml`): `#<issue> <imperative verb> <summary>`
-   or `CDI-<n> <imperative verb> <summary>`, where the verb is one of the allowed list
-   in that file (`add`, `fix`, `update`, `refactor`, `remove`, `support`, `test`,
-   `document`, ...). Use an existing GitHub issue or CDI ticket; ask when neither is
-   available and never invent an identifier.
+01. **No code comments in Python or shell files under `src/` and `tests/`**
+    (`.semgrep/no-comment.yaml`). Express intent with names, docstrings, and small
+    functions. Only `# nosec`, `# noqa`, and `# ty: ignore[...]` markers are matched by
+    the exemption, and two of those are banned separately (next rule).
+02. **No suppressions.** `# noqa` is forbidden. `# ty: ignore` is only allowed with a
+    specific code, e.g. `# ty: ignore[invalid-argument-type]`, and fixing the type is
+    preferred. Do not add rules to `per-file-ignores` to get a change through.
+03. **Ruff** with Google-style docstrings (`D`), full type annotations (`ANN`), import
+    sorting (`I`), `pyupgrade` (`UP`), bugbear (`B`), simplify (`SIM`), and no magic
+    numbers in `src/` (`PLR2004`; move them to `core/constants.py` or a named module
+    constant). Line length 88.
+04. **ty** type checking over the whole repo except `src/third_party/`.
+05. **No shebangs** in Python files under `src/precision_toolkit/` and `tests/`. Python
+    files are not executable. Shell scripts must have a shebang and be executable, and
+    must pass `shellcheck` and `shfmt --indent 2`.
+06. **bandit** on `src/`. Use `subprocess` with argument lists, never `shell=True`;
+    justify unavoidable findings with `# nosec <code>` only after confirming they are
+    safe.
+07. **`nextflow lint -format .`** formats and lints all `.nf` and `.config` files.
+08. **Branch names** (`.pre-commit/validate_branch_name.sh`):
+    `feature|bugfix|improvement/<id>.<desc>`, `release/v<x.y.z>.<id>`,
+    `hotfix/v<x.y.z>.<id>.<desc>`. The identifier is a GitHub issue number or `CDI-<n>`.
+    Descriptions use letters, digits, `_` or `-`.
+09. **Commit subjects** (`commit-message.yaml`): `#<issue> <imperative verb> <summary>`
+    or `CDI-<n> <imperative verb> <summary>`, where the verb is one of the allowed list
+    in that file (`add`, `fix`, `update`, `refactor`, `remove`, `support`, `test`,
+    `document`, ...). Use an existing GitHub issue or CDI ticket; ask when neither is
+    available and never invent an identifier.
 10. **`uv.lock` must stay in sync** with `pyproject.toml` (`uv-lock` hook). After
     changing dependencies or `[project.scripts]`, run `uv lock` and commit the lockfile.
-11. **Markdown line length** (`markdownlint-cli2`, `.markdownlint-cli2.yaml`): prose in
-    every `.md` file except `CHANGELOG.md` wraps at 88 characters. Tables, code blocks,
-    headings, and front matter are exempt.
+11. **Markdown formatting** (`mdformat --wrap 88 --number`): the hook rewrites every
+    `.md` file except `CHANGELOG.md`, wrapping prose at 88 characters; re-stage the
+    files it changes. Keep long inline code spans and raw HTML under 88 by hand, since
+    mdformat does not wrap them. Tables, code blocks, headings, and front matter are
+    exempt from the limit.
 12. Never commit with `--no-verify`, and never weaken a hook, semgrep rule, or ruff
     selection to make a change pass.
 
@@ -122,8 +124,8 @@ These fail the Bamboo build. Follow them while writing code, not after.
   Order entries by prefix: `Hotfix:`, `New Workflow:`, `New Standalone Utility:`,
   `Feature:`, `Improvement:`, `Bugfix:`; within a prefix, sort alphabetically
   (case-insensitive) by the text after the prefix. Insert a new entry in its sorted
-  place rather than appending it. `tests/unit/test_changelog_order.py` enforces this
-  for the latest version.
+  place rather than appending it. `tests/unit/test_changelog_order.py` enforces this for
+  the latest version.
 - **Versions** live in four places that must always agree: `version` in `pyproject.toml`
   (`1.5.0`), the `container` tag in `nextflow.config`, the pinned `README.md`
   `apptainer pull` tag, and the first `CHANGELOG.md` heading (all `v1.5.0`). A new

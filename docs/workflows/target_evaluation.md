@@ -8,6 +8,7 @@ based on satisfying minimum thresholds for each metric.
 Library-level, per-base metrics (as described above) are evaluated for each library and
 informs library-specific problem bases. Further aggregation and analysis on two rules
 additionally provide reliable performance estimates on different levels: <br>
+
 - A) Library-level, per-target: high percentage of bases failed in each target region
   informs library-specific, target-level issues. <br>
 - B) Cohort-level, per-base: high percentage of libraries that fail on the same bases
@@ -25,13 +26,13 @@ customizable analysis your data. Additional options like `--visualize` and
 `--normalize_coverage` are provided to facilitate comparison and reporting across
 libraries.
 
-
 ## Quick Start
 
 Run the following command to input a mix of CRAM and BAM alignment files. Symlinks are
 accepted.
 
 *Important to provide a genome reference if inputting CRAM files.*
+
 ```bash
 nextflow run main.nf \
 --workflows target_evaluation \
@@ -44,6 +45,7 @@ nextflow run main.nf \
 
 Custom pass/fail scoring by setting three threshold parameters: coverage, BASEQ, and
 MAPQ.
+
 ```bash
 nextflow run main.nf \
 --workflows target_evaluation \
@@ -55,29 +57,30 @@ nextflow run main.nf \
 --mapq_threshold <min_mapq>
 ```
 
-
 ## Target Evaluation Manual
 
 - [Target Evaluation Parameters](#target-evaluation-parameters)
 - [Target Evaluation Output](#target-evaluation-output)
 - [Target Evaluation Scoring Explained](#target-evaluation-scoring-explained)
 
-
 ### Target Evaluation Parameters
 
 **Workflow Parameters**
+
 - Please see [General Workflow Parameters](./README.md#general-workflow-parameters) for
   workflow-level parameters.
 
 **Required Parameters:**
+
 - `--workflows target_evaluation`: Required parameter to run target evaluation workflow.
 - `--aligned_files`: Glob including BAM and/or CRAM files to be processed (eg.
-  '/path/to/dir/*'). Any other filetypes ignored. If CRAM files included, also provide
+  '/path/to/dir/\*'). Any other filetypes ignored. If CRAM files included, also provide
   `--genome_ref`.
 - `--targets_bed`: Target regions in BED format.
 - `--genome_ref`: Reference genome FASTA file. Required to process any input CRAM files.
 
 **Optional Parameters:**
+
 - `--target_evaluation_subdir`: Subdirectory for target evaluation results (default:
   target_evaluation).
 - `--output_raw_mpileup`: Flag to output raw mpileup file.
@@ -92,6 +95,7 @@ nextflow run main.nf \
   for regions failing to meet threshold.
 
 **Fine-Tuning Parameters**
+
 - `--cohort_percent_library_fail_threshold`: Maximum tolerable percentage of libraries
   failing at a base (default = 0.25, non-inclusive).
 - `--coverage_threshold`: Minimum coverage threshold for pass (default = 25).
@@ -108,6 +112,7 @@ nextflow run main.nf \
 
 **Custom Metric Parameters** (optional parameters to fine-tune filtering of raw mpileup
 output for each metric):
+
 - `--min_bq_per_read.coverage_analysis`: Minimum BASEQ for read to be included in
   coverage count at each position (default = 10).
 - `--min_bq_per_read.mapq_analysis`: Minimum BASEQ for read to be included in MAPQ Q1
@@ -126,6 +131,7 @@ output for each metric):
 **Directory Structure:**
 
 For example, when `--output_raw_mpileup` and `--visualize` is flagged:
+
 ```bash
 <output_dir>
 └── <target_evaluation_subdir>
@@ -162,41 +168,48 @@ Q1 will be reported as -1 (no valid reads for this parameter).*
 
 _Note: BaseQ and MapQ here represents the centile provided by `--read_fail_tolerance`
 for each base._
+
 ```bash
 #CHROM	POS	TRACT	POOL	COVERAGE	BASEQ_P25	MAPQ_P25	SCORE
 chr5	664	MSH3_NM_002439_EXON01_2	IX00001	1	40	60	FAIL
 chr5	665	MSH3_NM_002439_EXON01_2	IX00001	1	-1	60	FAIL
 ```
+
 2. Per-target output
+
 ```bash
 #CHROM	POS	TRACT	POOL	CENTILE25(COV)	CENTILE25(BQ)	CENTILE25(MQ)	LEN	NUM_BASES_FAIL	PCT_BASES_FAIL	SCORE
 chr5	NA	MSH3_NM_002439_EXON01_2	IX00001	0	-1	-1	61	61	100	FAIL
 ```
+
 3. Per-base aggregated across libraries
+
 ```bash
 #CHROM	POS	TRACT	POOL	CENTILE25(COV)	CENTILE25(BQ)	CENTILE25(MQ)	NUM_LIB_FAIL(COV)	NUM_LIB_FAIL(BQ)	NUM_LIB_FAIL(MQ)	PCT_LIB_FAIL(COV)	PCT_LIB_FAIL(BQ)	PCT_LIB_FAIL(MQ)	COV_SCORE	BQ_SCORE	MQ_SCORE
 chr5	664	MSH3_NM_002439_EXON01_2	AGGREGATE	0	-1	-1	2	1	1	100	50	50	FAIL	FAIL	FAIL
 chr5	665	MSH3_NM_002439_EXON01_2	AGGREGATE	0	-1	-1	2	1	1	100	50	50	FAIL	FAIL	FAIL
 ```
+
 4. Tracts bed
+
 ```bash
 #chrom	start	end	name	mean_fail_centile_score
 chr5	664	675	MSH3_NM_002439_EXON01_2	1.78
 chr5	682	725	MSH3_NM_002439_EXON01_2	5.58
 ```
 
-
 ### Target Evaluation Scoring Explained
+
 Scoring is conducted based on the following metrics for each file
 
 #### A) Library-level, per-base
-   - COVERAGE: Each base has a coverage count of all aligned reads covering the base
-     that fulfill the coverage analysis requirements.
-   - BASEQ_Q1: Calculated as the X percentile (defined by `--read_fail_tolerance`) of
-     all BASEQ scores at each loci, of reads that fulfill the BASEQ analysis
-     requirements.
-   - MAPQ_Q1: Calculated as the X percentile (defined by `--read_fail_tolerance`) of all
-     MAPQ score at each loci of reads that fulfill the MAPQ analysis requirements.
+
+- COVERAGE: Each base has a coverage count of all aligned reads covering the base that
+  fulfill the coverage analysis requirements.
+- BASEQ_Q1: Calculated as the X percentile (defined by `--read_fail_tolerance`) of all
+  BASEQ scores at each loci, of reads that fulfill the BASEQ analysis requirements.
+- MAPQ_Q1: Calculated as the X percentile (defined by `--read_fail_tolerance`) of all
+  MAPQ score at each loci of reads that fulfill the MAPQ analysis requirements.
 
 The three metrics are compared with `--coverage_threshold`, `--baseq_threshold`, and
 `--mapq_threshold` respectively as criteria for failing the base.
@@ -206,8 +219,9 @@ details about analysis fine-tuning and metrics analysis requirements, see
 [custom metric parameters](#target-evaluation-parameters)._
 
 #### B) Library-level, per-target
-   - PCT_BASES_FAIL: Each target per libary passes only of the percent of bases failing
-     within the target's region is less than `--target_fail_tolerance`.
+
+- PCT_BASES_FAIL: Each target per libary passes only of the percent of bases failing
+  within the target's region is less than `--target_fail_tolerance`.
 
 _Overall, a `FAIL` here suggests that there is a problem with this target in this
 library. Specifically, 25% or more (default) of the bases within this target-region
@@ -218,15 +232,16 @@ failed on one or more of the 3 metrics._
 On a Cohort-level, we evaluate systemic issues based on the percentage of libraries
 failed on each metric. The threshold for percentage of libraries failed can be
 fine-tuned with `--cohort_percent_library_fail_threshold`.
-   - PCT_LIB_FAIL(COV): Calculated as the percent of libraries that failed on coverage
-     on this base (as defined in section A). Scoring for this metric is recorded under
-     the COV_SCORE heading.
-   - PCT_LIB_FAIL(BQ): Calculated as the percent of libraries that failed on base
-     quality on this base (as defined in section A). Scoring for this metric is recorded
-     under the BQ_SCORE heading.
-   - PCT_LIB_FAIL(MQ): Calculated as the percent of libraries that failed on mapping
-     quality on this base (as defined in section A). Scoring for this metric is recorded
-     under the MQ_SCORE heading.
+
+- PCT_LIB_FAIL(COV): Calculated as the percent of libraries that failed on coverage on
+  this base (as defined in section A). Scoring for this metric is recorded under the
+  COV_SCORE heading.
+- PCT_LIB_FAIL(BQ): Calculated as the percent of libraries that failed on base quality
+  on this base (as defined in section A). Scoring for this metric is recorded under the
+  BQ_SCORE heading.
+- PCT_LIB_FAIL(MQ): Calculated as the percent of libraries that failed on mapping
+  quality on this base (as defined in section A). Scoring for this metric is recorded
+  under the MQ_SCORE heading.
 
 _Overall, a `FAIL` here suggests that there is a problem with this base systemically,
 causing 25% or more (default) of all libraries evaluated to fail on this base (with

@@ -5,15 +5,15 @@ format to a 4-column BED file with standardized feature names. It primarily acce
 files converted from GTF files using `bedops gtf2bed` as input; thus, the BED6+4 input
 file should have the following columns:
 
-1. chrom: chromosome
-2. chromStart: start position
-3. chromEnd: end position
-4. geneSymbol: gene symbol
-5. score: score or "." if missing
-6. strand: strand orientation or "." if missing
-7. source: GTF/GFF source field or "." if missing
-8. feature: GTF/GFF feature type
-9. frame: GTF/GFF frame field or "." if missing
+01. chrom: chromosome
+02. chromStart: start position
+03. chromEnd: end position
+04. geneSymbol: gene symbol
+05. score: score or "." if missing
+06. strand: strand orientation or "." if missing
+07. source: GTF/GFF source field or "." if missing
+08. feature: GTF/GFF feature type
+09. frame: GTF/GFF frame field or "." if missing
 10. attributes: GTF/GFF attributes
 
 ## Motivation
@@ -27,11 +27,11 @@ between assay stages, reducing ambiguity and preventing errors.
 On a related note, the absence of a standard transcript reference set in the clinical
 community has complicated variant classification and interpretation. To address this,
 Ensembl/GENCODE and RefSeq have jointly developed two sets of transcripts, collectively
-referred to as the [Matched Annotation from NCBI and EMBL-EBI (MANE) transcript
-sets](https://www.nature.com/articles/s41586-022-04558-8). This includes the MANE Select
-transcript set, which consists of a single primary transcript per gene, and the MANE
-Plus Clinical set, which includes additional transcripts to ensure clinically relevant
-variants are represented.
+referred to as the
+[Matched Annotation from NCBI and EMBL-EBI (MANE) transcript sets](https://www.nature.com/articles/s41586-022-04558-8).
+This includes the MANE Select transcript set, which consists of a single primary
+transcript per gene, and the MANE Plus Clinical set, which includes additional
+transcripts to ensure clinically relevant variants are represented.
 
 Since its introduction, the MANE transcript resources have been widely adopted in the
 clinical community. As such, the `generate_standardized_bed.py` script was primarily
@@ -79,8 +79,8 @@ apptainer pull docker://quay.io/biocontainers/bedops:<TAG>
 #### Convert MANE GTF to BED6+4 format
 
 Given that the MANE transcript set is in GTF format, the first step is to convert this
-into BED6+4 format using [`bedops
-gtf2bed`](https://bedops.readthedocs.io/en/latest/content/reference/file-management/conversion/gtf2bed.html).
+into BED6+4 format using
+[`bedops gtf2bed`](https://bedops.readthedocs.io/en/latest/content/reference/file-management/conversion/gtf2bed.html).
 The attribute from which `bedops` will extract the gene symbol can be specified using
 `--attribute-key`. Depending on the file, this may not be required:
 

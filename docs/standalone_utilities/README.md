@@ -1,8 +1,7 @@
 # Standalone Utilities
 
 - [Compile DRAGEN Metrics](#compile-dragen-metrics)
-- [Convert Multi-Sample VCF File into Single-Sample VCF
-  files](#convert-multi-sample-vcf-file-into-single-sample-vcf-files)
+- [Convert Multi-Sample VCF File into Single-Sample VCF files](#convert-multi-sample-vcf-file-into-single-sample-vcf-files)
 - [Count Variants By Size](#count-variants-by-size)
 - [Generate Standardized BED](#generate-standardized-bed)
 - [Jira Table Converter](#jira-table-converter)
@@ -14,9 +13,8 @@
 
 ## Compile DRAGEN Metrics
 
-The `compile-dragen-metrics` tool extracts backbone QC metrics for a provided [read
-group sample name
-(RGSM)](https://help.dragen.illumina.com/product-guide/dragen-v4.4/dragen-host-software#multiple-fastq-input-files)
+The `compile-dragen-metrics` tool extracts backbone QC metrics for a provided
+[read group sample name (RGSM)](https://help.dragen.illumina.com/product-guide/dragen-v4.4/dragen-host-software#multiple-fastq-input-files)
 from DRAGEN output files based on a JSON-formatted configuration file that specifies the
 source files (`SourceName`) and column mappings (`Mappings`). RGSM, specified with
 `--rgsm`, is an identifier used by DRAGEN to link multiple read groups to a single
@@ -24,6 +22,7 @@ sample. This ensures that reads from the same sample, despite being distributed 
 multiple lanes or libraries, are processed collectively.
 
 For example, given the following configuration file:
+
 ```json
 {
     "ReportedMetrics": [
@@ -81,9 +80,10 @@ Extracted QC metrics are written to `<RGSM>_MetricsOutput.tsv` in the order list
 the `ReportedMetrics` section, with metric names and values formatted according to
 attributes defined in the `Constants` section of the configuration file. Common
 attributes include:
-* `FACTOR`: scale **factor**
-* `RAD`: **r**ounding **a**t **d**isplay
-* `UOM`: **u**nit **o**f **m**easurement
+
+- `FACTOR`: scale **factor**
+- `RAD`: **r**ounding **a**t **d**isplay
+- `UOM`: **u**nit **o**f **m**easurement
 
 By default, `<RGSM>_MetricsOutput.tsv` is a flat TSV with columns `Metric (UOM)`,
 `Category`, `<RGSM>`, `FailureDirection`, `Threshold`, and `Status`. Metrics with
@@ -99,11 +99,13 @@ a tab-delimited table with columns `Metric (UOM)`, `LSL Guideline`, `USL Guideli
 per output.
 
 Usage:
+
 ```bash
 compile-dragen-metrics --metrics-json-config <json_config> --analysis-dirs <dragen_backbone_analysis_dir> [<dragen_backbone_analysis_dir> ...] --rgsm <rgsm> --output-folder <output_folder> [--section-name <name>] [--no-failure-threshold-fallback]
 ```
 
 Example output:
+
 ```bash
 Metric (UOM)	Category	<RGSM>	FailureDirection	Threshold   Status
 TOTAL_PF_READS (Count)	Monitoring  100 NA	NA	NA
@@ -112,6 +114,7 @@ PCT_CHIMERIC_READS (%)	Monitoring	25.00	NA	NA	NA
 ```
 
 Example sectioned TSV output with `--section-name "QC Metrics"`:
+
 ```bash
 [QC Metrics]
 Metric (UOM)	LSL Guideline	USL Guideline	<RGSM>
@@ -120,9 +123,8 @@ PCT_CONTAMINATION_EST (%)	NA	0.02	0.01
 PCT_CHIMERIC_READS (%)	NA	8.00	25.00
 ```
 
-For detailed documentation of how to prepare the configuration file, see [Summarizing
-DRAGEN QC metrics with `compile-dragen-metrics` and
-`plot-dragen-metrics`](compile_and_plot_dragen_metrics.md).
+For detailed documentation of how to prepare the configuration file, see
+[Summarizing DRAGEN QC metrics with `compile-dragen-metrics` and `plot-dragen-metrics`](compile_and_plot_dragen_metrics.md).
 
 ## Convert Multi-Sample VCF File into Single-Sample VCF files
 
@@ -166,15 +168,15 @@ included in BED files, users can enable intron calculation using `--output-intro
 
 Specifically, the input BED file should have the following columns:
 
-1. chrom: chromosome
-2. chromStart: start position
-3. chromEnd: end position
-4. geneSymbol: gene symbol
-5. score: score or "." if missing
-6. strand: strand orientation or "." if missing
-7. source: GTF/GFF source field or "." if missing
-8. feature: GTF/GFF feature type
-9. frame: GTF/GFF frame field or "." if missing
+01. chrom: chromosome
+02. chromStart: start position
+03. chromEnd: end position
+04. geneSymbol: gene symbol
+05. score: score or "." if missing
+06. strand: strand orientation or "." if missing
+07. source: GTF/GFF source field or "." if missing
+08. feature: GTF/GFF feature type
+09. frame: GTF/GFF frame field or "." if missing
 10. attributes: GTF/GFF attributes
 
 This will be converted into a 4-column BED file consisting of:
@@ -193,7 +195,7 @@ another attribute can be specified using `--attribute-key`. For features lacking
 optionally dynamically zero-padded (when `--zero-pad-names` is specified) based on the
 total number of genomic features present for the gene/transcript:
 
-- For genes/transcripts with <10 features: no leading zeros
+- For genes/transcripts with \<10 features: no leading zeros
 - For 10-99 features: one leading zero (e.g. `<feature>01`)
 - For 100-999 features: two leading zeros (e.g. `<feature>001`)
 - Etc.
@@ -234,12 +236,13 @@ chrX	154097662	154097665	MECP2_NM_001110792.2_START_CODON1
 
 ### Interpretation of `exon_number`
 
-According to [Gencode's GTF format
-documentation](https://www.gencodegenes.org/pages/data_format.html), `exon_number` is a
-key found in the attributes field of all features except genes and transcripts. This
-integer value indicates the exon position in the transcript from its 5' end. Thus, in
-the example above, `*_START_CODON2` indicates that the start codon for this transcript
-is in exon 2 and `_STOP_CODON4` indicates that the stop codon is in exon 4.
+According to
+[Gencode's GTF format documentation](https://www.gencodegenes.org/pages/data_format.html),
+`exon_number` is a key found in the attributes field of all features except genes and
+transcripts. This integer value indicates the exon position in the transcript from its
+5' end. Thus, in the example above, `*_START_CODON2` indicates that the start codon for
+this transcript is in exon 2 and `_STOP_CODON4` indicates that the stop codon is in exon
+4\.
 
 For detailed documentation of how to use this tool to generate target BED files, see
 [BED Standardization Tool](generate_standardized_bed.md).
@@ -278,8 +281,9 @@ To view the help message, run:
 apptainer exec <path/to/precision_toolkit_latest.sif> manual-diagnostic-metric-curation -h
 ```
 
-Example usage is provided in the [Variant
-Benchmark](../workflows/variant_benchmark.md#diagnostic-metrics-manual-curation) manual.
+Example usage is provided in the
+[Variant Benchmark](../workflows/variant_benchmark.md#diagnostic-metrics-manual-curation)
+manual.
 
 ## Plot Contamination VAFs
 
@@ -288,14 +292,15 @@ variants, facilitating differentiation of samples with true vs. false-positive
 contamination estimates. As germline variants are expected to have VAFs clustered at 0,
 0.5, and 1, deviations from this pattern suggest potential contamination. More
 specifically, presence of *scattered* VAFs outside of 0.5 is indicative of true
-contamination. Refer to [DRAGEN's
-documentation](https://help.tso500software.illumina.com/dragen-tso-500-guides/dragen-tso-500-v2.6/overview-1/quality-control/contamination#contamination-score-interpretation)
+contamination. Refer to
+[DRAGEN's documentation](https://help.tso500software.illumina.com/dragen-tso-500-guides/dragen-tso-500-v2.6/overview-1/quality-control/contamination#contamination-score-interpretation)
 for example plots and interpretation.
 
 Valid inputs include DRAGEN's `*.tmb.trace.tsv` and `*.hard.filtered.vcf.gz`, where
 germline variants are flagged with `Germline_DB` or `Germline_Proxi` status. Small
 variant VCFs from other callers are also supported, provided that one of the following
 is supplied:
+
 - `--population-variants-vcf`: A VCF with reference population variants, such as those
   from [1000 Genomes](https://hgdownload.soe.ucsc.edu/gbdb/hg38/1000Genomes/). When this
   argument is used, population markers are derived from this VCF internally by filtering
@@ -322,11 +327,13 @@ By default, y-axis gridlines are not displayed. Use `--y-gridlines` to enable mi
 y-axis gridlines at 0.01 intervals, including the major y-axis tick positions
 
 Usage:
+
 ```bash
 plot-contamination-vafs --variant-calls <dragen_tmb_trace_tsv|variant_calls_vcf> --output-folder <output_folder> [--variant-vcf-apply-filters <filter_value1,filter_value2,...>] [--variant-vcf-af-tag <FORMAT|INFO>/<tag>] [--population-variants-vcf <population_variants_vcf> | --population-markers-vcf <population_markers_vcf>] [--population-vcf-af-tag <FORMAT|INFO>/<tag>] [--population-snp-af-threshold <min_af>]
 ```
 
 Example usage:
+
 ```bash
 # DRAGEN's *.tmb.trace.tsv
 plot-contamination-vafs \
@@ -380,13 +387,13 @@ QC failure thresholds defined in the `Failures` section are also displayed on th
 
 Metrics can be aggregated across runs and plotted together if multiple
 `MetricsOutput.tsv` files are supplied to `--metrics-files`. Within these plots, samples
-can be grouped and colored by a column specified by `--group-by` if a [FASTQ
-list](https://help.dragen.illumina.com/product-guide/dragen-v4.4/dragen-host-software#multiple-fastq-input-files)
+can be grouped and colored by a column specified by `--group-by` if a
+[FASTQ list](https://help.dragen.illumina.com/product-guide/dragen-v4.4/dragen-host-software#multiple-fastq-input-files)
 is passed to `--fastq-list`. This FASTQ list should contain columns mapping each `RGSM`
 to its corresponding group.
 
 Additionally, `RGSM` plot labels can be truncated when `--truncate-rgsm` is set. This is
-used in conjunction with `--truncate-rgsm-delim` (default: '_') and
+used in conjunction with `--truncate-rgsm-delim` (default: '\_') and
 `--truncate-rgsm-index` (default: 1). These arguments can help simplify long RGSM labels
 and group samples in the plots.
 
@@ -396,19 +403,20 @@ plots. Note that the metric name supplied to `--sort-by` must match the labels u
 the plots, including the units (e.g., `--sort-by 'PCT_TARGET_250X (%)'`).
 
 Usage:
+
 ```bash
 plot-dragen-metrics --metrics-json-config <config_json> --metrics-files <metrics_output_tsv> [<metrics_output_tsv> ...] --output-folder <output_folder> [--fastq-list <dragen_fastq_list_csv>] [--group-by <column_name_from_fastq_list>] [--sort-by <metric_from_metrics_files>] [--truncate-rgsm] [--truncate-rgsm-delim <delimiter_used_to_split_rgsm>] [--truncate-rgsm-index <number_of_fields_to_retain>]
 ```
 
-For detailed documentation of how to prepare the configuration file, see [Summarizing
-DRAGEN QC metrics with `compile-dragen-metrics` and
-`plot-dragen-metrics`](compile_and_plot_dragen_metrics.md).
+For detailed documentation of how to prepare the configuration file, see
+[Summarizing DRAGEN QC metrics with `compile-dragen-metrics` and `plot-dragen-metrics`](compile_and_plot_dragen_metrics.md).
 
 ## Pull Request Fetcher
 
 The `fetch-pull-requests` tool fetches daily pull requests for PR reviewers.
 
 Example Usage:
+
 ```bash
 fetch-pull-requests --bitbucket_url <URL_TO_BITBUCKET> --project <PROJECT_NAME> [--repo <REPO_NAME>] --token <TOKEN>
 ```

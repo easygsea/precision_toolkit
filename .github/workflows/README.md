@@ -6,6 +6,7 @@ Bitbucket repository to a GitHub repository using GitHub Actions.
 ## Overview
 
 Synchronization methods supported:
+
 - Scheduled sync: Runs on a schedule via GitHub Actions
 - Manual sync: Triggered on demand from the GitHub Actions UI
 
@@ -26,7 +27,7 @@ Synchronization methods supported:
    - Token name: `GitHub Sync`
    - Project permissions: `Project read`
    - Repository permissions: `Repository read`
-3. Copy the generated app password.
+2. Copy the generated app password.
 
 ### 2. Configure GitHub Repository Secrets
 
@@ -34,22 +35,19 @@ In GitHub, go to your repo → Settings → Secrets and variables → Actions:
 
 Define these secrets:
 
-- `BITBUCKET_REPO_URL`
-  The Bitbucket HTTPS URL, without username/password.
-  Example:
+- `BITBUCKET_REPO_URL` The Bitbucket HTTPS URL, without username/password. Example:
+
   ```
   bitbucket.org/yourworkspace/yourrepo.git
   ```
 
-- `BITBUCKET_USER`
-  Your Bitbucket username.
-  Example:
+- `BITBUCKET_USER` Your Bitbucket username. Example:
+
   ```
   your.bitbucket.user
   ```
 
-- `BITBUCKET_TOKEN`
-  The Bitbucket App Password created above.
+- `BITBUCKET_TOKEN` The Bitbucket App Password created above.
 
 > **Tip:** For even more secure setups, rotate your app password frequently.
 
@@ -58,6 +56,7 @@ Define these secrets:
 The main workflow is in: `.github/workflows/sync-from-bitbucket.yml`.
 
 **Key workflow logic:**
+
 - Runs on a schedule
 - Also runs on manual trigger (from Actions tab)
 - Checks out the current GitHub branch
@@ -65,7 +64,7 @@ The main workflow is in: `.github/workflows/sync-from-bitbucket.yml`.
 - Fetches Bitbucket `main` branch and tags
 - Pushes updates and tags to GitHub, with force for safety
 
----
+______________________________________________________________________
 
 ## Test Manual Sync
 
@@ -73,6 +72,6 @@ The main workflow is in: `.github/workflows/sync-from-bitbucket.yml`.
 2. Click "Run workflow"
 3. Observe logs; you should see fetch and push operations.
 
----
+______________________________________________________________________
 
 See [GitHub Actions documentation](https://docs.github.com/en/actions) for more help.

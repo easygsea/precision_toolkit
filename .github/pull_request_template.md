@@ -2,8 +2,8 @@
 
 <!-- Link the GitHub issue or CDI ticket that specifies this change. -->
 
-Follow the [PR
-skill](https://github.com/easygsea/precision_toolkit/blob/main/.github/skills/pr/SKILL.md)
+Follow the
+[PR skill](https://github.com/easygsea/precision_toolkit/blob/main/.github/skills/pr/SKILL.md)
 for the PR body.
 
 ## Reviewer Checklist

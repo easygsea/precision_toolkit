@@ -23,6 +23,7 @@ convert-inversions <samtools_path> <reference_fasta> <vcf_file>
 ```
 
 Write bgzip-compressed output and create a tabix index:
+
 ```bash
 convert-inversions <samtools_path> <reference_fasta> <vcf_file> | bgzip -c > <inversions.vcf.gz>
 tabix -p vcf <inversions.vcf.gz>

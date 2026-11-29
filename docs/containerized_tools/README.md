@@ -16,8 +16,8 @@ apptainer exec -B <data_path> </path/to/precision_toolkit_latest.sif> <tool> [ar
 ## Notes
 
 - When running commands that read or write files, ensure relevant host paths are bound
-  so the container can access your data. Refer to Apptainer's documentation on [bind
-  paths](https://apptainer.org/docs/user/main/bind_paths_and_mounts.html#user-defined-bind-paths)
+  so the container can access your data. Refer to Apptainer's documentation on
+  [bind paths](https://apptainer.org/docs/user/main/bind_paths_and_mounts.html#user-defined-bind-paths)
   for more information.
 - If you have already run a workflow with Precision Toolkit you may already have a
   cached Apptainer image in a `.apptainer` folder under `work/`.
