@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly TICKET='CDI-[0-9]+'
+readonly TICKET='(CDI-)?[0-9]+'
 readonly VERSION='v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
 readonly DESCRIPTION='[A-Za-z0-9]+([_-][A-Za-z0-9]+)*'
 
@@ -23,11 +23,11 @@ fi
 echo "ERROR: Invalid branch name: '${branch}'" >&2
 printf '%s\n' \
   'Expected one of these branch naming patterns:' \
-  ' improvement/CDI-<ticket>.<description>' \
-  ' bugfix/CDI-<ticket>.<description>' \
-  ' feature/CDI-<ticket>.<description>' \
-  ' release/v<major>.<minor>.<patch>.CDI-<ticket>' \
-  ' hotfix/v<major>.<minor>.<patch>.CDI-<ticket>.<description>' \
+  ' improvement/CDI-<n>.<description>' \
+  ' bugfix/CDI-<n>.<description>' \
+  ' feature/CDI-<n>.<description>' \
+  ' release/v<major>.<minor>.<patch>.CDI-<n>' \
+  ' hotfix/v<major>.<minor>.<patch>.CDI-<n>.<description>' \
   '' \
   'Descriptions must use lowercase letters, digits, underscores, or hyphens.' \
   'Example: feature/CDI-123.add_login_page' >&2
