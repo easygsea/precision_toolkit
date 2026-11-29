@@ -35,6 +35,14 @@ Two jobs run on every pull request and on pushes to `main`:
   does, then runs `src/run_workflow_tests.sh` under Apptainer. The JUnit report is
   uploaded as the `workflow-test-results` artifact.
 
+Each job ends with a step that runs even after a failure and calls
+[`../scripts/check_summary.py`](../scripts/check_summary.py). It writes a short job
+summary (the `check.sh` status and failed-test lines, or the JUnit totals and failed
+tests) and emits up to ten annotations per step. `gh run view <run-id>` lists those
+annotations, so agents and reviewers can see what failed without downloading logs. A
+missing JUnit report is reported as an error. `tests/ci/test_check_summary.py` covers
+the script.
+
 Pushes to `main` keep the base-image cache warm, since pull request branches can restore
 caches saved from `main`. The Bitbucket handoff requires `workflow-tests` to pass on the
 reviewed commit, so keep the job name unchanged.

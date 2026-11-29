@@ -179,8 +179,9 @@ reviewer and the Bitbucket handoff rely on.
 
 - A check counts only when it completed successfully on the current PR head SHA. A
   pending, skipped, cancelled, or older-commit result is not a pass.
-- `quick` passes with `WARN` and `SKIP` lines; read its log rather than trusting the
-  green status alone.
+- `quick` passes with `WARN` and `SKIP` lines; do not trust the green status alone. Both
+  jobs publish failures, warnings and skips as annotations, which `gh run view <run-id>`
+  lists, and as a job summary. Read those before any log.
 - Actions runs on agent-created PRs may wait for human approval. Report that instead of
   treating the checks as passed.
 - Check branch names and commit subjects yourself before opening a PR; the PR checks do

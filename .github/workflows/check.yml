@@ -21,7 +21,14 @@ jobs:
           enable-cache: true
           python-version: "3.13"
       - run: uv sync --locked --group dev
-      - run: src/check.sh
+      - name: Run check.sh
+        shell: bash
+        run: src/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - name: Summarize check.sh
+        if: always()
+        run: >
+          python3 .github/scripts/check_summary.py check-log "$RUNNER_TEMP/check.log"
+          --title "check.sh" --summary "$GITHUB_STEP_SUMMARY"
 
   # Same image build and test command as Bamboo: Docker base cached by the hash
   # of Dockerfile, pyproject.toml and uv.lock, apptainer.def layer for src/,
@@ -57,6 +64,12 @@ jobs:
         run: >
           src/run_workflow_tests.sh "$RUNNER_TEMP/precision_toolkit.sif"
           --junit-xml="$RUNNER_TEMP/test_results_workflow.xml"
+      - name: Summarize workflow tests
+        if: always()
+        run: >
+          python3 .github/scripts/check_summary.py junit
+          "$RUNNER_TEMP/test_results_workflow.xml"
+          --title "Workflow tests" --summary "$GITHUB_STEP_SUMMARY"
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7

@@ -77,10 +77,13 @@ question.
 - Get status once per step with `gh pr checks <pr>`. Do not poll in a loop or sleep
   while a check runs; `workflow-tests` can take two hours. If it is pending, stop as in
   step 5.
-- For a failed check, read only the failed step: `gh run view <run-id> --log-failed`,
-  limited with `tail` or filtered with `rg 'FAILED|Error|error:'`. Never read a full
-  `workflow-tests` log.
-- For a passing `quick`, filter its log for `^(WARN|SKIP)` instead of reading it.
+- Read results first from the annotations that `gh run view <run-id>` lists: failed
+  workflow tests are errors, and `check.sh` `FAIL`, `WARN` and `SKIP` steps are errors
+  or warnings. They show at most ten per step, so the job summary or JUnit artifact
+  holds the rest.
+- Only when the annotations do not explain a failure, read the failed step with
+  `gh run view <run-id> --log-failed`, limited with `tail` or filtered with
+  `rg 'FAILED|Error|error:'`. Never read a full `workflow-tests` log.
 - Pass `implementer` the failing test IDs and the few lines that explain each failure.
 
 The loop's limits are agent instructions, not deterministic enforcement. Escalate
