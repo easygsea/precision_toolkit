@@ -12,7 +12,7 @@ if ! COMMAND=$(printf '%s' "$INPUT" | jq -er '
     error("missing shell command")
   end
 '); then
-  echo "BLOCKED: Copilot hook received an invalid shell-command payload." >&2
+  echo "BLOCKED: Git safety hook received an invalid shell-command payload." >&2
   exit 2
 fi
 

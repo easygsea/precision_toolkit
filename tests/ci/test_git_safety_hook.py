@@ -1,4 +1,4 @@
-"""Tests for the Copilot hook that blocks destructive Git commands."""
+"""Tests for the Copilot and Claude Code hook that blocks destructive Git commands."""
 
 import json
 import shutil
@@ -9,6 +9,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK = REPO_ROOT / ".github/hooks/scripts/block-dangerous-git.sh"
+CLAUDE_SETTINGS = REPO_ROOT / ".claude/settings.json"
 
 pytestmark = pytest.mark.skipif(
     shutil.which("jq") is None, reason="jq is required by the Git safety hook"
@@ -127,3 +128,15 @@ def test_denies_malformed_payloads(payload: str) -> None:
 
     assert result.returncode == 2
     assert "invalid shell-command payload" in result.stderr
+
+
+def test_claude_code_settings_run_the_hook() -> None:
+    """Register the same script as a Claude Code ``PreToolUse`` hook on Bash."""
+    settings = json.loads(CLAUDE_SETTINGS.read_text(encoding="utf-8"))
+    commands = [
+        hook["command"]
+        for entry in settings["hooks"]["PreToolUse"]
+        if entry["matcher"] == "Bash"
+        for hook in entry["hooks"]
+    ]
+    assert any(HOOK.name in command for command in commands), commands
