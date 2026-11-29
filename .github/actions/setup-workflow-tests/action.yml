@@ -1,0 +1,77 @@
+name: Set up workflow tests
+description: >
+  Install Java and Nextflow, free runner disk space, and load the precision_toolkit
+  base Docker image from the Actions cache, building it on a cache miss.
+
+outputs:
+  base-tag:
+    description: Docker tag of the base image.
+    value: ${{ steps.tag.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Java for Nextflow
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - name: Install Nextflow
+      shell: bash
+      env:
+        NXF_VER: "26.10.7"
+      run: |
+        curl -fsSL https://get.nextflow.io | bash
+        ./nextflow -version
+        mkdir -p "$HOME/.local/bin"
+        mv nextflow "$HOME/.local/bin/"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        echo "NXF_VER=$NXF_VER" >> "$GITHUB_ENV"
+
+    # The base image, its saved tarball and the SIF images do not fit in the
+    # default free space of a hosted runner.
+    - name: Free disk space
+      shell: bash
+      run: |
+        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+        df -h /
+
+    - name: Resolve base image tag
+      id: tag
+      shell: bash
+      run: echo "tag=$(src/test_image.sh tag)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore base image
+      id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/precision_toolkit_base.tar
+        key: precision-toolkit-base-${{ steps.tag.outputs.tag }}
+
+    - name: Load or build base image
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+        TARBALL: ${{ runner.temp }}/precision_toolkit_base.tar
+        BASE_TAG: ${{ steps.tag.outputs.tag }}
+      run: |
+        if [[ "$CACHE_HIT" == "true" ]]; then
+          docker load -i "$TARBALL"
+          rm -f "$TARBALL"
+        else
+          src/test_image.sh base
+          docker save -o "$TARBALL" "$BASE_TAG"
+        fi
+
+    - name: Save base image
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/precision_toolkit_base.tar
+        key: precision-toolkit-base-${{ steps.tag.outputs.tag }}
+
+    - name: Remove saved tarball
+      if: always()
+      shell: bash
+      run: rm -f "${{ runner.temp }}/precision_toolkit_base.tar"
