@@ -23,12 +23,13 @@ fi
 echo "ERROR: Invalid branch name: '${branch}'" >&2
 printf '%s\n' \
   'Expected one of these branch naming patterns:' \
-  ' improvement/CDI-<n>.<description>' \
-  ' bugfix/CDI-<n>.<description>' \
-  ' feature/CDI-<n>.<description>' \
-  ' release/v<major>.<minor>.<patch>.CDI-<n>' \
-  ' hotfix/v<major>.<minor>.<patch>.CDI-<n>.<description>' \
+  ' improvement/<id>.<description>' \
+  ' bugfix/<id>.<description>' \
+  ' feature/<id>.<description>' \
+  ' release/v<major>.<minor>.<patch>.<id>' \
+  ' hotfix/v<major>.<minor>.<patch>.<id>.<description>' \
   '' \
-  'Descriptions must use lowercase letters, digits, underscores, or hyphens.' \
-  'Example: feature/CDI-123.add_login_page' >&2
+  '<id> is a GitHub issue number (123) or a CDI ticket (CDI-123).' \
+  'Descriptions use letters and digits, separated by single underscores or hyphens.' \
+  'Examples: feature/CDI-123.add_login_page, bugfix/45.fix-parser' >&2
 exit 1
