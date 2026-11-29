@@ -38,9 +38,8 @@ uv run pre-commit install
 Run everything an agent can run locally, skipping what the host lacks:
 
 ```bash
-src/check.sh          # lint, types, custom rules, unit, CI safeguard + standalone tests
-src/check.sh --quick  # lint, types, custom rules, unit + CI safeguard tests only
-src/check.sh --full   # also pre-commit on all files and workflow tests (needs Nextflow plus a test image, see below)
+src/check.sh          # pre-commit on all files, standalone + unit tests, CI safeguard tests
+src/check.sh --quick  # pre-commit on all files, unit + CI safeguard tests only
 ```
 
 Targeted commands:
@@ -147,10 +146,10 @@ These fail the Bamboo build. Follow them while writing code, not after.
   `nextflow.config` for a test run. Build the image as Bamboo does with
   `src/test_image.sh base && src/test_image.sh sif /abs/path/pt.sif` (needs Docker,
   Apptainer and sudo), then run `src/run_workflow_tests.sh /abs/path/pt.sif`, which
-  overrides the container with `nextflow -c`. `src/check.sh --full` does the same when
-  `PT_WORKFLOW_SIF` is set. The `workflow-tests` GitHub check runs this on every PR; in
-  an agent session without Apptainer, rely on that check and report that workflow tests
-  were not run locally.
+  overrides the container with `nextflow -c`; `src/check.sh` does not run workflow
+  tests. The `workflow-tests` GitHub check runs this on every PR; in an agent session
+  without Apptainer, rely on that check and report that workflow tests were not run
+  locally.
 - **Test data is fixture data.** Do not edit `tests_data/` or `tests/standalone/data/`
   to make a test pass; add new fixture files for new cases.
 - `src/check.sh` reports those PNG-only mismatches as `WARN`, not `FAIL`; set

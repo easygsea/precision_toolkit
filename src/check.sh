@@ -4,9 +4,8 @@ MODE="default"
 case "${1:-}" in
 "") ;;
 --quick) MODE="quick" ;;
---full) MODE="full" ;;
 *)
-  echo "usage: $0 [--quick|--full]" >&2
+  echo "usage: $0 [--quick]" >&2
   exit 2
   ;;
 esac
@@ -70,45 +69,31 @@ if ! have uv; then
   echo "uv is required: https://docs.astral.sh/uv/" >&2
   exit 1
 fi
-run_step "ruff check" uv run --locked ruff check .
-run_step "ruff format" uv run --locked ruff format --check .
-run_step "ty" uv run --locked ty check
-run_step "semgrep rules" uv run --locked semgrep --config .semgrep --error --quiet src tests
-run_step "bandit" uv run --locked bandit -r -c pyproject.toml src -q
-run_step "uv lock in sync" uv lock --check
-mapfile -t SHELL_FILES < <(git ls-files '*.sh')
-if [[ ${#SHELL_FILES[@]} -gt 0 ]]; then
-  if have shellcheck; then
-    run_step "shellcheck" shellcheck "${SHELL_FILES[@]}"
-  else
-    skip_step "shellcheck" "not installed"
-  fi
-  if have shfmt; then
-    run_step "shfmt" shfmt --indent 2 -d "${SHELL_FILES[@]}"
-  else
-    skip_step "shfmt" "not installed"
-  fi
+PRE_COMMIT_SKIP="${SKIP:-}"
+if ! have nextflow; then
+  PRE_COMMIT_SKIP="${PRE_COMMIT_SKIP:+${PRE_COMMIT_SKIP},}nextflow-lint"
+  skip_step "nextflow-lint hook" "nextflow not installed"
 fi
-if have nextflow; then
-  run_step "nextflow lint" nextflow lint .
+run_pre_commit() {
+  local log status
+  log="$(mktemp)"
+  SKIP="${PRE_COMMIT_SKIP}" uv run --locked pre-commit run --all-files >"${log}" 2>&1
+  status=$?
+  cat "${log}"
+  if [[ ${status} -ne 0 ]]; then
+    echo "--- failed hooks ---"
+    grep -E 'Failed$' "${log}"
+  fi
+  rm -f "${log}"
+  return "${status}"
+}
+run_step "pre-commit" run_pre_commit
+if [[ "${MODE}" == "quick" ]]; then
+  run_pytest_step "unit tests" uv run --locked pytest tests/unit --no-cov -q --tb=short
 else
-  skip_step "nextflow lint" "nextflow not installed"
+  run_pytest_step "standalone and unit tests" uv run --locked pytest tests/standalone/ tests/unit/ --no-cov -q --tb=short
 fi
-run_pytest_step "unit tests" uv run --locked pytest tests/unit --no-cov -q --tb=short
 run_pytest_step "CI safeguard tests" uv run --locked pytest tests/ci --no-cov -q --tb=short
-if [[ "${MODE}" != "quick" ]]; then
-  run_pytest_step "standalone tests" uv run --locked pytest tests/standalone --no-cov -q --tb=short
-fi
-if [[ "${MODE}" == "full" ]]; then
-  run_step "pre-commit" uv run --locked pre-commit run --all-files
-  if ! have nextflow; then
-    skip_step "workflow tests" "nextflow not installed"
-  elif [[ -n "${PT_WORKFLOW_SIF:-}" ]]; then
-    run_pytest_step "workflow tests" src/run_workflow_tests.sh "${PT_WORKFLOW_SIF}" -q --tb=short
-  else
-    skip_step "workflow tests" "set PT_WORKFLOW_SIF to an image from src/test_image.sh sif"
-  fi
-fi
 echo
 echo "Summary: ${#FAILED[@]} failed, ${#WARNED[@]} warned, ${#SKIPPED[@]} skipped"
 [[ ${#WARNED[@]} -gt 0 ]] && printf 'WARN: %s\n' "${WARNED[@]}"
