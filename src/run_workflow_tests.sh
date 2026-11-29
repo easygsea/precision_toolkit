@@ -21,6 +21,14 @@ trap 'rm -rf "${SHIM}"' EXIT
 
 cat >"${SHIM}/override.config" <<EOF
 process.container = 'file://${SIF}'
+process {
+    cpus = 1
+    memory = '2 GB'
+    withLabel: dynamic_resource {
+        cpus = 1
+        memory = '2 GB'
+    }
+}
 EOF
 
 cat >"${SHIM}/nextflow" <<EOF
@@ -30,8 +38,8 @@ EOF
 chmod +x "${SHIM}/nextflow"
 export PATH="${SHIM}:${PATH}"
 
-THREADS=$(($(nproc) - 2))
-((THREADS > 6)) && THREADS=6
+THREADS=$(nproc)
+((THREADS > 8)) && THREADS=8
 ((THREADS < 1)) && THREADS=1
 
 uv run --locked pytest tests/workflow --workflow-threads "${THREADS}" --ga --symlink --no-cov "$@"
