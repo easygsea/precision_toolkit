@@ -107,9 +107,8 @@ For a state or control-flow change:
 - Show the whole block when most of it is new, when omitted context would hide ownership
   or order, or when the user needs a copyable target shape:
 
-```ts
-function expandSkill(command: string): string {
-  const skillName = command.slice(1);
-  return `use the ${skillName} skill`;
-}
+```python
+def expand_skill(command: str) -> str:
+    skill_name = command[1:]
+    return f"use the {skill_name} skill"
 ```

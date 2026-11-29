@@ -32,8 +32,8 @@ than the current `pyproject.toml` version, and bump all four places in the same 
 ## Release date
 
 Propose the date when the PR is low risk: in the `pr` skill's assessment, **Door** is
-two-way and no risk requires revalidation or reverification. Then write today's date
-(`### v1.5.0 - 2026-11-28`) and list it under **Merge Danger** in the PR body as
+two-way and the maximum revalidation/reverification required is None. Then write today's
+date (`### v1.5.0 - 2026-11-28`) and list it under **Merge Danger** in the PR body as
 "Proposed release date: YYYY-MM-DD, confirm or change before merge."
 
 Otherwise leave the year alone (`### v1.5.0 - 2026`) and ask a human for the date. A

@@ -10,9 +10,8 @@ tests worth keeping: what a good test is, where tests go, the anti-patterns, and
 rules of the loop. Every section applies on every cycle: consult them before and during
 the loop, not after.
 
-When exploring the codebase, read `GLOSSARY.md` (if it exists) so test names and
-interface vocabulary match the project's domain language, and respect ADRs in the area
-you're touching.
+Name tests and interfaces in the project's domain language: the terms used by the issue,
+`docs/workflows/`, and the module under test.
 
 ## What a good test is
 

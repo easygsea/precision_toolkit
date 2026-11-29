@@ -48,13 +48,15 @@ Use this template for writing the PR body:
 
 | Risk # | Severity | Probability | Detectability | Risk Level (Severity * (Probability + Detectability)) | Revalidation/reverification required |
 | --- | --- | --- | --- | --- | --- |
-| 1 | <severity> | <probability> | <detectability> | <risk_score> (<risk_level_description>) | <requirement> |
+| 1 | <severity> | <probability> | <detectability> | <risk_score> (<risk_level>) | <revalidation_level> |
+
+**Maximum revalidation/reverification required:** <revalidation_level>
 ```
 
 ## Sections
 
-Skip all preambles and keep prose brief. Use the user's domain language from
-`GLOSSARY.md` (if it exists).
+Skip all preambles and keep prose brief. Use the domain language of the issue and
+`docs/`.
 
 ### Summary
 
@@ -108,6 +110,19 @@ Identify every material risk introduced by the change. For each risk, describe t
 failure mode, list existing or proposed controls, and justify the severity, probability,
 and detectability scores.
 
-Calculate each risk level as `Severity * (Probability + Detectability)` and include a
-plain-language risk level description in the summary. State whether revalidation or
-reverification is required, including the scope when it is.
+Score each axis from 1 (lowest) to 4 (highest). A higher detectability score means the
+failure is harder to detect before it reaches a result.
+
+Calculate each risk score as `Severity * (Probability + Detectability)`, which ranges
+from 2 to 32, and name its level in the summary:
+
+| Risk score | Risk level  |
+| ---------- | ----------- |
+| 20-32      | High Risk   |
+| 8-19       | Medium Risk |
+| 2-7        | Low Risk    |
+
+For each risk, state the revalidation or reverification it requires, from lowest to
+highest: None, Informal Functional Testing, Formal Functional Testing, CMS validation,
+Full validation. Include the scope when it is not None. Below the summary table, give
+the maximum level required across all risks.
