@@ -44,8 +44,8 @@ missing JUnit report is reported as an error. `tests/ci/test_check_summary.py` c
 the script.
 
 Pushes to `main` keep the base-image cache warm, since pull request branches can restore
-caches saved from `main`. The Bitbucket handoff requires `workflow-tests` to pass on the
-reviewed commit, so keep the job name unchanged.
+caches saved from `main`. The Bitbucket handoff requires `quick` and `workflow-tests` to
+pass on the reviewed commit, so keep both job names unchanged.
 
 ## Copilot Setup Steps
 
@@ -64,9 +64,11 @@ confirmation checkbox. Before pushing, it verifies that:
 
 - The PR is open, targets the default branch, comes from this repository, and its head
   is the reviewed SHA.
-- The latest review from each human approves that SHA, and none requests changes.
-- The `workflow-tests` check passed on that SHA.
-- The branch name passes `.pre-commit/validate_branch_name.sh`.
+- The latest review from each human owner, member or collaborator approves that SHA, and
+  none requests changes. Reviews from other accounts are ignored.
+- The `quick` and `workflow-tests` checks passed on that SHA.
+- The branch name passes `.pre-commit/validate_branch_name.sh --strict`, which rejects
+  `copilot/<name>` branches.
 - Bitbucket `main` matches the PR base and the destination branch does not exist.
 
 It then pushes the SHA to a new Bitbucket branch of the same name with a create-only

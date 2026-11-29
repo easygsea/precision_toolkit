@@ -90,7 +90,9 @@ These fail the Bamboo build. Follow them while writing code, not after.
 08. **Branch names** (`.pre-commit/validate_branch_name.sh`):
     `feature|bugfix|improvement/<id>.<desc>`, `release/v<x.y.z>.<id>`,
     `hotfix/v<x.y.z>.<id>.<desc>`. The identifier is a GitHub issue number or `CDI-<n>`.
-    Descriptions use letters, digits, `_` or `-`.
+    Descriptions use letters, digits, `_` or `-`. Copilot cloud agent `copilot/<name>`
+    branches pass local commits, but the Bitbucket handoff runs the validator with
+    `--strict` and rejects them.
 09. **Commit subjects** (`commit-message.yaml`): `#<issue> <imperative verb> <summary>`
     or `CDI-<n> <imperative verb> <summary>`, where the verb is one of the allowed list
     in that file (`add`, `fix`, `update`, `refactor`, `remove`, `support`, `test`,

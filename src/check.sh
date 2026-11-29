@@ -43,18 +43,20 @@ skip_step() {
   echo "SKIP $1 ($2)"
   SKIPPED+=("$1")
 }
+only_png_checksum_failures() {
+  uv run --locked python .github/scripts/check_summary.py png-only "$1"
+}
 run_pytest_step() {
   local name="$1"
   shift
-  local log
+  local log junit
   log="$(mktemp)"
+  junit="$(mktemp)"
   echo "==> ${name}"
-  if "$@" >"${log}" 2>&1; then
+  if "$@" --junit-xml="${junit}" >"${log}" 2>&1; then
     [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]] && cat "${log}"
     echo "PASS ${name}"
-  elif [[ "${PT_STRICT_PLOTS:-0}" != "1" ]] &&
-    grep -q '^FAILED' "${log}" &&
-    ! grep '^FAILED' "${log}" | grep -qvi 'png\|plot\|checksum'; then
+  elif [[ "${PT_STRICT_PLOTS:-0}" != "1" ]] && only_png_checksum_failures "${junit}"; then
     grep '^FAILED' "${log}"
     echo "WARN ${name} (only PNG checksum mismatches; expected outside the release container)"
     WARNED+=("${name}")
@@ -63,7 +65,7 @@ run_pytest_step() {
     echo "FAIL ${name}"
     FAILED+=("${name}")
   fi
-  rm -f "${log}"
+  rm -f "${log}" "${junit}"
 }
 if ! have uv; then
   echo "uv is required: https://docs.astral.sh/uv/" >&2

@@ -170,9 +170,12 @@ For each handoff:
    review and validation before transferring if necessary.
 2. Select **Actions > Bitbucket Handoff > Run workflow** on the default branch. Enter
    the GitHub PR number and its full reviewed commit SHA, then confirm that you
-   authorize the transfer. The workflow requires a current human approval for that SHA,
-   rejects outstanding change requests, requires the `workflow-tests` check to have
-   passed on that SHA, and checks that the Bitbucket base matches the GitHub PR base.
+   authorize the transfer. The workflow requires a current approval for that SHA from a
+   repository owner, member or collaborator, rejects their outstanding change requests,
+   requires the `quick` and `workflow-tests` checks to have passed on that SHA, and
+   checks that the Bitbucket base matches the GitHub PR base. An organization member
+   whose membership is private may appear as a contributor; make the membership public
+   or have a collaborator approve.
 3. The workflow pushes the exact SHA to a new Bitbucket branch with the same name as the
    GitHub branch. Its create-only lease rejects an existing branch, even if another push
    races the handoff; it never updates an existing branch. It reports the branch and SHA

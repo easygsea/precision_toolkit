@@ -24,11 +24,17 @@ requires_jq = pytest.mark.skipif(
 
 
 def review(
-    user: str, state: str, sha: str, submitted_at: str, user_type: str = "User"
+    user: str,
+    state: str,
+    sha: str,
+    submitted_at: str,
+    user_type: str = "User",
+    association: str = "MEMBER",
 ) -> dict[str, Any]:
     """Build a GitHub pull request review fixture."""
     return {
         "user": {"login": user, "type": user_type},
+        "author_association": association,
         "state": state,
         "commit_id": sha,
         "submitted_at": submitted_at,
@@ -40,14 +46,19 @@ def check_run(
     sha: str = REVIEWED_SHA,
     app: str = "github-actions",
     status: str = "completed",
+    name: str = "workflow-tests",
 ) -> dict[str, Any]:
     """Build a GitHub check-run fixture."""
     return {
+        "name": name,
         "app": {"slug": app},
         "head_sha": sha,
         "status": status,
         "conclusion": conclusion,
     }
+
+
+QUICK_PASSED = check_run("success", name="quick")
 
 
 def filter_accepts(jq_filter: Path, pages: list[Any]) -> bool:
@@ -144,6 +155,63 @@ REVIEW_CASES = {
         ],
         True,
     ),
+    "collaborator approval": (
+        [
+            [
+                review(
+                    "carol",
+                    "APPROVED",
+                    REVIEWED_SHA,
+                    "2026-01-01T00:00:00Z",
+                    association="COLLABORATOR",
+                )
+            ]
+        ],
+        True,
+    ),
+    "outside approval": (
+        [
+            [
+                review(
+                    "mallory",
+                    "APPROVED",
+                    REVIEWED_SHA,
+                    "2026-01-01T00:00:00Z",
+                    association="NONE",
+                )
+            ]
+        ],
+        False,
+    ),
+    "contributor approval": (
+        [
+            [
+                review(
+                    "dave",
+                    "APPROVED",
+                    REVIEWED_SHA,
+                    "2026-01-01T00:00:00Z",
+                    association="CONTRIBUTOR",
+                )
+            ]
+        ],
+        False,
+    ),
+    "outside change request is ignored": (
+        [
+            [
+                APPROVED,
+                review(
+                    "mallory",
+                    "CHANGES_REQUESTED",
+                    REVIEWED_SHA,
+                    "2026-01-02T00:00:00Z",
+                    association="NONE",
+                ),
+            ]
+        ],
+        True,
+    ),
     "changes requested on a later page": (
         [
             [APPROVED],
@@ -164,15 +232,28 @@ def test_review_filter(pages: list[list[dict[str, Any]]], allowed: bool) -> None
 
 
 CHECK_CASES = {
-    "passed": ([check_run("success")], True),
+    "both passed": ([QUICK_PASSED, check_run("success")], True),
     "missing": ([], False),
-    "failed": ([check_run("failure")], False),
-    "skipped": ([check_run("skipped")], False),
-    "neutral": ([check_run("neutral")], False),
-    "in progress": ([check_run(None, status="in_progress")], False),
-    "other commit": ([check_run("success", sha=OTHER_SHA)], False),
-    "other app": ([check_run("success", app="spoofed-app")], False),
-    "one of two failed": ([check_run("success"), check_run("failure")], False),
+    "quick missing": ([check_run("success")], False),
+    "workflow-tests missing": ([QUICK_PASSED], False),
+    "quick failed": (
+        [check_run("failure", name="quick"), check_run("success")],
+        False,
+    ),
+    "failed": ([QUICK_PASSED, check_run("failure")], False),
+    "skipped": ([QUICK_PASSED, check_run("skipped")], False),
+    "neutral": ([QUICK_PASSED, check_run("neutral")], False),
+    "in progress": ([QUICK_PASSED, check_run(None, status="in_progress")], False),
+    "other commit": ([QUICK_PASSED, check_run("success", sha=OTHER_SHA)], False),
+    "other app": ([QUICK_PASSED, check_run("success", app="spoofed-app")], False),
+    "one of two failed": (
+        [QUICK_PASSED, check_run("success"), check_run("failure")],
+        False,
+    ),
+    "unrelated check failed": (
+        [QUICK_PASSED, check_run("success"), check_run("failure", name="other")],
+        True,
+    ),
 }
 
 
@@ -181,7 +262,7 @@ CHECK_CASES = {
     ("runs", "allowed"), CHECK_CASES.values(), ids=CHECK_CASES.keys()
 )
 def test_checks_filter(runs: list[dict[str, Any]], allowed: bool) -> None:
-    """Require every GitHub Actions workflow-tests run on the SHA to succeed."""
+    """Require GitHub Actions quick and workflow-tests runs on the SHA to succeed."""
     assert filter_accepts(CHECKS_FILTER, [{"check_runs": runs}]) is allowed
 
 
@@ -189,7 +270,7 @@ def test_checks_filter(runs: list[dict[str, Any]], allowed: bool) -> None:
 def test_checks_filter_reads_every_page() -> None:
     """Reject a failure that appears only on a later page of check runs."""
     pages = [
-        {"check_runs": [check_run("success")]},
+        {"check_runs": [QUICK_PASSED, check_run("success")]},
         {"check_runs": [check_run("failure")]},
     ]
     assert not filter_accepts(CHECKS_FILTER, pages)
@@ -210,17 +291,45 @@ BRANCH_CASES = {
 }
 
 
-@pytest.mark.parametrize(("branch", "allowed"), BRANCH_CASES.items())
-def test_branch_validator(branch: str, allowed: bool) -> None:
-    """Accept only branch names that follow the repository naming contract."""
-    result = subprocess.run(
-        ["bash", str(BRANCH_VALIDATOR)],
+def validate_branch(branch: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run the branch validator on ``branch`` with optional arguments."""
+    return subprocess.run(
+        ["bash", str(BRANCH_VALIDATOR), *args],
         env={**os.environ, "BRANCH_NAME": branch},
         capture_output=True,
         text=True,
         check=False,
     )
+
+
+@pytest.mark.parametrize(("branch", "allowed"), BRANCH_CASES.items())
+def test_branch_validator(branch: str, allowed: bool) -> None:
+    """In strict mode, accept only names that follow the naming contract."""
+    result = validate_branch(branch, "--strict")
     assert (result.returncode == 0) is allowed, result.stderr
+
+
+AGENT_BRANCH_CASES = {
+    "copilot/fix-123": True,
+    "copilot/add-parser.v2": True,
+    "copilot/": False,
+    "copilot/bad name": False,
+    "other-bot/fix-123": False,
+}
+
+
+@pytest.mark.parametrize(("branch", "allowed"), AGENT_BRANCH_CASES.items())
+def test_branch_validator_allows_copilot_branches_locally(
+    branch: str, allowed: bool
+) -> None:
+    """Local commits accept Copilot cloud agent branches; the handoff does not."""
+    assert (validate_branch(branch).returncode == 0) is allowed
+    assert validate_branch(branch, "--strict").returncode != 0
+
+
+def test_branch_validator_rejects_unknown_arguments() -> None:
+    """An unknown option is a usage error rather than a silent pass."""
+    assert validate_branch("feature/CDI-1.x", "--lenient").returncode == 2
 
 
 def test_workflow_uses_tested_safeguards() -> None:
@@ -229,7 +338,7 @@ def test_workflow_uses_tested_safeguards() -> None:
     for safeguard in (
         f"-f {REVIEW_FILTER.relative_to(REPO_ROOT)}",
         f"-f {CHECKS_FILTER.relative_to(REPO_ROOT)}",
-        f"bash {BRANCH_VALIDATOR.relative_to(REPO_ROOT)}",
+        f"bash {BRANCH_VALIDATOR.relative_to(REPO_ROOT)} --strict",
         CREATE_ONLY_LEASE,
     ):
         assert safeguard in workflow, f"{safeguard!r} missing from {WORKFLOW.name}"

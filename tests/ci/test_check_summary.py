@@ -147,3 +147,84 @@ def test_check_workflow_publishes_summaries_even_on_failure() -> None:
 
     assert workflow.count(".github/scripts/check_summary.py") == 2
     assert workflow.count("if: always()") >= 3
+
+
+CHECK_SCRIPT = REPO_ROOT / "src/check.sh"
+PNG_FAILURE = (
+    '<testcase classname="tests.standalone.test_plot_dragen_metrics" name="t[a]">'
+    '<failure message="AssertionError: checksum mismatch: a.png, b.png&#10;'
+    "assert not ['a.png', 'b.png']\">tb</failure></testcase>"
+)
+
+
+def junit(*cases: str) -> str:
+    """Wrap test cases in a pytest-style JUnit report."""
+    return f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>"
+
+
+PNG_ONLY_CASES = {
+    "only PNG mismatches": (junit(PNG_FAILURE), True),
+    "PNG and CSV mismatch": (
+        junit(
+            PNG_FAILURE.replace("a.png, b.png", "a.png, metrics.csv").replace(
+                "t[a]", "t[b]"
+            )
+        ),
+        False,
+    ),
+    "non-checksum failure in a plot test": (
+        junit(
+            '<testcase classname="tests.standalone.test_plot_gene_boxplots_call"'
+            ' name="test_plot_gene_boxplots_missing_file">'
+            '<failure message="AssertionError: assert 0 != 0">tb</failure>'
+            "</testcase>"
+        ),
+        False,
+    ),
+    "PNG mismatch with a setup error": (
+        junit(
+            PNG_FAILURE,
+            '<testcase classname="tests.unit.test_x" name="t">'
+            '<error message="failed on setup with &quot;KeyError&quot;">tb</error>'
+            "</testcase>",
+        ),
+        False,
+    ),
+    "no failures": (junit('<testcase classname="a" name="b"/>'), False),
+}
+
+
+@pytest.mark.parametrize(
+    ("report", "png_only"), PNG_ONLY_CASES.values(), ids=PNG_ONLY_CASES.keys()
+)
+def test_png_only_classifies_junit_reports(
+    tmp_path: Path, report: str, png_only: bool
+) -> None:
+    """Downgrade to a warning only when every problem is a PNG checksum mismatch."""
+    path = tmp_path / "report.xml"
+    path.write_text(report)
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "png-only", str(path)], check=False
+    )
+
+    assert (result.returncode == 0) is png_only
+
+
+def test_png_only_rejects_missing_report(tmp_path: Path) -> None:
+    """A missing JUnit report is a failure, never a PNG-only warning."""
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "png-only", str(tmp_path / "absent.xml")],
+        check=False,
+    )
+
+    assert result.returncode == 1
+
+
+def test_check_script_classifies_from_junit() -> None:
+    """check.sh decides PNG-only warnings from JUnit, not from test names."""
+    script = CHECK_SCRIPT.read_text()
+
+    assert "check_summary.py png-only" in script
+    assert "--junit-xml=" in script
+    assert "png\\|plot\\|checksum" not in script

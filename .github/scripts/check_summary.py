@@ -6,10 +6,15 @@ workflow annotations, which ``gh run view <run-id>`` lists without downloading l
 Usage:
     python .github/scripts/check_summary.py junit REPORT.xml --summary PATH
     python .github/scripts/check_summary.py check-log CHECK.log --summary PATH
+    python .github/scripts/check_summary.py png-only REPORT.xml
+
+``png-only`` exits 0 when a pytest JUnit report failed only on PNG checksum
+mismatches, which are expected outside the release container, and 1 otherwise.
 """
 
 import argparse
 import re
+import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +25,7 @@ MAX_MESSAGE_CHARS = 300
 STEP_LINE = re.compile(r"^(PASS|FAIL|WARN|SKIP) (.+)$")
 FAILED_TEST_LINE = re.compile(r"^FAILED (\S+)")
 SUMMARY_LINE = re.compile(r"^Summary: ")
+CHECKSUM_MISMATCH = re.compile(r"^AssertionError: checksum mismatch: (.+)$")
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,33 @@ def parse_junit(path: Path) -> JunitResult:
     return JunitResult(len(cases), failures, skipped)
 
 
+def mismatched_files(message: str) -> list[str]:
+    """Return the files named by a checksum-mismatch assertion, or ``[]``."""
+    match = CHECKSUM_MISMATCH.match(message.splitlines()[0] if message else "")
+    return match.group(1).split(", ") if match else []
+
+
+def only_png_checksum_failures(path: Path) -> bool:
+    """Return whether every problem in a JUnit report is a PNG checksum mismatch.
+
+    Errors, such as fixture or collection errors, and failures of any other kind
+    disqualify the report, as does a report with no failures at all.
+    """
+    if not path.is_file():
+        return False
+    root = ET.parse(path).getroot()
+    if any(True for _ in root.iter("error")):
+        return False
+    failures = list(root.iter("failure"))
+    if not failures:
+        return False
+    for failure in failures:
+        files = mismatched_files(failure.get("message") or "")
+        if not files or not all(name.endswith(".png") for name in files):
+            return False
+    return True
+
+
 def junit_report(path: Path, title: str) -> tuple[str, list[str]]:
     """Build the Markdown summary and annotations for a JUnit report."""
     if not path.is_file():
@@ -143,7 +176,7 @@ def check_log_report(path: Path, title: str) -> tuple[str, list[str]]:
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("kind", choices=["junit", "check-log"])
+    parser.add_argument("kind", choices=["junit", "check-log", "png-only"])
     parser.add_argument("report", type=Path)
     parser.add_argument("--summary", type=Path, help="Markdown file to append to")
     parser.add_argument("--title", help="Summary heading")
@@ -153,6 +186,8 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     """Write the summary and print annotations."""
     args = parse_args()
+    if args.kind == "png-only":
+        sys.exit(0 if only_png_checksum_failures(args.report) else 1)
     if args.kind == "junit":
         summary, annotations = junit_report(args.report, args.title or "Workflow tests")
     else:

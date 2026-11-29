@@ -59,11 +59,11 @@ jobs:
             "$RUNNER_TEMP/handoff-pr.json" > /dev/null
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews?per_page=100" |
             jq -e --arg sha "$REVIEWED_SHA" -f .github/scripts/handoff-reviews.jq > /dev/null
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$REVIEWED_SHA/check-runs?check_name=workflow-tests&filter=latest&per_page=100" |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$REVIEWED_SHA/check-runs?filter=latest&per_page=100" |
             jq -e --arg sha "$REVIEWED_SHA" -f .github/scripts/handoff-checks.jq > /dev/null ||
-            { echo 'workflow-tests has not passed on the reviewed commit.' >&2; exit 1; }
+            { echo 'quick and workflow-tests have not both passed on the reviewed commit.' >&2; exit 1; }
           branch="$(jq -r '.head.ref' "$RUNNER_TEMP/handoff-pr.json")"
-          BRANCH_NAME="$branch" bash .pre-commit/validate_branch_name.sh
+          BRANCH_NAME="$branch" bash .pre-commit/validate_branch_name.sh --strict
           printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
           printf 'base_sha=%s\n' "$(jq -r '.base.sha' "$RUNNER_TEMP/handoff-pr.json")" >> "$GITHUB_OUTPUT"
           gh auth setup-git
