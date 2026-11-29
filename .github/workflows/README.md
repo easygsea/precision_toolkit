@@ -1,6 +1,7 @@
 # Bitbucket to GitHub Synchronization
 
-This documentation provides instructions to set up automatic synchronization from a Bitbucket repository to a GitHub repository using GitHub Actions.
+This documentation provides instructions to set up automatic synchronization from a
+Bitbucket repository to a GitHub repository using GitHub Actions.
 
 ## Overview
 
@@ -8,7 +9,8 @@ Synchronization methods supported:
 - Scheduled sync: Runs on a schedule via GitHub Actions
 - Manual sync: Triggered on demand from the GitHub Actions UI
 
-> **Note:** This setup syncs the `main` branch and tags from Bitbucket to GitHub. It can be adapted as needed.
+> **Note:** This setup syncs the `main` branch and tags from Bitbucket to GitHub. It can
+> be adapted as needed.
 
 ## Prerequisites
 

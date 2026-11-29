@@ -1,6 +1,8 @@
 # Precision Toolkit capabilities
 
-Clinical genomics assay development and validation. Rules live in [`AGENTS.md`](AGENTS.md); load a skill from `.github/skills/` only when the task needs it.
+Clinical genomics assay development and validation. Rules live in
+[`AGENTS.md`](AGENTS.md); load a skill from `.github/skills/` only when the task needs
+it.
 
 | Capability | Where |
 | --- | --- |

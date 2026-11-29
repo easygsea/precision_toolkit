@@ -6,6 +6,7 @@
 - Improvement: Add basic skills.
 - Improvement: Add Copilot pre-execution hooks that deny destructive Git operations.
 - Improvement: Enforce that the package version, container tag, README pull tag, and latest CHANGELOG heading agree.
+- Improvement: Wrap Markdown prose at 88 characters and enforce the limit with a `markdownlint-cli2` pre-commit hook (CHANGELOG.md excluded).
 
 ---
 

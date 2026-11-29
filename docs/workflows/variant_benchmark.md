@@ -1,8 +1,14 @@
 # Variant Benchmark (Diagnostic Metrics - Concordance, Sensitivity, Precision, F1 Score)
 
-The variant benchmark module compares variant calls between truth and query VCF files across multiple samples using either [hap.py](https://github.com/Illumina/hap.py), [som.py](https://github.com/Illumina/hap.py/blob/master/doc/sompy.md), [Truvari](https://github.com/ACEnglish/truvari), or [witty.er](https://github.com/Illumina/witty.er), and calculates diagnostic metrics including concordance, sensitivity, precision, and F1 score.
+The variant benchmark module compares variant calls between truth and query VCF files
+across multiple samples using either [hap.py](https://github.com/Illumina/hap.py),
+[som.py](https://github.com/Illumina/hap.py/blob/master/doc/sompy.md),
+[Truvari](https://github.com/ACEnglish/truvari), or
+[witty.er](https://github.com/Illumina/witty.er), and calculates diagnostic metrics
+including concordance, sensitivity, precision, and F1 score.
 
-By default, all metrics, and their confidence intervals (CIs) wherever applicable, are calculated.
+By default, all metrics, and their confidence intervals (CIs) wherever applicable, are
+calculated.
 
 
 ## Quick Start
@@ -89,7 +95,8 @@ nextflow run main.nf \
 ## Variant Benchmark Manual
 
 - [Variant Benchmark Parameters](#variant-benchmark-parameters)
-- [VCF Comparison Engine Selection Guidelines](#vcf-comparison-engine-selection-guidelines)
+- [VCF Comparison Engine Selection
+  Guidelines](#vcf-comparison-engine-selection-guidelines)
 - [Spurious Variant Filtering](#spurious-variant-filtering)
 - [Variant Benchmark Output](#variant-benchmark-output)
 - [Diagnostic Metrics Manual Curation](#diagnostic-metrics-manual-curation)
@@ -98,47 +105,88 @@ nextflow run main.nf \
 ### Variant Benchmark Parameters
 
 **Workflow Parameters**
-- Please see [General Workflow Parameters](./README.md#general-workflow-parameters) for workflow-level parameters.
+- Please see [General Workflow Parameters](./README.md#general-workflow-parameters) for
+  workflow-level parameters.
 
 **Required Parameters:**
 - `--workflows variant_benchmark`: Required parameter to run variant_benchmark workflow.
-- `--truth_dir`: The directory containing truth VCF files (ground truth). These must be named as <sample>.truth.vcf or <sample>.truth.vcf.gz.
-- `--query_dir`: The directory containing query VCF files (the test or experimental dataset). These must be named as <sample>.query.vcf or <sample>.query.vcf.gz.
-- `--variant_benchmark_engine`: Analysis engine for variant benchmark (`happy`, `sompy`, `truvari`, or `wittyer`, default: `happy`).
+- `--truth_dir`: The directory containing truth VCF files (ground truth). These must be
+  named as <sample>.truth.vcf or <sample>.truth.vcf.gz.
+- `--query_dir`: The directory containing query VCF files (the test or experimental
+  dataset). These must be named as <sample>.query.vcf or <sample>.query.vcf.gz.
+- `--variant_benchmark_engine`: Analysis engine for variant benchmark (`happy`, `sompy`,
+  `truvari`, or `wittyer`, default: `happy`).
 - `--genome_ref`: Required for hap.py and Truvari: Reference genome FASTA file.
 
-**Note**: Each truth VCF is expected to be paired with a single query VCF per sample. If multiple query VCFs are present for a given sample, only the first matching query VCF will be used.
+**Note**: Each truth VCF is expected to be paired with a single query VCF per sample. If
+multiple query VCFs are present for a given sample, only the first matching query VCF
+will be used.
 
 **Optional Parameters:**
-- `--diagnostic_metrics`: Diagnostic metrics to calculate (default: all metrics: 'concordance sensitivity precision f1_score'). Multiple values must be passed as a quoted space-separated list. F1 score does not have a confidence interval.
+- `--diagnostic_metrics`: Diagnostic metrics to calculate (default: all metrics:
+  'concordance sensitivity precision f1_score'). Multiple values must be passed as a
+  quoted space-separated list. F1 score does not have a confidence interval.
 - `--output_dir`: Base output directory (default: `output_precision_toolkit`).
-- `--variant_benchmark_subdir`: Subdirectory for variant benchmark results (default: `variant_benchmark`).
-- `--happy_engine`: hap.py engine to use (default: `vcfeval`) Options: `vcfeval`, `xcmp`, `scmp-distance`, `scmp-somatic`. Note: `vcfeval` mode only evaluates PASS variants as hap.py does not support `vcfeval --all-records`.
-- `--happy_options`: Additional hap.py options (default: `--write-vcf --write-counts`). Must quote the string and use = to assign the value.
-- `--sompy_options`: Additional som.py options (default: `--include-nonpass`). Must quote the string and use = to assign the value.
-- `--truvari_bench_options`: Additional Truvari bench options (default: `--passonly --refdist=5000 --chunksize=10000 --sizemax=-1`). Must quote the string and use = to assign the value.
-  - Note that Truvari performs [size filtering](https://github.com/ACEnglish/truvari/wiki/bench#size-filtering) before benchmarking. Variants that do not meet the thresholds will be filtered out and excluded from final counts, which can be misleading. To avoid this, `--sizemax=-1` is set by default in the variant benchmark workflow, disabling max size filtering. [Performance issues](https://github.com/ACEnglish/truvari/issues/287#issuecomment-3085666675) have been noted previously, thus `--setmax=-1` cannot be used together with `--enable_refine` (i.e. `--enable_refine` is explictly set to `false` when `--setmax=-1`).
-- `--truvari_refine_options`: Additional Truvari refine options (default: `--use-original-vcfs`). Must quote the string and use = to assign the value.
-- `--enable_refine`: Option to run Truvari refine after Truvari bench (default: `false`).
-- `--wittyer_options`: Additional witty.er options (default: auto-generated from parameters below). Must quote the string and use = to assign the value.
-- `--evaluationMode`: witty.er parameter: Evaluation mode (default: `CrossTypeAndSimpleCounting`) Options: `CrossTypeAndSimpleCounting`, `SimpleCounting`, `GenotypeMatching`. Note that GenotypeMatching corresponds to the Default option in witty.er documentation https://github.com/Illumina/witty.er/issues/25.
-- `--includedFilters`: witty.er parameter: Comma separated list. Only variants contain these filters will be considered. Empty string ('') will include all filters (default: '').
-- `--percentDistance`: witty.er parameter: Maximum allowed distance between truth and query boundaries as fraction of SV length (default: 0.3).
-- `--bpDistance`: witty.er parameter: Maximum allowed distance between truth and query boundaries in base pairs (default: 5000).
+- `--variant_benchmark_subdir`: Subdirectory for variant benchmark results (default:
+  `variant_benchmark`).
+- `--happy_engine`: hap.py engine to use (default: `vcfeval`) Options: `vcfeval`,
+  `xcmp`, `scmp-distance`, `scmp-somatic`. Note: `vcfeval` mode only evaluates PASS
+  variants as hap.py does not support `vcfeval --all-records`.
+- `--happy_options`: Additional hap.py options (default: `--write-vcf --write-counts`).
+  Must quote the string and use = to assign the value.
+- `--sompy_options`: Additional som.py options (default: `--include-nonpass`). Must
+  quote the string and use = to assign the value.
+- `--truvari_bench_options`: Additional Truvari bench options (default:
+  `--passonly --refdist=5000 --chunksize=10000 --sizemax=-1`). Must quote the string and
+  use = to assign the value.
+  - Note that Truvari performs
+    [size filtering](https://github.com/ACEnglish/truvari/wiki/bench#size-filtering)
+    before benchmarking. Variants that do not meet the thresholds will be filtered out
+    and excluded from final counts, which can be misleading. To avoid this,
+    `--sizemax=-1` is set by default in the variant benchmark workflow, disabling max
+    size filtering. [Performance
+    issues](https://github.com/ACEnglish/truvari/issues/287#issuecomment-3085666675)
+    have been noted previously, thus `--setmax=-1` cannot be used together with
+    `--enable_refine` (i.e. `--enable_refine` is explictly set to `false` when
+    `--setmax=-1`).
+- `--truvari_refine_options`: Additional Truvari refine options (default:
+  `--use-original-vcfs`). Must quote the string and use = to assign the value.
+- `--enable_refine`: Option to run Truvari refine after Truvari bench (default:
+  `false`).
+- `--wittyer_options`: Additional witty.er options (default: auto-generated from
+  parameters below). Must quote the string and use = to assign the value.
+- `--evaluationMode`: witty.er parameter: Evaluation mode (default:
+  `CrossTypeAndSimpleCounting`) Options: `CrossTypeAndSimpleCounting`, `SimpleCounting`,
+  `GenotypeMatching`. Note that GenotypeMatching corresponds to the Default option in
+  witty.er documentation https://github.com/Illumina/witty.er/issues/25.
+- `--includedFilters`: witty.er parameter: Comma separated list. Only variants contain
+  these filters will be considered. Empty string ('') will include all filters (default:
+  '').
+- `--percentDistance`: witty.er parameter: Maximum allowed distance between truth and
+  query boundaries as fraction of SV length (default: 0.3).
+- `--bpDistance`: witty.er parameter: Maximum allowed distance between truth and query
+  boundaries in base pairs (default: 5000).
 - `--spurious_variants_vcf`: VCF file containing spurious variants to exclude.
 - `--collapse`: Collapse option for bcftools isec (default: `none`).
-- `--skip_raw`: Skip raw analysis (only available when `spurious_variants_vcf` is provided).
-- `--concordance_tp`: Method for defining TP in concordance calculation. Available options: `truth` (use truth set's TP count), `query` (use query set's TP count), `min` (use minimum of truth and query TP counts, default).
+- `--skip_raw`: Skip raw analysis (only available when `spurious_variants_vcf` is
+  provided).
+- `--concordance_tp`: Method for defining TP in concordance calculation. Available
+  options: `truth` (use truth set's TP count), `query` (use query set's TP count), `min`
+  (use minimum of truth and query TP counts, default).
 - `--decimals`: Number of decimal places in rendered output (default: 2).
-- `--ci_method`: Confidence interval method (default: `wilson`) Options: `agresti_coull`, `beta`, `binom_test`, `jeffreys`, `normal`, `wilson`.
+- `--ci_method`: Confidence interval method (default: `wilson`) Options:
+  `agresti_coull`, `beta`, `binom_test`, `jeffreys`, `normal`, `wilson`.
 - `--ci_level`: Confidence level for confidence intervals (default: 0.95).
-- `--include-all-data-csv`: Option to output compiled csv for data wrangling/plotting (default: false).
+- `--include-all-data-csv`: Option to output compiled csv for data wrangling/plotting
+  (default: false).
 
 **Official Parameter References:**
-- [hap.py parameters](https://github.com/Illumina/hap.py/blob/master/doc/happy.md#command-line-options)
+- [hap.py
+  parameters](https://github.com/Illumina/hap.py/blob/master/doc/happy.md#command-line-options)
 - [som.py parameters](https://github.com/Illumina/hap.py/blob/master/doc/sompy.md)
 - [Truvari parameters](https://github.com/acenglish/truvari/wiki)
-- [witty.er parameters](https://github.com/EBIvariation/witty.er/wiki/Configuration-Parameters)
+- [witty.er
+  parameters](https://github.com/EBIvariation/witty.er/wiki/Configuration-Parameters)
 
 ### VCF Comparison Engine Selection Guidelines
 
@@ -153,9 +201,11 @@ nextflow run main.nf \
 
 3. **Use Truvari when:**
    - You are analyzing structural variants or large indels (>50bp)
-   - You are benchmarking variants across different pipelines or callers where representation-aware matching is beneficial
+   - You are benchmarking variants across different pipelines or callers where
+     representation-aware matching is beneficial
    - You need sequence similarity metrics between matched variants
-   - You want fine-tunable matching thresholds for breakpoint distance, size similarity, and sequence similarity
+   - You want fine-tunable matching thresholds for breakpoint distance, size similarity,
+     and sequence similarity
 
    **Note**: Truvari has specific VCF requirements:
    -  The length attribute in VCF contig header lines must be present, for example:
@@ -164,7 +214,8 @@ nextflow run main.nf \
       ##contig=<ID=chr1,length=248956422>
       ##contig=<ID=chr2,length=242193529>
       ```
-   - A valid `SVLEN` or `END` INFO field must be present for variants to be processed and included in summary counts
+   - A valid `SVLEN` or `END` INFO field must be present for variants to be processed
+     and included in summary counts
 
 4. **Use witty.er when:**
    - You are analyzing structural variants or large indels (>50bp)
@@ -189,11 +240,16 @@ nextflow run main.nf \
 | Reference Genome   | Required                      | Optional                      | Optional for `bench`, required for `refine`         | Optional                   |
 | Best Use Case      | Small variants, germline      | Small variants, somatic       | Large variants, different representations           | Large variants, throughput |
 
-**Note**: Although a reference genome is technically optional for Truvari bench, this workflow requires one to enable symbolic allele resolution and variant matching based on sequence similarity, leading to more accurate benchmarking results.
+**Note**: Although a reference genome is technically optional for Truvari bench, this
+workflow requires one to enable symbolic allele resolution and variant matching based on
+sequence similarity, leading to more accurate benchmarking results.
 
 ### Spurious Variant Filtering
 
-The pipeline supports automatic filtering of known spurious variants using [bcftools isec](https://samtools.github.io/bcftools/bcftools.html#isec) for curated statistics. To utilize this feature, prepare your spurious variant VCF file following these guidelines:
+The pipeline supports automatic filtering of known spurious variants using
+[bcftools isec](https://samtools.github.io/bcftools/bcftools.html#isec) for curated
+statistics. To utilize this feature, prepare your spurious variant VCF file following
+these guidelines:
 
 **VCF File Preparation:**
 1. **File Format**: Must be a valid VCF file. Example format:
@@ -221,12 +277,15 @@ chr17   43099821	DRAGEN:LOSS:chr17:43099822-43101081 N   <DEL>   .   .   .
    - Remove duplicate variants
    - Validate against reference genome
    - Include only high-confidence spurious calls
-5. **bcftools isec**:
-   Refer to the official [--collapse](https://samtools.github.io/bcftools/bcftools.html#isec) option for detailed guidance. Default is 'none' for identical REF and ALT alleles matching.
+5. **bcftools isec**: Refer to the official
+   [--collapse](https://samtools.github.io/bcftools/bcftools.html#isec) option for
+   detailed guidance. Default is 'none' for identical REF and ALT alleles matching.
 
 **Pipeline Processing Steps:**
-1. Raw Variant Benchmark: Performs an initial analysis without spurious variant filtering. Use --skip_raw to bypass this step if only curated results are required.
-2. Curated Variant Benchmark: Conducts a secondary analysis, excluding variants flagged as spurious in the provided VCF.
+1. Raw Variant Benchmark: Performs an initial analysis without spurious variant
+   filtering. Use --skip_raw to bypass this step if only curated results are required.
+2. Curated Variant Benchmark: Conducts a secondary analysis, excluding variants flagged
+   as spurious in the provided VCF.
 
 **Best Practices:**
 - Maintain version control of your spurious variant VCF
@@ -236,7 +295,8 @@ chr17   43099821	DRAGEN:LOSS:chr17:43099822-43101081 N   <DEL>   .   .   .
 
 ### Variant Benchmark Output
 
-The pipeline records reports from variant benchmark analysis engines and generates summary tables in multiple formats, facilitating streamlined reporting:
+The pipeline records reports from variant benchmark analysis engines and generates
+summary tables in multiple formats, facilitating streamlined reporting:
 
 **Directory Structure:**
 
@@ -337,18 +397,28 @@ This table summarizes the curated sensitivity of variant calls.
 | SNP            | PASS             |            1337 |                0 | 100.0%        | 99.7%      | 100.0%     |
 ```
 
-Note that som.py does not report a filter column, so the `Variant Filter` column is always set to `NA`. Additionally, Truvari does not report per-SVTYPE metrics, thus the `Variant Type` column is always set to `SV`.
+Note that som.py does not report a filter column, so the `Variant Filter` column is
+always set to `NA`. Additionally, Truvari does not report per-SVTYPE metrics, thus the
+`Variant Type` column is always set to `SV`.
 
 For more details on hap.py, som.py, Truvari, and witty.er outputs:
-- [hap.py output documentation](https://github.com/Illumina/hap.py?tab=readme-ov-file#happy)
-- [som.py output documentation](https://github.com/Illumina/hap.py?tab=readme-ov-file#sompy)
-- [Truvari output documentation](https://github.com/ACEnglish/truvari/wiki/bench#outputs)
-- [witty.er output documentation](https://github.com/Illumina/witty.er?tab=readme-ov-file#outputs)
+- [hap.py output
+  documentation](https://github.com/Illumina/hap.py?tab=readme-ov-file#happy)
+- [som.py output
+  documentation](https://github.com/Illumina/hap.py?tab=readme-ov-file#sompy)
+- [Truvari output
+  documentation](https://github.com/ACEnglish/truvari/wiki/bench#outputs)
+- [witty.er output
+  documentation](https://github.com/Illumina/witty.er?tab=readme-ov-file#outputs)
 
 
 ### Diagnostic Metrics Manual Curation
 
-In some cases, manual curation of variant benchmark results is necessary, for example, reclassifying a false negative (FN) as a true positive (TP) after investigation. Users can run `manual-variant-concordance-curation`, `manual-sensitivity-curation`, or `manual-precision-curation` to manually update counts, after which the pipeline will recalculate the curated statistics.
+In some cases, manual curation of variant benchmark results is necessary, for example,
+reclassifying a false negative (FN) as a true positive (TP) after investigation. Users
+can run `manual-variant-concordance-curation`, `manual-sensitivity-curation`, or
+`manual-precision-curation` to manually update counts, after which the pipeline will
+recalculate the curated statistics.
 
 Example usage:
 ```bash

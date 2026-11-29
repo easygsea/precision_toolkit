@@ -65,7 +65,8 @@ def test_create_user_makes_user_retrievable():
     assert retrieved.name == "Alice"
 ```
 
-**Tautological tests**: Expected value restates the implementation, so the test passes by construction.
+**Tautological tests**: Expected value restates the implementation, so the test passes
+by construction.
 
 ```python
 # BAD: Expected value is recomputed the way the code computes it

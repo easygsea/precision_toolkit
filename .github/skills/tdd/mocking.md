@@ -35,7 +35,8 @@ def process_payment(order):
 
 **2. Prefer SDK-style interfaces over generic fetchers**
 
-Create specific functions for each external operation instead of one generic function with conditional logic:
+Create specific functions for each external operation instead of one generic function
+with conditional logic:
 
 ```python
 # GOOD: Each method is independently mockable

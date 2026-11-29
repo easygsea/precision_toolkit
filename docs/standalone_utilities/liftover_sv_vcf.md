@@ -1,8 +1,11 @@
 # Structural Variant VCF Liftover Tool
 
-The `liftover_sv_vcf.sh` utility is a helper script in Bash that converts structural variant VCF files from one genome assembly to another using the UCSC liftOver tool.
-It is designed primarily for structural variants (SVs, CNVs, breakends, imprecise intervals) and is best used when you need to remap variant coordinates between assemblies (e.g., hg19 to hg38).
-For SNVs and indels, consider using Picard's LiftoverVcf.
+The `liftover_sv_vcf.sh` utility is a helper script in Bash that converts structural
+variant VCF files from one genome assembly to another using the UCSC liftOver tool. It
+is designed primarily for structural variants (SVs, CNVs, breakends, imprecise
+intervals) and is best used when you need to remap variant coordinates between
+assemblies (e.g., hg19 to hg38). For SNVs and indels, consider using Picard's
+LiftoverVcf.
 
 ---
 
@@ -18,14 +21,18 @@ The tool performs the following steps:
 
 ### UCSC liftOver Utility
 
-The script requires the UCSC liftOver binary to be installed and available in your `PATH`.
-See official guideline for downloading: https://genome.ucsc.edu/cgi-bin/hgLiftOver
+The script requires the UCSC liftOver binary to be installed and available in your
+`PATH`. See official guideline for downloading:
+https://genome.ucsc.edu/cgi-bin/hgLiftOver
 
 ### Chain Files
-You'll need appropriate chain files for the coordinate conversion you want to perform. Common chain files can be downloaded from UCSC:
+You'll need appropriate chain files for the coordinate conversion you want to perform.
+Common chain files can be downloaded from UCSC:
 
-- **hg19 to hg38:** `https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz`
-- **hg38 to hg19:** `https://hgdownload.soe.ucsc.edu/goldenPath/hg38/liftOver/hg38ToHg19.over.chain.gz`
+- **hg19 to hg38:**
+  `https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz`
+- **hg38 to hg19:**
+  `https://hgdownload.soe.ucsc.edu/goldenPath/hg38/liftOver/hg38ToHg19.over.chain.gz`
 
 ## Usage
 
@@ -74,18 +81,20 @@ The output VCF file maintains the same structure as the input with updated coord
 ## Common Issues and Solutions
 
 ### "UCSC liftOver utility not found"
-**Solution:** Install the UCSC liftOver utility as described in the Prerequisites section.
+**Solution:** Install the UCSC liftOver utility as described in the Prerequisites
+section.
 
 ### "Chain file not found"
 **Solution:** Download the appropriate chain file for your coordinate conversion.
 
 ### "Failed to map variants"
 **Cause:** Some variants may not have corresponding coordinates in the target genome.
-**Solution:** Check the unmapped variants file (if `--keep-temp` is used) to identify problematic variants.
+**Solution:** Check the unmapped variants file (if `--keep-temp` is used) to identify
+problematic variants.
 
 ### Chromosome name mismatches
-**Cause:** Chain files may use different chromosome naming conventions.
-**Solution:** Ensure your VCF chromosome names match the chain file format (e.g., "chr1" vs "1").
+**Cause:** Chain files may use different chromosome naming conventions. **Solution:**
+Ensure your VCF chromosome names match the chain file format (e.g., "chr1" vs "1").
 
 ## Integration with Workflows
 
