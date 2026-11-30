@@ -60,13 +60,30 @@ jobs:
       - run: uv sync --locked --group dev
       - name: Set up Nextflow and the base image
         uses: ./.github/actions/setup-workflow-tests
+      # The setuid starter mounts the SIF with the kernel, as on Bamboo. Without it,
+      # every task mounts the image through FUSE or extracts it to a sandbox. Neither
+      # Ubuntu nor the Apptainer PPA ships apptainer-suid for the runner's release, so
+      # install the pinned upstream packages.
       - name: Install Apptainer
+        env:
+          APPTAINER_VERSION: "1.5.5"
+          APPTAINER_SHA256: 82a6e5ead21d3e19de522a9e0bbeb59958323e316dc9d019a128b0cc8e99d863
+          APPTAINER_SUID_SHA256: 5b7bac9b2ff93f74e7423b9ba8afd2f99d044968e1f030e4776cdcf7af61a16b
         run: |
-          sudo add-apt-repository -y ppa:apptainer/ppa
+          base="https://github.com/apptainer/apptainer/releases/download/v${APPTAINER_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "${base}/apptainer_${APPTAINER_VERSION}-trixie+_amd64.deb"
+          curl -fsSLO "${base}/apptainer-suid_${APPTAINER_VERSION}-trixie+_amd64.deb"
+          sha256sum -c - <<EOF
+          ${APPTAINER_SHA256}  apptainer_${APPTAINER_VERSION}-trixie+_amd64.deb
+          ${APPTAINER_SUID_SHA256}  apptainer-suid_${APPTAINER_VERSION}-trixie+_amd64.deb
+          EOF
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends apptainer
-          # Ubuntu 24.04 blocks the unprivileged user namespaces Apptainer uses.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get install -y --no-install-recommends \
+            "./apptainer_${APPTAINER_VERSION}-trixie+_amd64.deb" \
+            "./apptainer-suid_${APPTAINER_VERSION}-trixie+_amd64.deb"
+          rm -f apptainer*.deb
+          test -u "$(apptainer buildcfg LIBEXECDIR)/apptainer/bin/starter-suid"
       - name: Build the test image
         run: src/test_image.sh sif "$RUNNER_TEMP/precision_toolkit.sif"
       - name: Free Docker storage

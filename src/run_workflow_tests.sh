@@ -42,4 +42,4 @@ THREADS=$(nproc)
 ((THREADS > 8)) && THREADS=8
 ((THREADS < 1)) && THREADS=1
 
-uv run --locked pytest tests/workflow --workflow-threads "${THREADS}" --ga --symlink --no-cov "$@"
+uv run --locked pytest tests/workflow --workflow-threads "${THREADS}" --ga --symlink --no-cov --durations=0 "$@"
