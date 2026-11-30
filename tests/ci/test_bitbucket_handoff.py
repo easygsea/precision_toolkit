@@ -58,7 +58,7 @@ def check_run(
     }
 
 
-QUICK_PASSED = check_run("success", name="quick")
+PRE_COMMIT_PASSED = check_run("success", name="lint-and-python-tests")
 
 
 def filter_accepts(jq_filter: Path, pages: list[Any]) -> bool:
@@ -232,26 +232,29 @@ def test_review_filter(pages: list[list[dict[str, Any]]], allowed: bool) -> None
 
 
 CHECK_CASES = {
-    "both passed": ([QUICK_PASSED, check_run("success")], True),
+    "both passed": ([PRE_COMMIT_PASSED, check_run("success")], True),
     "missing": ([], False),
-    "quick missing": ([check_run("success")], False),
-    "workflow-tests missing": ([QUICK_PASSED], False),
-    "quick failed": (
-        [check_run("failure", name="quick"), check_run("success")],
+    "lint-and-python-tests missing": ([check_run("success")], False),
+    "workflow-tests missing": ([PRE_COMMIT_PASSED], False),
+    "lint-and-python-tests failed": (
+        [
+            check_run("failure", name="lint-and-python-tests"),
+            check_run("success"),
+        ],
         False,
     ),
-    "failed": ([QUICK_PASSED, check_run("failure")], False),
-    "skipped": ([QUICK_PASSED, check_run("skipped")], False),
-    "neutral": ([QUICK_PASSED, check_run("neutral")], False),
-    "in progress": ([QUICK_PASSED, check_run(None, status="in_progress")], False),
-    "other commit": ([QUICK_PASSED, check_run("success", sha=OTHER_SHA)], False),
-    "other app": ([QUICK_PASSED, check_run("success", app="spoofed-app")], False),
+    "failed": ([PRE_COMMIT_PASSED, check_run("failure")], False),
+    "skipped": ([PRE_COMMIT_PASSED, check_run("skipped")], False),
+    "neutral": ([PRE_COMMIT_PASSED, check_run("neutral")], False),
+    "in progress": ([PRE_COMMIT_PASSED, check_run(None, status="in_progress")], False),
+    "other commit": ([PRE_COMMIT_PASSED, check_run("success", sha=OTHER_SHA)], False),
+    "other app": ([PRE_COMMIT_PASSED, check_run("success", app="spoofed-app")], False),
     "one of two failed": (
-        [QUICK_PASSED, check_run("success"), check_run("failure")],
+        [PRE_COMMIT_PASSED, check_run("success"), check_run("failure")],
         False,
     ),
     "unrelated check failed": (
-        [QUICK_PASSED, check_run("success"), check_run("failure", name="other")],
+        [PRE_COMMIT_PASSED, check_run("success"), check_run("failure", name="other")],
         True,
     ),
 }
@@ -262,7 +265,7 @@ CHECK_CASES = {
     ("runs", "allowed"), CHECK_CASES.values(), ids=CHECK_CASES.keys()
 )
 def test_checks_filter(runs: list[dict[str, Any]], allowed: bool) -> None:
-    """Require GitHub Actions quick and workflow-tests runs on the SHA to succeed."""
+    """Require both GitHub Actions Check jobs to succeed on the reviewed SHA."""
     assert filter_accepts(CHECKS_FILTER, [{"check_runs": runs}]) is allowed
 
 
@@ -270,7 +273,7 @@ def test_checks_filter(runs: list[dict[str, Any]], allowed: bool) -> None:
 def test_checks_filter_reads_every_page() -> None:
     """Reject a failure that appears only on a later page of check runs."""
     pages = [
-        {"check_runs": [QUICK_PASSED, check_run("success")]},
+        {"check_runs": [PRE_COMMIT_PASSED, check_run("success")]},
         {"check_runs": [check_run("failure")]},
     ]
     assert not filter_accepts(CHECKS_FILTER, pages)

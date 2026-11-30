@@ -41,18 +41,19 @@ Bitbucket, or modify protected areas without the approvals required by `AGENTS.m
    code review is configured separately for draft PRs and new pushes; do not assume it
    has run. If a PR, review access, or automatic review is unavailable, stop and ask a
    human to arrange or request the review. Do not create or alter repository settings.
-5. Examine the completed Copilot review and comments, and the `quick` and
-   `workflow-tests` check runs, for the current PR head SHA (see "Local and PR checks"
-   in `AGENTS.md`). If the review or either check is pending, missing, failed to start,
-   awaiting Actions approval, or for an older commit, stop and ask a human to resume the
-   session when current results are available. Before stopping, record the PR head, plan
-   and implementation revision counts, and unresolved decisions in the PR or ask a human
-   to record them if you cannot. On resumption, recover those counts and do not reset
-   them; if they are unavailable, stop for human input. An empty set of comments or a
-   review request alone does not establish completion or approval. Assess the findings
-   against the specification and repository rules; do not assume the built-in reviewer
-   covered both axes. Treat each failed check as a finding (see "Reading checks"). A PNG
-   checksum failure in `workflow-tests` is real, not an environment difference.
+5. Examine the completed Copilot review and comments, and the `lint-and-python-tests`
+   and `workflow-tests` check runs, for the current PR head SHA (see "Local and PR
+   checks" in `AGENTS.md`). If the review or either check is pending, missing, failed to
+   start, awaiting Actions approval, or for an older commit, stop and ask a human to
+   resume the session when current results are available. Before stopping, record the PR
+   head, plan and implementation revision counts, and unresolved decisions in the PR or
+   ask a human to record them if you cannot. On resumption, recover those counts and do
+   not reset them; if they are unavailable, stop for human input. An empty set of
+   comments or a review request alone does not establish completion or approval. Assess
+   the findings against the specification and repository rules; do not assume the
+   built-in reviewer covered both axes. Treat each failed check as a finding (see
+   "Reading checks"). A PNG checksum failure in `workflow-tests` is real, not an
+   environment difference.
 6. Delegate only the review and check findings you judge actionable to `implementer`,
    quoting each finding with its file and line or failing test and omitting the rest,
    allowing at most two implementation revisions. After each revision, ensure the PR
@@ -63,13 +64,14 @@ Bitbucket, or modify protected areas without the approvals required by `AGENTS.m
    review or check results.
 7. Once the current review is complete, both checks passed on the current head SHA, and
    actionable findings are resolved or escalated, run any specification-specific
-   validation the checks do not cover. Do not rerun `src/check.sh` when `quick` passed
-   on that SHA; the implementer already ran it locally. Report missing tools, actual
-   results, warnings, skips, and failures; do not claim readiness when required checks
-   or decisions remain unresolved. Use the `pr` skill and PR template to summarize the
-   issue or ticket, plan, review evidence, revision counts, validation including the
-   check results and head SHA, and risks. Leave the PR for human review; Bitbucket
-   handoff, final Bamboo CI, approval, and deployment follow the documented process.
+   validation the checks do not cover. Do not rerun `src/check.sh` when
+   `lint-and-python-tests` passed on that SHA; the implementer already ran it locally.
+   Report missing tools, actual results, warnings, skips, and failures; do not claim
+   readiness when required checks or decisions remain unresolved. Use the `pr` skill and
+   PR template to summarize the issue or ticket, plan, review evidence, revision counts,
+   validation including the check results and head SHA, and risks. Leave the PR for
+   human review; Bitbucket handoff, final Bamboo CI, approval, and deployment follow the
+   documented process.
 
 ## Reading checks
 

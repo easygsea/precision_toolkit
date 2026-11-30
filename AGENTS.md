@@ -147,10 +147,10 @@ These fail the Bamboo build. Follow them while writing code, not after.
   PNG md5 sums (`tests_data/**/test_*_checksums.json`, `tests/workflow/*.yaml`). They
   reproduce inside the release container, not on an arbitrary host, because fonts and
   FreeType differ. Failures of only these PNG checks outside the container are expected,
-  including in the `quick` GitHub check. A PNG failure in the `workflow-tests` check is
-  real, because that check runs inside the image. Do not regenerate checksums to make a
-  host pass; regenerate them only from runs inside a freshly built image, and only when
-  a plot change is intended.
+  including in the `lint-and-python-tests` GitHub check. A PNG failure in the
+  `workflow-tests` check is real, because that check runs inside the image. Do not
+  regenerate checksums to make a host pass; regenerate them only from runs inside a
+  freshly built image, and only when a plot change is intended.
 - **Data md5 checksums (TSV/CSV/VCF) are not environment-specific.** If one of those
   changes, the output changed; explain why or fix the regression.
 - **Workflow tests need a locally built image.** Never edit `container` in
@@ -174,19 +174,19 @@ The **Check** workflow (`.github/workflows/check.yml`) runs two jobs on every Gi
 Local runs give fast feedback; the PR checks on the current head SHA are the evidence a
 reviewer and the Bitbucket handoff rely on.
 
-| What                                | Local (agent session)                         | PR check         |
-| ----------------------------------- | --------------------------------------------- | ---------------- |
-| pre-commit, standalone, unit, CI    | `src/check.sh`                                | `quick`          |
-| Workflow tests in the release image | `src/run_workflow_tests.sh` (needs Apptainer) | `workflow-tests` |
-| PNG checksums are authoritative     | No                                            | `workflow-tests` |
-| `nextflow-lint` hook                | When `nextflow` is installed                  | Skipped          |
-| Branch name and commit subjects     | Git hooks                                     | Not checked      |
+| What                                | Local (agent session)                         | PR check                |
+| ----------------------------------- | --------------------------------------------- | ----------------------- |
+| pre-commit, standalone, unit, CI    | `src/check.sh`                                | `lint-and-python-tests` |
+| Workflow tests in the release image | `src/run_workflow_tests.sh` (needs Apptainer) | `workflow-tests`        |
+| PNG checksums are authoritative     | No                                            | `workflow-tests`        |
+| `nextflow-lint` hook                | When `nextflow` is installed                  | `lint-and-python-tests` |
+| Branch name and commit subjects     | Git hooks                                     | Not checked             |
 
 - A check counts only when it completed successfully on the current PR head SHA. A
   pending, skipped, cancelled, or older-commit result is not a pass.
-- `quick` passes with `WARN` and `SKIP` lines; do not trust the green status alone. Both
-  jobs publish failures, warnings and skips as annotations, which `gh run view <run-id>`
-  lists, and as a job summary. Read those before any log.
+- `lint-and-python-tests` passes with `WARN` and `SKIP` lines; do not trust the green
+  status alone. Both jobs publish failures, warnings and skips as annotations, which
+  `gh run view <run-id>` lists, and as a job summary. Read those before any log.
 - Actions runs on agent-created PRs may wait for human approval. Report that instead of
   treating the checks as passed.
 - Check branch names and commit subjects yourself before opening a PR; the PR checks do
@@ -199,8 +199,9 @@ reviewer and the Bitbucket handoff rely on.
 - While iterating, run targeted tests and linters only. Before declaring work done, run
   `src/check.sh` once and report anything it skipped. When the work will be checked by a
   GitHub PR, `src/check.sh --quick` plus the standalone tests for any CLI you changed is
-  enough, because the `quick` check runs the full suite. `src/check.sh` prints a step's
-  output only when it fails or warns (last 60 lines; `PT_CHECK_VERBOSE=1` shows all).
+  enough, because the `lint-and-python-tests` check runs the full suite. `src/check.sh`
+  prints a step's output only when it fails or warns (last 60 lines;
+  `PT_CHECK_VERBOSE=1` shows all).
 - Keep context small. Search with `rg` or `git grep` and read only the line ranges you
   need. Do not print fixture data (`tests_data/`, `tests/standalone/data/`, VCFs, large
   TSVs); use `head`, `wc -l` or a targeted `rg`. Run pytest with `-q --tb=short`, and

@@ -86,9 +86,9 @@ Screenshots are S-tier - when the environment is set up for it and the change is
 Execution-based evidence is A-tier. Test results, console output. Show the exact test
 that now fails and passes, using pseudocode.
 
-List the `quick` and `workflow-tests` PR check results with the head SHA they ran on,
-and any `WARN` or `SKIP` lines from `quick`. Say which checks are still pending or were
-not run; never present them as passing.
+List the `lint-and-python-tests` and `workflow-tests` PR check results with the head SHA
+they ran on, and any `WARN` or `SKIP` lines from `lint-and-python-tests`. Say which
+checks are still pending or were not run; never present them as passing.
 
 When the orchestrator agent prepared the PR, end Evidence with a **Process:** line: the
 plan in one sentence (or "small change, planned inline"), the review it assessed, and

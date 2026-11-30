@@ -64,10 +64,10 @@ It reports exceptions such as documentation-only changes and any missing test
 prerequisites. The orchestrator plans small changes itself without the planner, asks for
 at most one plan revision and two implementation revisions, then escalates unresolved
 decisions, missing review feedback or check results, or exhausted retries to a human.
-The implementer runs `src/check.sh` locally; the orchestrator then waits for the `quick`
-and `workflow-tests` checks on the current PR head, treats failures as review findings
-within the same revision limits, runs any specification-specific validation, and
-prepares the PR with the check results using the
+The implementer runs `src/check.sh` locally; the orchestrator then waits for the
+`lint-and-python-tests` and `workflow-tests` checks on the current PR head, treats
+failures as review findings within the same revision limits, runs any
+specification-specific validation, and prepares the PR with the check results using the
 [PR skill](../.github/skills/pr/SKILL.md). See "Local and PR checks" in
 [AGENTS.md](../AGENTS.md) for what each check covers and does not. Copilot may open a
 draft PR before work or checks are complete; review the final evidence rather than
@@ -98,8 +98,8 @@ Agent instructions and retry limits are guidance, not deterministic enforcement.
 the retired Python controller, the agent profiles do not enforce protected paths or
 isolate generated code from the agent's environment. Repository owners must configure
 and verify the required PR checks, branch protections, and other controls separately.
-The existing quick PR check may report skips without failing; inspect the results and do
-not treat skipped or failed checks as passing.
+The existing `lint-and-python-tests` PR check may report skips without failing; inspect
+the results and do not treat skipped or failed checks as passing.
 
 Copilot must follow [AGENTS.md](../AGENTS.md), including human approval for
 dependencies, containers, CI scripts, and metric definitions. Agent review does not
@@ -173,10 +173,10 @@ For each handoff:
    the GitHub PR number and its full reviewed commit SHA, then confirm that you
    authorize the transfer. The workflow requires a current approval for that SHA from a
    repository owner, member or collaborator, rejects their outstanding change requests,
-   requires the `quick` and `workflow-tests` checks to have passed on that SHA, and
-   checks that the Bitbucket base matches the GitHub PR base. An organization member
-   whose membership is private may appear as a contributor; make the membership public
-   or have a collaborator approve.
+   requires the `lint-and-python-tests` and `workflow-tests` checks to have passed on
+   that SHA, and checks that the Bitbucket base matches the GitHub PR base. An
+   organization member whose membership is private may appear as a contributor; make the
+   membership public or have a collaborator approve.
 3. The workflow pushes the exact SHA to a new Bitbucket branch with the same name as the
    GitHub branch. Its create-only lease rejects an existing branch, even if another push
    races the handoff; it never updates an existing branch. It reports the branch and SHA

@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  quick:
+  lint-and-python-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -29,6 +29,8 @@ jobs:
           version: "0.13.5"
           python-version: "3.13"
       - run: uv sync --locked --group dev
+      - name: Set up Nextflow for the nextflow-lint hook
+        uses: ./.github/actions/setup-nextflow
       - name: Run check.sh
         shell: bash
         run: src/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"

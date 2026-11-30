@@ -15,7 +15,8 @@ agent, and transfer reviewed commits back to Bitbucket.
 Supporting files:
 
 - [`../actions/setup-nextflow/`](../actions/setup-nextflow/action.yml): composite action
-  that installs Java and the pinned Nextflow version; used by Copilot Setup Steps and
+  that installs Java and the pinned Nextflow version; used by the
+  `lint-and-python-tests` check (for the `nextflow-lint` hook), Copilot Setup Steps and
   `setup-workflow-tests`.
 - [`../actions/setup-workflow-tests/`](../actions/setup-workflow-tests/action.yml):
   composite action that sets up Nextflow, frees runner disk space, and loads the base
@@ -31,8 +32,8 @@ The end-to-end process these workflows support is described in
 
 Two jobs run on every pull request and on pushes to `main`:
 
-- `quick` runs `src/check.sh`: pre-commit on all files, standalone, unit and CI
-  safeguard tests.
+- `lint-and-python-tests` installs Nextflow, then runs `src/check.sh`: pre-commit on all
+  files (including the `nextflow-lint` hook), standalone, unit and CI safeguard tests.
 - `workflow-tests` builds the base image (cached by the hash of `Dockerfile`,
   `pyproject.toml` and `uv.lock`) and the `apptainer.def` layer the same way Bamboo
   does, then runs `src/run_workflow_tests.sh` under Apptainer. The JUnit report is
@@ -47,8 +48,8 @@ missing JUnit report is reported as an error. `tests/ci/test_check_summary.py` c
 the script.
 
 Pushes to `main` keep the base-image cache warm, since pull request branches can restore
-caches saved from `main`. The Bitbucket handoff requires `quick` and `workflow-tests` to
-pass on the reviewed commit, so keep both job names unchanged.
+caches saved from `main`. The Bitbucket handoff requires `lint-and-python-tests` and
+`workflow-tests` to pass on the reviewed commit, so keep both job names unchanged.
 
 ## Copilot Setup Steps
 
@@ -69,7 +70,7 @@ confirmation checkbox. Before pushing, it verifies that:
   is the reviewed SHA.
 - The latest review from each human owner, member or collaborator approves that SHA, and
   none requests changes. Reviews from other accounts are ignored.
-- The `quick` and `workflow-tests` checks passed on that SHA.
+- The `lint-and-python-tests` and `workflow-tests` checks passed on that SHA.
 - The branch name passes `.pre-commit/validate_branch_name.sh --strict`, which rejects
   `copilot/<name>` branches.
 - Bitbucket `main` matches the PR base and the destination branch does not exist.
