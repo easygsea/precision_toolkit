@@ -2,6 +2,15 @@
 
 ## Version History
 
+### v1.5.0 - 2026
+- Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
+- Improvement: Add basic skills.
+- Improvement: Add Copilot pre-execution hooks that deny destructive Git operations.
+- Improvement: Enforce that the package version, container tag, README pull tag, and latest CHANGELOG heading agree.
+- Improvement: Wrap Markdown prose at 88 characters and auto-format Markdown with an `mdformat` pre-commit hook (CHANGELOG.md excluded).
+
+---
+
 ### v1.4.3 - 2026-11-26
 - Improvement: Avoid redundant path separators and use explicit publishDir arguments.
 - Improvement: Replace deprecated Nextflow channel factory syntax and implicit closure parameters.

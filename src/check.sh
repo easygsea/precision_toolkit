@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+set -uo pipefail
+MODE="default"
+case "${1:-}" in
+"") ;;
+--quick) MODE="quick" ;;
+*)
+  echo "usage: $0 [--quick]" >&2
+  exit 2
+  ;;
+esac
+cd "$(dirname "$0")/.." || exit 1
+FAILED=()
+WARNED=()
+SKIPPED=()
+have() { command -v "$1" >/dev/null 2>&1; }
+TAIL_LINES="${PT_CHECK_TAIL:-60}"
+show_log() {
+  if [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]]; then
+    cat "$1"
+  else
+    echo "--- last ${TAIL_LINES} lines (PT_CHECK_VERBOSE=1 for all) ---"
+    tail -n "${TAIL_LINES}" "$1"
+  fi
+}
+run_step() {
+  local name="$1"
+  shift
+  local log
+  log="$(mktemp)"
+  echo "==> ${name}"
+  if "$@" >"${log}" 2>&1; then
+    [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]] && cat "${log}"
+    echo "PASS ${name}"
+  else
+    show_log "${log}"
+    echo "FAIL ${name}"
+    FAILED+=("${name}")
+  fi
+  rm -f "${log}"
+}
+skip_step() {
+  echo "SKIP $1 ($2)"
+  SKIPPED+=("$1")
+}
+only_png_checksum_failures() {
+  uv run --locked python .github/scripts/check_summary.py png-only "$1"
+}
+run_pytest_step() {
+  local name="$1"
+  shift
+  local log junit
+  log="$(mktemp)"
+  junit="$(mktemp)"
+  echo "==> ${name}"
+  if "$@" --junit-xml="${junit}" >"${log}" 2>&1; then
+    [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]] && cat "${log}"
+    echo "PASS ${name}"
+  elif [[ "${PT_STRICT_PLOTS:-0}" != "1" ]] && only_png_checksum_failures "${junit}"; then
+    grep '^FAILED' "${log}"
+    echo "WARN ${name} (only PNG checksum mismatches; expected outside the release container)"
+    WARNED+=("${name}")
+  else
+    show_log "${log}"
+    echo "FAIL ${name}"
+    FAILED+=("${name}")
+  fi
+  rm -f "${log}" "${junit}"
+}
+if ! have uv; then
+  echo "uv is required: https://docs.astral.sh/uv/" >&2
+  exit 1
+fi
+PRE_COMMIT_SKIP="${SKIP:-}"
+if ! have nextflow; then
+  PRE_COMMIT_SKIP="${PRE_COMMIT_SKIP:+${PRE_COMMIT_SKIP},}nextflow-lint"
+  skip_step "nextflow-lint hook" "nextflow not installed"
+fi
+run_pre_commit() {
+  local log status
+  log="$(mktemp)"
+  SKIP="${PRE_COMMIT_SKIP}" uv run --locked pre-commit run --all-files >"${log}" 2>&1
+  status=$?
+  cat "${log}"
+  if [[ ${status} -ne 0 ]]; then
+    echo "--- failed hooks ---"
+    grep -E 'Failed$' "${log}"
+  fi
+  rm -f "${log}"
+  return "${status}"
+}
+run_step "pre-commit" run_pre_commit
+if [[ "${MODE}" == "quick" ]]; then
+  run_pytest_step "unit tests" uv run --locked pytest tests/unit --no-cov -q --tb=short
+else
+  run_pytest_step "standalone and unit tests" uv run --locked pytest tests/standalone/ tests/unit/ --no-cov -q --tb=short
+fi
+run_pytest_step "CI safeguard tests" uv run --locked pytest tests/ci --no-cov -q --tb=short
+echo
+echo "Summary: ${#FAILED[@]} failed, ${#WARNED[@]} warned, ${#SKIPPED[@]} skipped"
+[[ ${#WARNED[@]} -gt 0 ]] && printf 'WARN: %s\n' "${WARNED[@]}"
+[[ ${#SKIPPED[@]} -gt 0 ]] && printf 'SKIP: %s\n' "${SKIPPED[@]}"
+if [[ ${#FAILED[@]} -gt 0 ]]; then
+  printf 'FAIL: %s\n' "${FAILED[@]}"
+  exit 1
+fi

@@ -6,3 +6,12 @@ __pycache__/
 .nextflow/
 .nextflow.log*
 work/
+
+# Written into fixtures by tests/standalone/test_plot_contamination_vafs.py
+tests_data/contamination/NA12878_Coriell_IX13680_F161339.hard-filtered.vcf.gz
+tests_data/contamination/NA12878_Coriell_IX13680_F161339.hard-filtered.vcf.gz.tbi
+tests_data/contamination/population_variants.vcf.gz
+tests_data/contamination/population_variants.vcf.gz.tbi
+
+# Written into fixtures by tests/standalone/test_plot_gene_boxplots_call.py
+tests/standalone/data/failure_threshold_*_boxplot*.png

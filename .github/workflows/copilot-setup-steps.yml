@@ -1,0 +1,39 @@
+name: Copilot Setup Steps
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          version: "0.13.5"
+          python-version: "3.13"
+      - name: Install Python dependencies
+        run: uv sync --locked --group dev
+      - name: Put the virtualenv on PATH for console scripts
+        run: echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Set up Nextflow
+        uses: ./.github/actions/setup-nextflow
+      - name: Install shell linters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck shfmt
+      # Hook environments are downloaded here because the agent firewall may block
+      # GitHub and PyPI downloads once the session starts.
+      - name: Install Git hooks and their environments
+        run: |
+          uv run pre-commit install
+          uv run pre-commit install-hooks

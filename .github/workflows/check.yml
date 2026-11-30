@@ -1,0 +1,107 @@
+name: Check
+
+on:
+  pull_request:
+  # Runs on main keep the base-image cache warm; PR branches can restore
+  # caches saved from main.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its superseded runs, which can take two hours;
+# runs on main always finish so the base-image cache stays warm.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-and-python-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          version: "0.13.5"
+          python-version: "3.13"
+      - run: uv sync --locked --group dev
+      - name: Set up Nextflow for the nextflow-lint hook
+        uses: ./.github/actions/setup-nextflow
+      - name: Run check.sh
+        shell: bash
+        run: src/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - name: Summarize check.sh
+        if: always()
+        run: >
+          python3 .github/scripts/check_summary.py check-log "$RUNNER_TEMP/check.log"
+          --title "check.sh" --summary "$GITHUB_STEP_SUMMARY"
+
+  # Same image build and test command as Bamboo: Docker base cached by the hash
+  # of Dockerfile, pyproject.toml and uv.lock, apptainer.def layer for src/,
+  # then pytest-workflow under Apptainer. The Bitbucket handoff requires this
+  # job to pass on the reviewed commit.
+  workflow-tests:
+    name: workflow-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          version: "0.13.5"
+          python-version: "3.13"
+      - run: uv sync --locked --group dev
+      - name: Set up Nextflow and the base image
+        uses: ./.github/actions/setup-workflow-tests
+      # The setuid starter mounts the SIF with the kernel, as on Bamboo. Without it,
+      # every task mounts the image through FUSE or extracts it to a sandbox. Neither
+      # Ubuntu nor the Apptainer PPA ships apptainer-suid for the runner's release, so
+      # install the pinned upstream packages.
+      - name: Install Apptainer
+        env:
+          APPTAINER_VERSION: "1.5.5"
+          APPTAINER_SHA256: 82a6e5ead21d3e19de522a9e0bbeb59958323e316dc9d019a128b0cc8e99d863
+          APPTAINER_SUID_SHA256: 5b7bac9b2ff93f74e7423b9ba8afd2f99d044968e1f030e4776cdcf7af61a16b
+        run: |
+          base="https://github.com/apptainer/apptainer/releases/download/v${APPTAINER_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "${base}/apptainer_${APPTAINER_VERSION}-trixie+_amd64.deb"
+          curl -fsSLO "${base}/apptainer-suid_${APPTAINER_VERSION}-trixie+_amd64.deb"
+          sha256sum -c - <<EOF
+          ${APPTAINER_SHA256}  apptainer_${APPTAINER_VERSION}-trixie+_amd64.deb
+          ${APPTAINER_SUID_SHA256}  apptainer-suid_${APPTAINER_VERSION}-trixie+_amd64.deb
+          EOF
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            "./apptainer_${APPTAINER_VERSION}-trixie+_amd64.deb" \
+            "./apptainer-suid_${APPTAINER_VERSION}-trixie+_amd64.deb"
+          rm -f apptainer*.deb
+          test -u "$(apptainer buildcfg LIBEXECDIR)/apptainer/bin/starter-suid"
+      - name: Build the test image
+        run: src/test_image.sh sif "$RUNNER_TEMP/precision_toolkit.sif"
+      - name: Free Docker storage
+        run: docker system prune -af
+      - name: Run workflow tests
+        run: >
+          src/run_workflow_tests.sh "$RUNNER_TEMP/precision_toolkit.sif"
+          --junit-xml="$RUNNER_TEMP/test_results_workflow.xml"
+      - name: Summarize workflow tests
+        if: always()
+        run: >
+          python3 .github/scripts/check_summary.py junit
+          "$RUNNER_TEMP/test_results_workflow.xml"
+          --title "Workflow tests" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: workflow-test-results
+          path: ${{ runner.temp }}/test_results_workflow.xml
+          if-no-files-found: ignore
