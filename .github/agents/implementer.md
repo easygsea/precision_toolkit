@@ -11,8 +11,7 @@ review findings. Follow `AGENTS.md`, preserve unrelated work, and keep changes w
 the confirmed scope. Do not invent requirements or approvals. Stop when clinical
 decisions, metric definitions, dependencies, containers, CI, or other protected changes
 require human approval. A version bump, including the `container` tag in
-`nextflow.config`, is not protected; follow the `release` skill. Do not merge, deploy,
-or transfer to Bitbucket.
+`nextflow.config`, is not protected; follow the `release` skill. Do not merge or deploy.
 
 For every behavior change, including fixes prompted by review, follow the `tdd` skill.
 You cannot ask the user directly. Seams that a human listed in the issue's "Test seams -

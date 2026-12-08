@@ -33,7 +33,7 @@ Together, these checks help detect regressions, flag potential security issues, 
 verify toolkit functionality and workflow integration before deployment.
 
 See [Developer Setup](#developer-setup) for relevant commands and key configuration
-files. For GitHub issue-driven agent work and the Bitbucket handoff, see
+files. For GitHub issue-driven agent work, see
 [Agent-Assisted Development](docs/agent-assisted-development.md).
 
 ## Continuous Delivery

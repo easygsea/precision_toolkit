@@ -1,15 +1,12 @@
 # GitHub Actions Workflows
 
-Bitbucket is the source of truth for merges, Bamboo CI, and deployment. GitHub hosts a
-copy of `main` and the space where agent-assisted changes are reviewed. These workflows
-check pull requests, prepare the Copilot coding agent, and transfer reviewed commits
-back to Bitbucket.
+Development, review, and merges happen on GitHub. These workflows check pull requests
+and prepare the Copilot coding agent.
 
-| Workflow                                       | Trigger                                                   | Purpose                                                    |
-| ---------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
-| [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests            |
-| [Copilot Setup Steps](copilot-setup-steps.yml) | Used by the Copilot coding agent; runs on its own changes | Install the toolchain the agent needs                      |
-| [Bitbucket Handoff](bitbucket-handoff.yml)     | Manual, from the default branch                           | Push a reviewed GitHub PR commit to a new Bitbucket branch |
+| Workflow                                       | Trigger                                                   | Purpose                                         |
+| ---------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
+| [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests |
+| [Copilot Setup Steps](copilot-setup-steps.yml) | Used by the Copilot coding agent; runs on its own changes | Install the toolchain the agent needs           |
 
 Supporting files:
 
@@ -20,9 +17,6 @@ Supporting files:
 - [`../actions/setup-workflow-tests/`](../actions/setup-workflow-tests/action.yml):
   composite action that sets up Nextflow, frees runner disk space, and loads the base
   Docker image from the Actions cache, building it on a miss.
-- [`../scripts/handoff-reviews.jq`](../scripts/handoff-reviews.jq) and
-  [`../scripts/handoff-checks.jq`](../scripts/handoff-checks.jq): the approval and check
-  filters used by the handoff. `tests/ci/test_bitbucket_handoff.py` covers them.
 
 The end-to-end process these workflows support is described in
 [Agent-assisted development](../../docs/agent-assisted-development.md).
@@ -47,8 +41,8 @@ missing JUnit report is reported as an error. `tests/ci/test_check_summary.py` c
 the script.
 
 Pushes to `main` keep the base-image cache warm, since pull request branches can restore
-caches saved from `main`. The Bitbucket handoff requires `lint-and-python-tests` and
-`workflow-tests` to pass on the reviewed commit, so keep both job names unchanged.
+caches saved from `main`. Branch rulesets and agent instructions refer to
+`lint-and-python-tests` and `workflow-tests` by name, so keep both job names unchanged.
 
 ## Copilot Setup Steps
 
@@ -58,34 +52,3 @@ dependencies, the pinned `ty`, `bandit` and `semgrep` versions, Java and Nextflo
 `shellcheck` and `shfmt`, and the `pre-commit` hooks. The workflow also runs when it is
 changed so that edits are validated. Keep its tool versions in step with `src/check.sh`
 and the setup action.
-
-## Bitbucket Handoff
-
-A human starts this workflow from **Actions > Bitbucket Handoff > Run workflow** on the
-default branch, with the GitHub PR number, the full reviewed commit SHA, and a
-confirmation checkbox. Before pushing, it verifies that:
-
-- The PR is open, targets the default branch, comes from this repository, and its head
-  is the reviewed SHA.
-- The latest review from each human owner, member or collaborator approves that SHA, and
-  none requests changes. Reviews from other accounts are ignored.
-- The `lint-and-python-tests` and `workflow-tests` checks passed on that SHA.
-- The branch name passes `.pre-commit/validate_branch_name.sh --strict`, which rejects
-  `copilot/<name>` branches.
-- Bitbucket `main` matches the PR base and the destination branch does not exist.
-
-It then pushes the SHA to a new Bitbucket branch of the same name with a create-only
-lease, writes the next steps to the run summary, and comments on the PR asking a
-developer to open the Bitbucket PR. It never merges, updates an existing branch, or
-deploys.
-
-Configuration (repository administrator):
-
-| Name                            | Kind     | Value                                                               |
-| ------------------------------- | -------- | ------------------------------------------------------------------- |
-| `BITBUCKET_HANDOFF_SSH_KEY`     | Secret   | Private key of a repository-scoped Bitbucket access key with write  |
-| `BITBUCKET_HANDOFF_SSH_URL`     | Variable | `ssh://git@svn.bcgsc.ca:PORT/PATH`                                  |
-| `BITBUCKET_HANDOFF_KNOWN_HOSTS` | Variable | Known-hosts line for the server, verified through a trusted channel |
-
-See [Actions handoff](../../docs/agent-assisted-development.md#actions-handoff) for the
-runner, key and branch permission requirements and the full handoff procedure.

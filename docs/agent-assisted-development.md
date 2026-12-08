@@ -1,10 +1,8 @@
 # Agent-Assisted Development
 
 GitHub issues or CDI tickets specify agent-assisted changes; GitHub pull requests are
-the working space for review. Bitbucket remains the source of truth for the final merge,
-Bamboo CI, and manual deployment. The optional handoff workflow transfers a reviewed
-commit; approvals, Bitbucket pull request creation, branch protection, and deployment
-remain manual.
+where changes are reviewed and merged. Approvals, merges, branch protection, and
+deployment remain human decisions.
 
 ## 1. Define the change
 
@@ -52,8 +50,8 @@ passing.
 The agent does not run workflow tests in its session. The `workflow-tests` job in the
 **Check** workflow runs them on every PR: it builds the base image (cached by the hash
 of `Dockerfile`, `pyproject.toml` and `uv.lock`) and the `apptainer.def` layer the same
-way as Bamboo, then runs `tests/workflow` under Apptainer, and the Bitbucket handoff
-requires it to pass.
+way as Bamboo, then runs `tests/workflow` under Apptainer. A PR should not be merged
+until it passes.
 
 The [Orchestrator](../.github/agents/orchestrator.md) delegates planning and
 implementation to specialist agents. GitHub's built-in Copilot reviewer reviews the
@@ -103,96 +101,23 @@ the results and do not treat skipped or failed checks as passing.
 
 Copilot must follow [AGENTS.md](../AGENTS.md), including human approval for
 dependencies, containers, CI scripts, and metric definitions. Agent review does not
-replace human review, and GitHub checks do not replace the final Bamboo build. Neither
-the agent nor its instructions approve or merge PRs, transfer branches to Bitbucket, or
+replace human review. Neither the agent nor its instructions approve or merge PRs, or
 deploy.
 
-A human reviews the diff against the issue and reviews the evidence. GitHub's
-`workflow-tests` check catches most workflow failures before transfer, but it is not a
-substitute for final Bamboo CI on your infrastructure. A PR can change `check.yml`,
-`src/test_image.sh` or `src/run_workflow_tests.sh` and the check runs that changed
-version, so review changes to those files with care. Do not merge the GitHub PR into
-`main` as the handoff: the existing synchronization force-updates GitHub `main` from
-Bitbucket. Keep the GitHub PR available for review and close it after the Bitbucket
-change is merged.
+A human reviews the diff against the issue and reviews the evidence. A PR can change
+`check.yml`, `src/test_image.sh` or `src/run_workflow_tests.sh` and the check runs that
+changed version, so review changes to those files with care.
 
-## 3. Transfer the reviewed change
+## 3. Merge on GitHub
 
-Choose either a manual handoff or the optional Actions workflow. Both require a
-human-approved GitHub PR and a separate Bitbucket PR; neither merges or deploys the
-change automatically.
+1. Confirm the PR's current head has human approval, with no outstanding changes
+   requested, and that `lint-and-python-tests` and `workflow-tests` passed on that exact
+   commit. Inspect their warnings and skips rather than relying on the green status.
+2. Check the branch name and commit subjects against [AGENTS.md](../AGENTS.md).
+3. A human merges the PR under the branch protection and review rules configured for
+   `main`, then closes the issue when the team considers the work complete.
 
-### Manual handoff
-
-1. Confirm the GitHub PR is open and its current head has human approval, with no
-   outstanding changes requested. Record the full reviewed commit SHA, the GitHub PR
-   link, and the issue or CDI ticket. Check the branch and commit subjects against
-   [AGENTS.md](../AGENTS.md).
-2. Fetch the reviewed GitHub branch and verify its tip matches the recorded SHA. Compare
-   the PR's current base commit with Bitbucket `main`. If the head or base changed,
-   update the branch and repeat review and validation before transfer.
-3. Using authorized Bitbucket credentials, verify that the destination branch does not
-   exist and push the exact reviewed SHA to a new branch. Use a create-only lease or
-   another atomic create-only mechanism so a concurrent push cannot overwrite an
-   existing branch. Verify the remote branch points to the reviewed SHA.
-4. Open a Bitbucket PR with the GitHub PR, issue or CDI ticket, reviewed SHA, and
-   validation evidence. Verify its diff matches the reviewed change and that Bamboo runs
-   the full CI for that exact commit.
-5. A human reviews the Bitbucket PR and CI results. Merge only after required approvals
-   and checks pass; deployment remains a separate manual, team-owned step. Record the
-   outcome and close the GitHub PR and issue when appropriate.
-
-### Actions handoff
-
-Before enabling the optional **Bitbucket Handoff** workflow, a repository administrator
-must:
-
-- Confirm the GitHub-hosted runner can reach the Bitbucket SSH endpoint. If it cannot,
-  use an approved internal runner or relay after security review; do not expose the
-  server or change runner configuration without approval.
-- Add a repository-scoped Bitbucket SSH access key with write permission. Store its
-  private key in the GitHub Actions secret `BITBUCKET_HANDOFF_SSH_KEY`; never put it in
-  an issue, log, or chat. Configure the repository variable `BITBUCKET_HANDOFF_SSH_URL`
-  with the Bitbucket SSH clone URL using the form `ssh://git@svn.bcgsc.ca:PORT/PATH`.
-- Verify the Bitbucket server's SSH host key fingerprint through a trusted channel and
-  set `BITBUCKET_HANDOFF_KNOWN_HOSTS` to its corresponding known-hosts line, including
-  the correct host and port. Do not trust an unverified `ssh-keyscan`.
-- Ensure Bitbucket branch permissions prevent the key from changing `main` and other
-  protected branches. Check local policy: system SSH access keys may bypass
-  commit-signature verification. Configure key expiry and rotation as required.
-- Land the workflow and its approval filter in Bitbucket and push them to GitHub's
-  default branch before attempting a run.
-
-For each handoff:
-
-1. A human reviews the GitHub PR and approves its current commit. Check the commit
-   subjects and branch naming rules in [AGENTS.md](../AGENTS.md). Copilot may create a
-   branch name that the handoff rejects; arrange a compliant GitHub branch and repeat
-   review and validation before transferring if necessary.
-2. Select **Actions > Bitbucket Handoff > Run workflow** on the default branch. Enter
-   the GitHub PR number and its full reviewed commit SHA, then confirm that you
-   authorize the transfer. The workflow requires a current approval for that SHA from a
-   repository owner, member or collaborator, rejects their outstanding change requests,
-   requires the `lint-and-python-tests` and `workflow-tests` checks to have passed on
-   that SHA, and checks that the Bitbucket base matches the GitHub PR base. An
-   organization member whose membership is private may appear as a contributor; make the
-   membership public or have a collaborator approve.
-3. The workflow pushes the exact SHA to a new Bitbucket branch with the same name as the
-   GitHub branch. Its create-only lease rejects an existing branch, even if another push
-   races the handoff; it never updates an existing branch. It reports the branch and SHA
-   in the run summary and comments on the GitHub PR asking a developer to open the
-   Bitbucket PR. If a run fails after pushing, verify the existing branch SHA before
-   proceeding instead of overwriting it.
-4. A developer opens the Bitbucket PR and includes the GitHub issue or CDI ticket,
-   GitHub PR, commit SHA, and validation evidence. Verify the Bitbucket PR contains the
-   reviewed diff and confirm Bamboo ran the full build and workflow tests for that exact
-   commit. Address failures and repeat review and CI for any revised commit.
-5. A human reviews and approves the Bitbucket PR under the team's policies. Merge only
-   after required approvals and CI pass. Deployment remains a separate manual,
-   team-owned step. Record the outcome and close the GitHub PR and issue when the team
-   considers the work complete.
-
-GitHub `main` and tags are not synchronized from Bitbucket automatically; a maintainer
-updates them by hand. Branch protection, Copilot assignment, repository permissions, and
-Bamboo plan configuration are managed outside this document and should be verified by
+Deployment remains a separate manual, team-owned step; see
+[deployment/README.md](../deployment/README.md). Branch protection, Copilot assignment,
+and repository permissions are managed outside this document and should be verified by
 repository owners.

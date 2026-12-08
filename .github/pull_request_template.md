@@ -13,9 +13,3 @@ for the PR body.
 - [ ] Test results, failures, skips, and validation evidence have been reviewed.
 - [ ] Risks, clinical impact, and required approvals have been considered.
 - [ ] The current PR commit has been reviewed and outstanding feedback addressed.
-
-## Handoff
-
-- [ ] A human has reviewed the change and its evidence.
-- [ ] The reviewed commit is identified for transfer to Bitbucket.
-- [ ] Final Bamboo CI and deployment approvals are pending in Bitbucket.

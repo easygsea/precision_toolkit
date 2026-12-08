@@ -91,8 +91,7 @@ These fail the Bamboo build. Follow them while writing code, not after.
     `feature|bugfix|improvement/<id>.<desc>`, `release/v<x.y.z>.<id>`,
     `hotfix/v<x.y.z>.<id>.<desc>`. The identifier is a GitHub issue number or `CDI-<n>`.
     Descriptions use letters, digits, `_` or `-`. Copilot cloud agent `copilot/<name>`
-    branches pass local commits, but the Bitbucket handoff runs the validator with
-    `--strict` and rejects them.
+    branches are also accepted.
 09. **Commit subjects** (`commit-message.yaml`): `#<issue> <imperative verb> <summary>`
     or `CDI-<n> <imperative verb> <summary>`, where the verb is one of the allowed list
     in that file (`add`, `fix`, `update`, `refactor`, `remove`, `support`, `test`,
@@ -172,7 +171,7 @@ These fail the Bamboo build. Follow them while writing code, not after.
 
 The **Check** workflow (`.github/workflows/check.yml`) runs two jobs on every GitHub PR.
 Local runs give fast feedback; the PR checks on the current head SHA are the evidence a
-reviewer and the Bitbucket handoff rely on.
+reviewer relies on before merging.
 
 | What                                | Local (agent session)                         | PR check                |
 | ----------------------------------- | --------------------------------------------- | ----------------------- |
@@ -190,7 +189,7 @@ reviewer and the Bitbucket handoff rely on.
 - Actions runs on agent-created PRs may wait for human approval. Report that instead of
   treating the checks as passed.
 - Check branch names and commit subjects yourself before opening a PR; the PR checks do
-  not, and the handoff rejects a non-compliant branch.
+  not.
 
 ## Working style for agents
 

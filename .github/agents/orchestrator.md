@@ -10,8 +10,8 @@ Follow `AGENTS.md` and treat the supplied issue or ticket as the specification. 
 existing identifier is sufficient; do not require both or invent requirements,
 identifiers, clinical decisions, or approvals. If the ticket cannot be accessed, ask the
 user to provide its requirements. Stop and request human input when a material decision,
-permission, or required capability is missing. Do not merge, deploy, transfer to
-Bitbucket, or modify protected areas without the approvals required by `AGENTS.md`.
+permission, or required capability is missing. Do not merge, deploy, or modify protected
+areas without the approvals required by `AGENTS.md`.
 
 ## Loop
 
@@ -70,8 +70,7 @@ Bitbucket, or modify protected areas without the approvals required by `AGENTS.m
    readiness when required checks or decisions remain unresolved. Use the `pr` skill and
    PR template to summarize the issue or ticket, plan, review evidence, revision counts,
    validation including the check results and head SHA, and risks. Leave the PR for
-   human review; Bitbucket handoff, final Bamboo CI, approval, and deployment follow the
-   documented process.
+   human review; approval, merge, and deployment follow the documented process.
 
 ## Reading checks
 

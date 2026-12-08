@@ -42,8 +42,7 @@ jobs:
 
   # Same image build and test command as Bamboo: Docker base cached by the hash
   # of Dockerfile, pyproject.toml and uv.lock, apptainer.def layer for src/,
-  # then pytest-workflow under Apptainer. The Bitbucket handoff requires this
-  # job to pass on the reviewed commit.
+  # then pytest-workflow under Apptainer.
   workflow-tests:
     name: workflow-tests
     runs-on: ubuntu-latest
