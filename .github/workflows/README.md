@@ -1,16 +1,15 @@
 # GitHub Actions Workflows
 
 Bitbucket is the source of truth for merges, Bamboo CI, and deployment. GitHub hosts a
-mirror of `main` and the space where agent-assisted changes are reviewed. These
-workflows keep the mirror current, check pull requests, prepare the Copilot coding
-agent, and transfer reviewed commits back to Bitbucket.
+copy of `main` and the space where agent-assisted changes are reviewed. These workflows
+check pull requests, prepare the Copilot coding agent, and transfer reviewed commits
+back to Bitbucket.
 
-| Workflow                                            | Trigger                                                   | Purpose                                                    |
-| --------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
-| [Check](check.yml)                                  | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests            |
-| [Copilot Setup Steps](copilot-setup-steps.yml)      | Used by the Copilot coding agent; runs on its own changes | Install the toolchain the agent needs                      |
-| [Bitbucket Handoff](bitbucket-handoff.yml)          | Manual, from the default branch                           | Push a reviewed GitHub PR commit to a new Bitbucket branch |
-| [Sync Bitbucket to GitHub](sync-from-bitbucket.yml) | Daily at 08:00 UTC, manual                                | Force-update GitHub `main` and push tags from Bitbucket    |
+| Workflow                                       | Trigger                                                   | Purpose                                                    |
+| ---------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
+| [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests            |
+| [Copilot Setup Steps](copilot-setup-steps.yml) | Used by the Copilot coding agent; runs on its own changes | Install the toolchain the agent needs                      |
+| [Bitbucket Handoff](bitbucket-handoff.yml)     | Manual, from the default branch                           | Push a reviewed GitHub PR commit to a new Bitbucket branch |
 
 Supporting files:
 
@@ -90,47 +89,3 @@ Configuration (repository administrator):
 
 See [Actions handoff](../../docs/agent-assisted-development.md#actions-handoff) for the
 runner, key and branch permission requirements and the full handoff procedure.
-
-## Sync Bitbucket to GitHub
-
-Mirrors Bitbucket into GitHub daily at 08:00 UTC, or on demand from the Actions tab. It
-fetches Bitbucket, force-pushes Bitbucket `main` to GitHub `main`, and pushes all tags.
-
-> **Warning:** The force push discards any commit on GitHub `main` that is not in
-> Bitbucket. Do not merge pull requests into GitHub `main`; transfer them with the
-> handoff instead.
-
-### Prerequisites
-
-- Admin access on both the Bitbucket and GitHub repositories.
-- A Bitbucket HTTP access token with read permission.
-- GitHub Actions enabled on the repository.
-
-### 1. Create a Bitbucket HTTP access token
-
-1. In Bitbucket, navigate to Manage account → HTTP access tokens → Create token.
-   - Token name: `GitHub Sync`
-   - Project permissions: `Project read`
-   - Repository permissions: `Repository read`
-2. Copy the generated token.
-
-### 2. Configure GitHub repository secrets
-
-In GitHub, go to the repository → Settings → Secrets and variables → Actions, and
-define:
-
-- `BITBUCKET_REPO_URL`: the Bitbucket HTTPS clone URL without the scheme or credentials,
-  for example `bitbucket.example.org/scm/project/repo.git`.
-- `BITBUCKET_USER`: the Bitbucket username that owns the token.
-- `BITBUCKET_TOKEN`: the HTTP access token created above.
-
-> **Tip:** Set an expiry on the token and rotate it regularly.
-
-### 3. Test a manual sync
-
-1. Go to GitHub → Actions → **Sync Bitbucket to GitHub**.
-2. Click **Run workflow**.
-3. Check the logs for the fetch and push steps.
-
-See the [GitHub Actions documentation](https://docs.github.com/en/actions) for more
-help.

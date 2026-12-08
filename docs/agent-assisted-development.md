@@ -160,8 +160,8 @@ must:
 - Ensure Bitbucket branch permissions prevent the key from changing `main` and other
   protected branches. Check local policy: system SSH access keys may bypass
   commit-signature verification. Configure key expiry and rotation as required.
-- Land the workflow and its approval filter in Bitbucket and let the existing sync put
-  them on GitHub's default branch before attempting a run.
+- Land the workflow and its approval filter in Bitbucket and push them to GitHub's
+  default branch before attempting a run.
 
 For each handoff:
 
@@ -192,7 +192,7 @@ For each handoff:
    team-owned step. Record the outcome and close the GitHub PR and issue when the team
    considers the work complete.
 
-The scheduled Bitbucket-to-GitHub synchronization updates GitHub `main` and tags; it
-does not transfer agent branches to Bitbucket. Branch protection, Copilot assignment,
-repository permissions, and Bamboo plan configuration are managed outside this document
-and should be verified by repository owners.
+GitHub `main` and tags are not synchronized from Bitbucket automatically; a maintainer
+updates them by hand. Branch protection, Copilot assignment, repository permissions, and
+Bamboo plan configuration are managed outside this document and should be verified by
+repository owners.
