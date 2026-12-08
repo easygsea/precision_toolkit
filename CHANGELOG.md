@@ -9,6 +9,7 @@
 - Improvement: Enforce that the package version, container tag, README pull tag, and latest CHANGELOG heading agree.
 - Improvement: Remove the GitHub-to-Bitbucket handoff workflow; development, review, and merges now happen on GitHub. `copilot/<name>` branch names are accepted without a strict mode.
 - Improvement: Remove the scheduled GitHub Actions sync from Bitbucket to GitHub.
+- Improvement: Require a GitHub issue number as the only identifier in branch names and commit subjects; CDI (Jira) tickets are no longer accepted.
 - Improvement: Wrap Markdown prose at 88 characters and auto-format Markdown with an `mdformat` pre-commit hook (CHANGELOG.md excluded).
 
 ---

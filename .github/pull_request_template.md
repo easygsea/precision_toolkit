@@ -1,6 +1,6 @@
 ## Issue
 
-<!-- Link the GitHub issue or CDI ticket that specifies this change. -->
+<!-- Link the GitHub issue that specifies this change. -->
 
 Follow the
 [PR skill](https://github.com/easygsea/precision_toolkit/blob/main/.github/skills/pr/SKILL.md)

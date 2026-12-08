@@ -22,7 +22,7 @@ automatically; commit the `uv.lock` change it produces alongside the bump.
 
 1. Take it from the branch name: `hotfix/v<x.y.z>.<id>.<desc>` or
    `release/v<x.y.z>.<id>`.
-2. Otherwise use the version in the issue or ticket.
+2. Otherwise use the version in the issue.
 3. Otherwise stop and ask. Never pick a version yourself.
 
 If `CHANGELOG.md` already has a heading for the target version, add entries under it; do

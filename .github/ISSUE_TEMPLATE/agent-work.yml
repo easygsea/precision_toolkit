@@ -66,9 +66,3 @@ body:
     attributes:
       label: Risk assessment - preliminary
       description: Note anticipated failure modes, controls, and possible revalidation or reverification needs; assess the actual change in the PR.
-  - type: input
-    id: cdi
-    attributes:
-      label: CDI identifier, if available
-      description: Optional when this GitHub issue is the identifier; never invent a CDI ticket.
-      placeholder: CDI-123

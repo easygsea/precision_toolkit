@@ -89,17 +89,16 @@ These fail the Bamboo build. Follow them while writing code, not after.
 07. **`nextflow lint -format .`** formats and lints all `.nf` and `.config` files.
 08. **Branch names** (`.pre-commit/validate_branch_name.sh`):
     `feature|bugfix|improvement/<id>.<desc>`, `release/v<x.y.z>.<id>`,
-    `hotfix/v<x.y.z>.<id>.<desc>`. The identifier is a GitHub issue number or `CDI-<n>`.
-    Descriptions use letters, digits, `_` or `-`. Copilot cloud agent `copilot/<name>`
-    branches are also accepted.
-09. **Commit subjects** (`commit-message.yaml`): `#<issue> <imperative verb> <summary>`
-    or `CDI-<n> <imperative verb> <summary>`, where the verb is one of the allowed list
-    in that file (`add`, `fix`, `update`, `refactor`, `remove`, `support`, `test`,
-    `document`, ...). Use an existing GitHub issue or CDI ticket; ask when neither is
-    available and never invent an identifier. Git treats a line starting with `#` as a
-    comment when the message is edited, so pass `#<issue>` subjects with `-m` or
-    `-F <file>`; an editor, `--amend` without `-m`, or a reword drops the subject and
-    aborts the commit.
+    `hotfix/v<x.y.z>.<id>.<desc>`. The identifier is a GitHub issue number. Descriptions
+    use letters, digits, `_` or `-`. Copilot cloud agent `copilot/<name>` branches are
+    also accepted.
+09. **Commit subjects** (`commit-message.yaml`): `#<issue> <imperative verb> <summary>`,
+    where the verb is one of the allowed list in that file (`add`, `fix`, `update`,
+    `refactor`, `remove`, `support`, `test`, `document`, ...). Use an existing GitHub
+    issue; ask when none is available and never invent an identifier. Git treats a line
+    starting with `#` as a comment when the message is edited, so pass `#<issue>`
+    subjects with `-m` or `-F <file>`; an editor, `--amend` without `-m`, or a reword
+    drops the subject and aborts the commit.
 10. **`uv.lock` must stay in sync** with `pyproject.toml` (`uv-lock` hook). After
     changing dependencies or `[project.scripts]`, run `uv lock` and commit the lockfile.
 11. **Markdown formatting** (`mdformat --wrap 88 --number`): the hook rewrites every

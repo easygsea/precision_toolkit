@@ -1,39 +1,35 @@
 # Agent-Assisted Development
 
-GitHub issues or CDI tickets specify agent-assisted changes; GitHub pull requests are
-where changes are reviewed and merged. Approvals, merges, branch protection, and
-deployment remain human decisions.
+GitHub issues specify agent-assisted changes; GitHub pull requests are where changes are
+reviewed and merged. Approvals, merges, branch protection, and deployment remain human
+decisions.
 
 ## 1. Define the change
 
-Start with an idea, a GitHub issue, or a CDI ticket. When requirements or validation
-need clarification, invoke `/grill-me` in an interactive agent session and provide the
-issue or ticket link or describe the idea. The agent investigates the repository, asks
-targeted questions, and summarizes the proposed specification for human confirmation.
-Resolve material clinical and validation decisions before implementation; the interview
-depth should match the change's risk.
+Start with an idea or a GitHub issue. When requirements or validation need
+clarification, invoke `/grill-me` in an interactive agent session and provide the issue
+link or describe the idea. The agent investigates the repository, asks targeted
+questions, and summarizes the proposed specification for human confirmation. Resolve
+material clinical and validation decisions before implementation; the interview depth
+should match the change's risk.
 
 After confirming the specification, record observable acceptance criteria, expected
-validation, and known constraints in the existing GitHub issue or CDI ticket. For a new
-GitHub issue, use the **Agent-assisted change** form. The agent updates an issue or
-ticket only when authorized and able to do so; otherwise, use the approved text it
-provides. Do not include patient identifiers, credentials, or other sensitive data.
+validation, and known constraints in the existing GitHub issue. For a new GitHub issue,
+use the **Agent-assisted change** form. The agent updates an issue only when authorized
+and able to do so; otherwise, use the approved text it provides. Do not include patient
+identifiers, credentials, or other sensitive data.
 
-One existing identifier is sufficient: use a GitHub issue number or a CDI ticket, not
-necessarily both. For an issue, use its numeric number in the branch name and
-`#<number>` in commit subjects. For a CDI ticket, use `CDI-<number>` in both. Never
-invent an identifier. Follow [AGENTS.md](../AGENTS.md) for all repository rules,
-including approvals for dependencies, containers, CI scripts, and metric definitions.
+Every change starts from a GitHub issue. Use its number in the branch name and
+`#<number>` in commit subjects. Never invent an identifier. Follow
+[AGENTS.md](../AGENTS.md) for all repository rules, including approvals for
+dependencies, containers, CI scripts, and metric definitions.
 
 ## 2. Implement and review on GitHub
 
 Once a human confirms the specification and required clinical decisions, assign Copilot
-to the GitHub issue and select the **Orchestrator** custom agent. For a CDI ticket
-without a GitHub issue, start an Orchestrator session from GitHub's Agents interface and
-provide the ticket and its confirmed requirements. If the agent cannot access the
-ticket, provide its requirements in the session. The agent profiles must be present on
-GitHub's default branch, and Copilot cloud agent and custom agents must be enabled for
-the repository and account.
+to the GitHub issue and select the **Orchestrator** custom agent. The agent profiles
+must be present on GitHub's default branch, and Copilot cloud agent and custom agents
+must be enabled for the repository and account.
 
 When a Copilot session runs on GitHub Actions, GitHub runs the
 [Copilot setup steps](../.github/workflows/copilot-setup-steps.yml) before the agent

@@ -1,12 +1,12 @@
 ---
 name: grill-me
-description: "Use when the user asks to grill an idea, refine a GitHub issue or CDI ticket, or clarify unclear requirements and validation before implementation."
+description: "Use when the user asks to grill an idea, refine a GitHub issue, or clarify unclear requirements and validation before implementation."
 ---
 
 # Grill Me
 
-Turn an idea, GitHub issue, or CDI ticket into an agreed, testable specification through
-a focused conversation. Do not implement the change during this process.
+Turn an idea or GitHub issue into an agreed, testable specification through a focused
+conversation. Do not implement the change during this process.
 
 1. Read the issue or available context and inspect relevant repository code, tests, and
    documentation. Find repository facts yourself instead of asking the user for
@@ -22,8 +22,7 @@ a focused conversation. Do not implement the change during this process.
 3. Repeat until the behavior, scope, constraints, risks, and validation are clear enough
    for the change. Scale the depth of the interview to the uncertainty and impact; a
    small documentation change needs fewer questions than a change affecting clinical
-   results. Use an existing GitHub issue or CDI ticket as the identifier; never invent
-   one or require both.
+   results. Use an existing GitHub issue as the identifier; never invent one.
 
 4. Summarize the proposed specification using the form's fields, aligned with the PR
    skill's concepts:
@@ -42,8 +41,7 @@ a focused conversation. Do not implement the change during this process.
    - **Merge danger - preliminary:** expected reversibility and blast radius.
    - **Risk assessment - preliminary:** anticipated failure modes, controls, and
      possible revalidation or reverification needs.
-   - **Identifier:** the GitHub issue number or CDI ticket; include both only when both
-     are available.
+   - **Identifier:** the GitHub issue number.
 
    Record unresolved questions as such. Reassess merge danger and risks for the actual
    change in the PR; the `pr` skill remains authoritative for PR content. For test-first
@@ -52,10 +50,10 @@ a focused conversation. Do not implement the change during this process.
    data.
 
 5. Ask the user to confirm the summary. If the user requests changes, resolve them and
-   ask again. Only after confirmation, prepare an update to the existing issue or
-   ticket. Publish or modify it only when authorized and available; otherwise, provide
-   the approved text for the user to add. Do not label work ready, assign an agent, or
-   begin implementation without authorization.
+   ask again. Only after confirmation, prepare an update to the existing issue. Publish
+   or modify it only when authorized and available; otherwise, provide the approved text
+   for the user to add. Do not label work ready, assign an agent, or begin
+   implementation without authorization.
 
 If the user cannot resolve a material clinical or validation decision, record it as a
 blocker rather than treating a proposed answer as an approved requirement.

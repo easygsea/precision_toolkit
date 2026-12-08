@@ -11,18 +11,21 @@ BRANCH_VALIDATOR = REPO_ROOT / ".pre-commit/validate_branch_name.sh"
 
 BRANCH_CASES = {
     "main": True,
-    "feature/CDI-123.example": True,
     "feature/123.example": True,
-    "bugfix/CDI-123.fix_parser": True,
+    "bugfix/123.fix_parser": True,
     "improvement/45.speed-up": True,
-    "release/v1.2.3.CDI-123": True,
-    "hotfix/v1.2.3.CDI-123.example": True,
+    "release/v1.2.3.123": True,
+    "hotfix/v1.2.3.123.example": True,
     "copilot/fix-123": True,
     "copilot/add-parser.v2": True,
     "feature/OTHER-123.example": False,
-    "feature/CDI-123": False,
-    "feature/CDI-123.bad.description": False,
-    "release/v1.2.CDI-123": False,
+    "feature/CDI-123.example": False,
+    "bugfix/CDI-123.fix_parser": False,
+    "release/v1.2.3.CDI-123": False,
+    "hotfix/v1.2.3.CDI-123.example": False,
+    "feature/123": False,
+    "feature/123.bad.description": False,
+    "release/v1.2.123": False,
     "copilot/": False,
     "copilot/bad name": False,
     "other-bot/fix-123": False,
@@ -49,4 +52,4 @@ def test_branch_validator(branch: str, allowed: bool) -> None:
 
 def test_branch_validator_rejects_arguments() -> None:
     """An unexpected argument is a usage error rather than a silent pass."""
-    assert validate_branch("feature/CDI-1.x", "--strict").returncode == 2
+    assert validate_branch("feature/1.x", "--strict").returncode == 2

@@ -14,9 +14,8 @@ Essentials:
 - No magic numbers in `src/`; put them in `core/constants.py`.
 - Keep CLIs thin under `src/precision_toolkit/cli/`, with logic in library modules
   covered by unit tests.
-- Commit subjects begin with `#<issue>` or `CDI-<n>`, and branches use the numeric issue
-  number or `CDI-<n>` as their identifier. Use one existing identifier; never invent
-  one.
+- Commit subjects begin with `#<issue>`, and branches use the numeric GitHub issue
+  number as their identifier. Use an existing issue; never invent one.
 - Do not edit `tests_data/` or `tests/standalone/data/`, regenerate PNG checksums, or
   run `deployment/bamboo/` scripts.
 - Ask before changing dependencies, the container, CI scripts, or metric definitions.
