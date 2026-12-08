@@ -2,6 +2,15 @@
 
 set -euo pipefail
 
+deny() {
+  jq -cn --arg reason "BLOCKED: $1" \
+    '{permissionDecision: "deny", permissionDecisionReason: $reason}' 2>/dev/null ||
+    printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"BLOCKED: Git safety hook could not evaluate this shell command."}'
+  exit 0
+}
+
+(($# == 0)) || deny "Git safety hook received unexpected arguments: $*."
+
 INPUT=$(cat)
 if ! COMMAND=$(printf '%s' "$INPUT" | jq -er '
   if (.tool_input | type) == "object" then
@@ -11,14 +20,12 @@ if ! COMMAND=$(printf '%s' "$INPUT" | jq -er '
   else
     error("missing shell command")
   end
-'); then
-  echo "BLOCKED: Git safety hook received an invalid shell-command payload." >&2
-  exit 2
+' 2>/dev/null); then
+  deny "Git safety hook received an invalid shell-command payload."
 fi
 
 block() {
-  echo "BLOCKED: '$COMMAND' $1. The user has prevented you from doing this." >&2
-  exit 2
+  deny "'$COMMAND' $1. The user has prevented you from doing this."
 }
 
 tokens_of() {

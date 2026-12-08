@@ -1,4 +1,4 @@
-"""Tests for the Copilot and Claude Code hook that blocks destructive Git commands."""
+"""Tests for the Copilot hook that blocks destructive Git commands."""
 
 import json
 import shutil
@@ -9,7 +9,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK = REPO_ROOT / ".github/hooks/scripts/block-dangerous-git.sh"
-CLAUDE_SETTINGS = REPO_ROOT / ".claude/settings.json"
+COPILOT_HOOKS = REPO_ROOT / ".github/hooks/git-safety.json"
 
 pytestmark = pytest.mark.skipif(
     shutil.which("jq") is None, reason="jq is required by the Git safety hook"
@@ -73,20 +73,18 @@ ALLOWED = [
 ]
 
 
-def run_hook(payload: str) -> subprocess.CompletedProcess[str]:
-    """Run the hook with ``payload`` on standard input."""
+def run_hook(
+    payload: str, *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run the hook with ``payload`` on stdin and ``args`` on its command line."""
     return subprocess.run(
-        ["bash", str(HOOK)],
+        [shutil.which("bash") or "/bin/bash", str(HOOK), *args],
         input=payload,
         capture_output=True,
         text=True,
         check=False,
+        env=env,
     )
-
-
-def claude_payload(command: str) -> str:
-    """Build a VS Code or Claude Code style ``tool_input`` payload."""
-    return json.dumps({"tool_input": {"command": command}})
 
 
 def copilot_payload(command: str) -> str:
@@ -96,47 +94,105 @@ def copilot_payload(command: str) -> str:
     )
 
 
-@pytest.mark.parametrize("command", BLOCKED)
-def test_blocks_destructive_commands(command: str) -> None:
-    """Deny destructive Git commands however they are spelled or wrapped."""
-    result = run_hook(claude_payload(command))
+def snake_case_payload(command: str) -> str:
+    """Build a ``PreToolUse`` alias style ``tool_input`` payload."""
+    return json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
 
-    assert result.returncode == 2, result.stderr
-    assert result.stderr.startswith("BLOCKED:")
+
+def copilot_decision(result: subprocess.CompletedProcess[str]) -> dict[str, str]:
+    """Check the Copilot denial contract and return the decoded decision."""
+    assert result.returncode == 0, result
+    assert result.stdout.endswith("\n")
+    decision = json.loads(result.stdout)
+    assert decision["permissionDecision"] == "deny"
+    assert decision["permissionDecisionReason"].startswith("BLOCKED:")
+    return decision
+
+
+def assert_copilot_allowed(result: subprocess.CompletedProcess[str]) -> None:
+    """Check that Copilot continues with no decision and no hook error."""
+    assert result.returncode == 0, result
+    assert result.stdout == ""
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize("command", BLOCKED)
+def test_copilot_denies_destructive_commands_with_json(command: str) -> None:
+    """Deny destructive Git commands however they are spelled or wrapped."""
+    decision = copilot_decision(run_hook(copilot_payload(command)))
+
+    assert command in decision["permissionDecisionReason"]
 
 
 @pytest.mark.parametrize("command", ALLOWED)
-def test_allows_safe_commands(command: str) -> None:
+def test_copilot_allows_safe_commands(command: str) -> None:
     """Let inspection and non-destructive Git commands through."""
-    result = run_hook(claude_payload(command))
-
-    assert result.returncode == 0, result.stderr
+    assert_copilot_allowed(run_hook(copilot_payload(command)))
 
 
-@pytest.mark.parametrize(
-    ("command", "status"), [("git push", 2), ("git status --short", 0)]
-)
-def test_reads_copilot_cli_payloads(command: str, status: int) -> None:
-    """Apply the same policy to Copilot CLI ``toolArgs`` payloads."""
-    assert run_hook(copilot_payload(command)).returncode == status
+@pytest.mark.parametrize("command", BLOCKED)
+def test_snake_case_payloads_are_denied_with_json(command: str) -> None:
+    """Apply the policy and the JSON denial to ``PreToolUse`` alias payloads."""
+    decision = copilot_decision(run_hook(snake_case_payload(command)))
+
+    assert command in decision["permissionDecisionReason"]
 
 
-@pytest.mark.parametrize("payload", ["", "not json", '{"toolName": "bash"}'])
-def test_denies_malformed_payloads(payload: str) -> None:
-    """Fail closed when the command cannot be read."""
-    result = run_hook(payload)
-
-    assert result.returncode == 2
-    assert "invalid shell-command payload" in result.stderr
+@pytest.mark.parametrize("command", ALLOWED)
+def test_snake_case_payloads_allow_safe_commands(command: str) -> None:
+    """Emit no decision for allowed commands in ``PreToolUse`` alias payloads."""
+    assert_copilot_allowed(run_hook(snake_case_payload(command)))
 
 
-def test_claude_code_settings_run_the_hook() -> None:
-    """Register the same script as a Claude Code ``PreToolUse`` hook on Bash."""
-    settings = json.loads(CLAUDE_SETTINGS.read_text(encoding="utf-8"))
-    commands = [
-        hook["command"]
-        for entry in settings["hooks"]["PreToolUse"]
-        if entry["matcher"] == "Bash"
-        for hook in entry["hooks"]
-    ]
-    assert any(HOOK.name in command for command in commands), commands
+def test_copilot_reason_escapes_quotes_and_newlines() -> None:
+    """Keep the JSON valid when the command contains quotes and newlines."""
+    command = 'echo "a\\b"\ngit push'
+    decision = copilot_decision(run_hook(copilot_payload(command)))
+
+    assert command in decision["permissionDecisionReason"]
+
+
+MALFORMED = [
+    "",
+    "not json",
+    '{"toolName": "bash"}',
+    '{"toolName": "bash", "toolArgs": "not json"}',
+    '{"tool_input": "git status"}',
+]
+
+
+@pytest.mark.parametrize("payload", MALFORMED)
+def test_copilot_denies_malformed_payloads(payload: str) -> None:
+    """Fail closed with a JSON denial when the command cannot be read."""
+    decision = copilot_decision(run_hook(payload))
+
+    assert "invalid shell-command payload" in decision["permissionDecisionReason"]
+
+
+def test_copilot_denies_unexpected_arguments() -> None:
+    """Fail closed when the registration passes arguments the script does not take."""
+    copilot_decision(run_hook(copilot_payload("git status"), "--vscode"))
+
+
+def test_copilot_denies_without_jq(tmp_path: Path) -> None:
+    """Emit a valid JSON denial even when ``jq`` is not on ``PATH``."""
+    (tmp_path / "cat").symlink_to(shutil.which("cat") or "/bin/cat")
+
+    result = run_hook(copilot_payload("git status"), env={"PATH": str(tmp_path)})
+
+    copilot_decision(result)
+
+
+def hook_commands(entries: list[dict[str, str]], matcher: str) -> list[str]:
+    """Return the ``bash`` commands registered for ``matcher``."""
+    return [entry["bash"] for entry in entries if entry["matcher"] == matcher]
+
+
+def test_registrations_run_the_hook_without_arguments() -> None:
+    """Register ``preToolUse`` and ``PreToolUse`` with the same bare command."""
+    hooks = json.loads(COPILOT_HOOKS.read_text(encoding="utf-8"))["hooks"]
+    command = f"./scripts/{HOOK.name}"
+
+    assert sorted(hooks) == ["PreToolUse", "preToolUse"]
+    assert hook_commands(hooks["preToolUse"], "bash|powershell") == [command]
+    assert hook_commands(hooks["PreToolUse"], "Bash") == [command]

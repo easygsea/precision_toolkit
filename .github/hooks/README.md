@@ -1,11 +1,10 @@
 # Git safety hook
 
-[`git-safety.json`](./git-safety.json) registers a `preToolUse` hook for Copilot CLI and
-Copilot in the cloud, plus the VS Code-compatible `PreToolUse` event.
-[`.claude/settings.json`](../../.claude/settings.json) registers the same script as a
-Claude Code `PreToolUse` hook on `Bash`. Both call
+[`git-safety.json`](./git-safety.json) registers the same script for two events:
+`preToolUse`, which receives `toolName` and `toolArgs`, and the compatible `PreToolUse`
+alias on `Bash`, which receives snake_case fields such as `tool_input`. Both call
 [`block-dangerous-git.sh`](./scripts/block-dangerous-git.sh) before shell commands
-execute.
+execute, and both use the same response.
 
 The script splits the command into tokens, finds each `git` invocation (after `&&`, `;`,
 `|`, `$(...)`, `sudo`, a full path, global options such as `-C` and `-c`, or inside
@@ -27,21 +26,20 @@ expand to `git push`, are not detected. It requires `jq`; without it every shell
 is denied. [`tests/ci/test_git_safety_hook.py`](../../tests/ci/test_git_safety_hook.py)
 covers the policy.
 
+A blocked command produces
+`{"permissionDecision":"deny","permissionDecisionReason":"BLOCKED: ..."}` on standard
+output with exit status 0; Copilot treats a nonzero exit as a hook error, not a denial.
+An allowed command produces no output and exits 0. A malformed payload, unexpected
+arguments, or a missing `jq` are denied the same way rather than continuing without the
+policy check.
+
 To test the policy without running a blocked command:
 
 ```bash
 printf '%s' \
-  '{"toolName":"bash","toolArgs":"{\"command\":\"git status --short\"}"}' \
-  | .github/hooks/scripts/block-dangerous-git.sh
-
-printf '%s' \
   '{"toolName":"bash","toolArgs":"{\"command\":\"git push\"}"}' \
   | .github/hooks/scripts/block-dangerous-git.sh
 ```
-
-The first command exits successfully. The second writes a block reason to standard error
-and exits with status 2, which denies the tool call. A malformed payload is denied the
-same way rather than continuing without the policy check.
 
 Blocked operations must be run manually outside the agent after reviewing the repository
 state. Repository-level hook files must be merged to the default branch before Copilot
