@@ -12,6 +12,7 @@ deny() {
 (($# == 0)) || deny "Git safety hook received unexpected arguments: $*."
 
 INPUT=$(cat)
+[[ -n $INPUT ]] || deny "Git safety hook received an invalid shell-command payload."
 if ! COMMAND=$(printf '%s' "$INPUT" | jq -er '
   if (.tool_input | type) == "object" then
     .tool_input.command
