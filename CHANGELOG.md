@@ -6,12 +6,15 @@
 - Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
 - Improvement: Add basic skills.
 - Improvement: Add Copilot pre-execution hooks that deny destructive Git operations.
+- Improvement: Describe the Truvari options and `--normalization_method` in `--help`, and remove the unused `query_files` and `debug_mode` parameters.
 - Improvement: Enforce CI protection.
+- Improvement: Enforce CLI, console script, Nextflow parameter documentation, and logging conventions with tests and a semgrep rule instead of agent instructions.
 - Improvement: Enforce that the package version, container tag, README pull tag, and latest CHANGELOG heading agree.
 - Improvement: Remove the GitHub-to-Bitbucket handoff workflow; development, review, and merges now happen on GitHub. `copilot/<name>` branch names are accepted without a strict mode.
 - Improvement: Remove the scheduled GitHub Actions sync from Bitbucket to GitHub.
 - Improvement: Require a GitHub issue number as the only identifier in branch names and commit subjects; CDI (Jira) tickets are no longer accepted.
 - Improvement: Wrap Markdown prose at 88 characters and auto-format Markdown with an `mdformat` pre-commit hook (CHANGELOG.md excluded).
+- Bugfix: Correct the `--include_all_data_csv` flag name in the variant benchmark manual.
 
 ---
 

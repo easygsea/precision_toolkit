@@ -183,7 +183,7 @@ will be used.
 - `--ci_method`: Confidence interval method (default: `wilson`) Options:
   `agresti_coull`, `beta`, `binom_test`, `jeffreys`, `normal`, `wilson`.
 - `--ci_level`: Confidence level for confidence intervals (default: 0.95).
-- `--include-all-data-csv`: Option to output compiled csv for data wrangling/plotting
+- `--include_all_data_csv`: Option to output compiled csv for data wrangling/plotting
   (default: false).
 
 **Official Parameter References:**
