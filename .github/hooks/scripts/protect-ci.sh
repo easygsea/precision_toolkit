@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 INPUT=$(cat)
-PROTECTED_REGEX='(^|/)(\.github/(workflows|hooks)/|\.github/CODEOWNERS|deployment/bamboo/|\.pre-commit/|\.pre-commit-config\.yaml|\.semgrep/|commit-message\.yaml|src/check\.sh)'
+PROTECTED_REGEX="(^|[[:space:]/\"'])(\.github/(workflows|hooks|agents)/|\.github/(CODEOWNERS|copilot-instructions\.md)|AGENTS\.md|deployment/bamboo/|\.pre-commit/|\.pre-commit-config\.yaml|\.semgrep/|commit-message\.yaml|src/check\.sh)"
 WRITE_REGEX='(>|sed +(-[a-zA-Z]*i|--in-place)|tee |perl +-[a-zA-Z]*i|\b(mv|cp|rm|touch|chmod|truncate|install|ln|patch|dd)\b|git +(apply|checkout|restore|rm|mv|add|stash|am|cherry-pick|merge|rebase))'
 if ! TARGET=$(printf '%s' "$INPUT" | jq -er '
   (if (.tool_input | type) == "object" then .tool_input
