@@ -25,7 +25,7 @@ conversation. Do not implement the change during this process.
    results. Use an existing GitHub issue as the identifier; never invent one.
 
 4. Summarize the proposed specification using the form's fields, aligned with the PR
-   skill's concepts:
+   template's sections:
 
    - **Summary:** problem, intended behavior, and decisions.
    - **Acceptance criteria:** observable outcomes.
@@ -44,10 +44,9 @@ conversation. Do not implement the change during this process.
    - **Identifier:** the GitHub issue number.
 
    Record unresolved questions as such. Reassess merge danger and risks for the actual
-   change in the PR; the `pr` skill remains authoritative for PR content. For test-first
-   work, follow the `tdd` skill and confirm the test boundaries with the user before
-   writing tests. Do not include patient identifiers, credentials, or other sensitive
-   data.
+   change in the PR; the PR template remains authoritative for PR content. For
+   test-first work, confirm the test boundaries with the user before writing tests. Do
+   not include patient identifiers, credentials, or other sensitive data.
 
 5. Ask the user to confirm the summary. If the user requests changes, resolve them and
    ask again. Only after confirmation, prepare an update to the existing issue. Publish

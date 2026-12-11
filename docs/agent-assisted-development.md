@@ -20,9 +20,9 @@ and able to do so; otherwise, use the approved text it provides. Do not include 
 identifiers, credentials, or other sensitive data.
 
 Every change starts from a GitHub issue. Use its number in the branch name and
-`#<number>` in commit subjects. Never invent an identifier. Follow
-[AGENTS.md](../AGENTS.md) for all repository rules, including approvals for
-dependencies, containers, CI scripts, and metric definitions.
+`#<number>` in commit subjects. Never invent an identifier. Changes to dependencies,
+containers, CI scripts, and metric definitions need human approval; `src/check.sh` and
+the Git hooks enforce the other repository rules.
 
 ## 2. Implement and review on GitHub
 
@@ -62,10 +62,10 @@ locally; the orchestrator then waits for the `lint-and-python-tests` and
 `workflow-tests` checks on the current PR head, treats failures as review findings
 within the same revision limits, runs any specification-specific validation, and
 prepares the PR with the check results using the
-[PR template](../.github/pull_request_template.md). See "Local and PR checks" in
-[AGENTS.md](../AGENTS.md) for what each check covers and does not. Copilot may open a
-draft PR before work or checks are complete; review the final evidence rather than
-treating the existence of a PR as a pass.
+[PR template](../.github/pull_request_template.md). See
+[GitHub Actions workflows](../.github/workflows/README.md) for what each check covers.
+Copilot may open a draft PR before work or checks are complete; review the final
+evidence rather than treating the existence of a PR as a pass.
 
 Before using this review path, a repository administrator must enable automatic Copilot
 code review in a branch ruleset targeting the PR's base branch. In GitHub, go to
@@ -95,10 +95,9 @@ and verify the required PR checks, branch protections, and other controls separa
 The existing `lint-and-python-tests` PR check may report skips without failing; inspect
 the results and do not treat skipped or failed checks as passing.
 
-Copilot must follow [AGENTS.md](../AGENTS.md), including human approval for
-dependencies, containers, CI scripts, and metric definitions. Agent review does not
-replace human review. Neither the agent nor its instructions approve or merge PRs, or
-deploy.
+Copilot must get human approval for dependencies, containers, CI scripts, and metric
+definitions. Agent review does not replace human review. Neither the agent nor its
+instructions approve or merge PRs, or deploy.
 
 A human reviews the diff against the issue and reviews the evidence. A PR can change
 `check.yml`, `src/test_image.sh` or `src/run_workflow_tests.sh` and the check runs that
@@ -109,7 +108,8 @@ changed version, so review changes to those files with care.
 1. Confirm the PR's current head has human approval, with no outstanding changes
    requested, and that `lint-and-python-tests` and `workflow-tests` passed on that exact
    commit. Inspect their warnings and skips rather than relying on the green status.
-2. Check the branch name and commit subjects against [AGENTS.md](../AGENTS.md).
+2. Check the branch name and commit subjects: the Git hooks validate them locally, but
+   the PR checks do not.
 3. A human merges the PR under the branch protection and review rules configured for
    `main`, then closes the issue when the team considers the work complete.
 
