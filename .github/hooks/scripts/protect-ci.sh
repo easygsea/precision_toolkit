@@ -14,17 +14,17 @@ if ! TARGET=$(printf '%s' "$INPUT" | jq -er '
 fi
 TOOL=$(printf '%s' "$INPUT" | jq -r '.toolName // .tool_name // ""')
 case "$TOOL" in
-  bash | Bash | powershell)
-    if echo "$TARGET" | grep -qE "$PROTECTED_REGEX" && echo "$TARGET" | grep -qE "$WRITE_REGEX"; then
-      echo "BLOCKED: command modifies protected CI files. CI changes must be made by a human." >&2
-      exit 2
-    fi
-    ;;
-  *)
-    if echo "$TARGET" | grep -qE "$PROTECTED_REGEX"; then
-      echo "BLOCKED: '$TARGET' is a protected CI file. CI changes must be made by a human." >&2
-      exit 2
-    fi
-    ;;
+bash | Bash | powershell)
+  if echo "$TARGET" | grep -qE "$PROTECTED_REGEX" && echo "$TARGET" | grep -qE "$WRITE_REGEX"; then
+    echo "BLOCKED: command modifies protected CI files. CI changes must be made by a human." >&2
+    exit 2
+  fi
+  ;;
+*)
+  if echo "$TARGET" | grep -qE "$PROTECTED_REGEX"; then
+    echo "BLOCKED: '$TARGET' is a protected CI file. CI changes must be made by a human." >&2
+    exit 2
+  fi
+  ;;
 esac
 exit 0
