@@ -6,6 +6,7 @@ and prepare the Copilot coding agent.
 | Workflow                                       | Trigger                                                   | Purpose                                         |
 | ---------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
 | [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests |
+| [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
 | [Copilot Setup Steps](copilot-setup-steps.yml) | Used by the Copilot coding agent; runs on its own changes | Install the toolchain the agent needs           |
 
 Supporting files:

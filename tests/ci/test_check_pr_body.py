@@ -1,0 +1,115 @@
+"""Tests for the pull request body check."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / ".github/scripts/check_pr_body.py"
+TEMPLATE = REPO_ROOT / ".github/pull_request_template.md"
+
+HASH = "@"
+GOOD_BODY = """@@ Issue
+
+Closes @7
+
+@@ Summary
+
+```diff
+ count_variants_by_size(vcf, strata)
++  skip records whose FILTER is not PASS when pass_only
+```
+
+@@ Evidence
+
+- **Before:** `test_pass_only_skips_lowqual` fails with an unexpected keyword.
+  **After:** it passes; `lint-and-python-tests` passed on abc1234.
+
+@@ Merge Danger
+
+**Door:** two-way
+
+**Blast Radius:** count-variants-by-size users
+
+@@ Risk Assessment
+
+@@@ Risk 1: PASS records miscounted
+
+@@@@ Scores:
+* Severity 2: counts feed validation tables
+* Probability 1: covered by tests
+* Detectability 2: totals are visible
+
+@@@ Risk Summary
+
+| Risk @ | Severity | Probability | Detectability | Risk Level | Revalidation |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2 | 1 | 2 | 6 (Low Risk) | None |
+| 2 | 3 | 2 | 1 | 9 (Medium Risk) | Informal Functional Testing: utility outputs |
+
+**Maximum revalidation/reverification required:** Informal Functional Testing
+""".replace(HASH, "#")
+
+
+def run_check(body: str) -> subprocess.CompletedProcess:
+    """Run the check script with ``body`` on standard input."""
+    return subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input=body,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_complete_body_passes() -> None:
+    """A body with every section and consistent risk scores passes."""
+    result = run_check(GOOD_BODY)
+    assert result.returncode == 0, result.stdout
+
+
+def test_unfilled_template_fails() -> None:
+    """The template as GitHub pre-fills it is not a finished description."""
+    result = run_check(TEMPLATE.read_text(encoding="utf-8"))
+    assert result.returncode == 1
+    assert "not filled in" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (("## Evidence", "## Proof"), "add a '## Evidence' section"),
+        (("**Door:** two-way", "**Door:** maybe"), "**Door:** one-way"),
+        (("**Blast Radius:** count-variants-by-size users", ""), "Blast Radius"),
+        (("| 6 (Low Risk) |", "| 8 (Low Risk) |"), "(Probability + Detectability) = 6"),
+        (("| 6 (Low Risk) |", "| 6 (Medium Risk) |"), "a score of 6 is Low Risk"),
+        (("| 1 | 2 | 1 | 2 |", "| 1 | 5 | 1 | 2 |"), "score each axis from 1 to 4"),
+        (("| None |", "| Some |"), "revalidation must start with one of"),
+        (
+            ("required:** Informal Functional Testing", "required:** None"),
+            "maximum revalidation is Informal Functional Testing, not None",
+        ),
+    ],
+)
+def test_departures_from_the_template_are_reported(
+    change: tuple[str, str], message: str
+) -> None:
+    """Each missing or inconsistent element is named in the output."""
+    result = run_check(GOOD_BODY.replace(*change))
+    assert result.returncode == 1
+    assert message in result.stdout
+
+
+def test_reads_body_from_a_file(tmp_path: Path) -> None:
+    """The body can come from a file as well as standard input."""
+    body = tmp_path / "body.md"
+    body.write_text(GOOD_BODY, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(body)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout

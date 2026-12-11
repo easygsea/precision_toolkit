@@ -11,8 +11,6 @@ AGENT_DOCS = sorted(
     path
     for pattern in (
         "AGENTS.md",
-        "SKILL.md",
-        ".github/copilot-instructions.md",
         ".github/agents/*.md",
         ".github/skills/**/*.md",
     )
@@ -20,6 +18,7 @@ AGENT_DOCS = sorted(
 )
 CODE_SPAN = re.compile(r"`([^`\s<>]+)`")
 LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
+AGENTS_MD_BUDGET_BYTES = 1024
 PATH_LIKE = re.compile(
     r"^[\w.*-]+(/[\w.*-]*)+$|^[\w-]+\.(md|py|sh|nf|toml|yaml|yml|json)$"
 )
@@ -50,3 +49,12 @@ def test_agent_doc_references_existing_paths(doc: Path) -> None:
     """Every file or directory an agent doc names exists in the repository."""
     missing = sorted(r for r in _referenced_paths(doc) if not _exists(r, doc))
     assert not missing, f"{doc.name} references missing paths: {missing}"
+
+
+def test_agents_md_stays_within_budget() -> None:
+    """AGENTS.md holds only what no check can enforce, so it stays small."""
+    size = (REPO_ROOT / "AGENTS.md").stat().st_size
+    assert size <= AGENTS_MD_BUDGET_BYTES, (
+        f"AGENTS.md is {size} bytes (budget {AGENTS_MD_BUDGET_BYTES}): turn the new "
+        "rule into a test, lint, or hook instead of prose"
+    )

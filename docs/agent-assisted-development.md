@@ -52,17 +52,17 @@ until it passes.
 The [Orchestrator](../.github/agents/orchestrator.md) delegates planning and
 implementation to specialist agents. GitHub's built-in Copilot reviewer reviews the
 draft PR, and the orchestrator evaluates its feedback against the specification and
-repository rules. For behavior changes, the implementer follows the
-[TDD skill](../.github/skills/tdd/SKILL.md) after a human confirms the test boundaries.
-It reports exceptions such as documentation-only changes and any missing test
-prerequisites. The orchestrator plans small changes itself without the planner, asks for
-at most one plan revision and two implementation revisions, then escalates unresolved
-decisions, missing review feedback or check results, or exhausted retries to a human.
-The implementer runs `src/check.sh` locally; the orchestrator then waits for the
-`lint-and-python-tests` and `workflow-tests` checks on the current PR head, treats
-failures as review findings within the same revision limits, runs any
-specification-specific validation, and prepares the PR with the check results using the
-[PR skill](../.github/skills/pr/SKILL.md). See "Local and PR checks" in
+repository rules. For behavior changes, the implementer follows the test-first approach
+after a human confirms the test boundaries. It reports exceptions such as
+documentation-only changes and any missing test prerequisites. The orchestrator plans
+small changes itself without the planner, asks for at most one plan revision and two
+implementation revisions, then escalates unresolved decisions, missing review feedback
+or check results, or exhausted retries to a human. The implementer runs `src/check.sh`
+locally; the orchestrator then waits for the `lint-and-python-tests` and
+`workflow-tests` checks on the current PR head, treats failures as review findings
+within the same revision limits, runs any specification-specific validation, and
+prepares the PR with the check results using the
+[PR template](../.github/pull_request_template.md). See "Local and PR checks" in
 [AGENTS.md](../AGENTS.md) for what each check covers and does not. Copilot may open a
 draft PR before work or checks are complete; review the final evidence rather than
 treating the existence of a PR as a pass.
