@@ -105,6 +105,30 @@ tokens_of() {
   fi
 }
 
+# Prints the words of a shell line as the shell reads them, with quotes and backslash
+# escapes removed and ANSI-C $'...' strings decoded, then normalized, so that a quoted
+# or escaped spelling of a protected path is recognized. PowerShell escapes with a
+# backtick instead.
+shell_text() {
+  local s=$1
+  [[ "$TOOL" == powershell ]] && s=${s//\`/}
+  while [[ "$s" =~ ^(.*)\$\'([^\']*)\'(.*)$ ]]; do
+    s="${BASH_REMATCH[1]}'$(printf '%b' "${BASH_REMATCH[2]//%/%%}")'${BASH_REMATCH[3]}"
+  done
+  s=${s//\$\"/\"}
+  normalize "$(tokens_of "$s" | tr '\n' ' ')"
+}
+
+# Succeeds when text names a protected path, or a directory that holds one with
+# "ancestor", as written or as the shell reads it.
+names_protected() {
+  local regex=$PROTECTED_REGEX plain
+  [[ "${2:-}" == ancestor ]] && regex=$ANCESTOR_REGEX
+  [[ "$1" =~ $regex ]] && return 0
+  plain=$(shell_text "$1")
+  [[ "$plain" =~ $regex ]]
+}
+
 # Succeeds when a git option writes a file (--output) or runs another program
 # (configuration set with -c, an external diff, or a pager given to git grep).
 git_option_writes() {
@@ -282,8 +306,8 @@ check_command() {
 check_segment() {
   local write=$1 body=$2 names=0 near=0 token i=0 c_flag=0
   local -a tokens=()
-  [[ "$body" =~ $PROTECTED_REGEX ]] && names=1
-  [[ "$body" =~ $ANCESTOR_REGEX ]] && near=1
+  names_protected "$body" && names=1
+  names_protected "$body" ancestor && near=1
   ((names || near || POWERSHELL_NEAR || DATA_FLOW)) || return 0
 
   while IFS= read -r token; do
@@ -365,14 +389,14 @@ fi
 TARGET=$(normalize "$TARGET")
 case "$TOOL" in
 bash | Bash)
-  if [[ "$TARGET" =~ $PROTECTED_REGEX || "$TARGET" =~ $ANCESTOR_REGEX ]] &&
+  if { names_protected "$TARGET" || names_protected "$TARGET" ancestor; } &&
     [[ "$TARGET" =~ $PIPE_REGEX || "$TARGET" =~ $SUBSTITUTION_REGEX ]]; then
     DATA_FLOW=1
   fi
   check_command "$TARGET"
   ;;
 powershell)
-  [[ "$TARGET" =~ $PROTECTED_REGEX || "$TARGET" =~ $ANCESTOR_REGEX ]] && POWERSHELL_NEAR=1
+  { names_protected "$TARGET" || names_protected "$TARGET" ancestor; } && POWERSHELL_NEAR=1
   check_command "$TARGET"
   ;;
 *)

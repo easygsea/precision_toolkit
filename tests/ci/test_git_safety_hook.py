@@ -47,6 +47,12 @@ BLOCKED = [
     "git checkout -f main",
     "git restore .",
     "git restore --worktree --staged .",
+    "git restore -m .",
+    "git checkout -m .",
+    "Git push",
+    "GIT push",
+    "git.exe push",
+    "/usr/bin/Git.EXE push",
     "git commit --no-verify -m 'message'",
     "git commit -nm message",
     "git commit -n -m message",
@@ -68,6 +74,7 @@ ALLOWED = [
     "git checkout main",
     "git checkout .github/hooks/README.md",
     "git restore --staged .",
+    "git restore -m src/precision_toolkit/__init__.py",
     "git restore src/check.sh",
     "git commit -m 'fix -n handling'",
     "git commit -am 'update docs'",
@@ -148,6 +155,36 @@ def test_snake_case_payloads_are_denied_with_json(command: str) -> None:
 def test_snake_case_payloads_allow_safe_commands(command: str) -> None:
     """Emit no decision for allowed commands in ``PreToolUse`` alias payloads."""
     assert_copilot_allowed(run_hook(snake_case_payload(command)))
+
+
+BLOCKED_POWERSHELL = [
+    "Git push",
+    "git.exe push",
+    "GIT.EXE push origin main",
+    "& 'C:\\Program Files\\Git\\cmd\\git.exe' push",
+    "C:\\Git\\bin\\Git.exe push",
+    "g`it push",
+    "git restore -m .",
+]
+
+
+def powershell_payload(command: str) -> str:
+    """Build a Copilot CLI style PowerShell payload."""
+    return json.dumps(
+        {"toolName": "powershell", "toolArgs": json.dumps({"command": command})}
+    )
+
+
+@pytest.mark.parametrize("command", BLOCKED_POWERSHELL)
+def test_powershell_git_spellings_are_denied(command: str) -> None:
+    """PowerShell spellings of a Git executable are still checked."""
+    copilot_decision(run_hook(powershell_payload(command)))
+
+
+@pytest.mark.parametrize("command", ["git status", "Git.exe log --oneline -5"])
+def test_powershell_safe_git_commands_are_allowed(command: str) -> None:
+    """Safe Git commands run from PowerShell are allowed."""
+    assert_copilot_allowed(run_hook(powershell_payload(command)))
 
 
 def test_copilot_reason_escapes_quotes_and_newlines() -> None:

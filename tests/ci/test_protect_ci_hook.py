@@ -99,6 +99,17 @@ DENIED_COMMANDS = [
     'ls .github/hooks | while read f; do rm "$f"; done',
     "ls -d .github/* | parallel rm -rf",
     "cat src/check.sh | sed -i '' 's/a/b/' /tmp/x",
+    'echo x > src/"check.sh"',
+    "echo x > src/'check.sh'",
+    "echo x > src/che\\ck.sh",
+    'echo x > "src/check.sh"',
+    "echo x > src/$'check.sh'",
+    "echo x > src/$'\\x63heck.sh'",
+    'echo x > $"src/check.sh"',
+    'echo x > ".github"/workflows/check.yml',
+    'echo x > src/"."/check.sh',
+    'rm -rf ".git"hub',
+    "cp /tmp/x A\\GENTS.md",
 ]
 
 ALLOWED_COMMANDS = [
@@ -129,6 +140,8 @@ ALLOWED_COMMANDS = [
     "src/check.sh 2>&1 | tee /tmp/check.log",
     "grep -rn pytest .github | sort | uniq -c | head",
     "rm -rf build && ls .github",
+    'cat src/"check.sh"',
+    'echo x > src/"checks.sh"',
 ]
 
 DENIED_POWERSHELL = [
@@ -142,6 +155,8 @@ DENIED_POWERSHELL = [
     "Set-Content src/check.sh ''",
     "Get-Content x.txt > src/check.sh",
     "Copy-Item x.sh src/check.sh",
+    "Set-Content src/che`ck.sh ''",
+    "Remove-Item -Recurse .git`hub",
 ]
 
 ALLOWED_POWERSHELL = [

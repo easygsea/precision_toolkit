@@ -83,7 +83,9 @@ check_git() {
     --delete) delete=1 ;;
     --force) force=1 ;;
     --hard) hard=1 ;;
-    -m | -F | --message | --file) skip_next=1 ;;
+    # For restore and checkout, -m means --merge and takes no value.
+    -m) [[ "$sub" == restore || "$sub" == checkout ]] || skip_next=1 ;;
+    -F | --message | --file) skip_next=1 ;;
     esac
     is_pathspec_all "$token" && all_paths=1
     if [[ "$sub" == "commit" ]] && short_flags_include "$token" n mFCct; then
@@ -110,6 +112,14 @@ check_git() {
   return 0
 }
 
+# Succeeds when a command word runs Git: git, or git.exe on Windows, in any letter
+# case, since PowerShell and case-insensitive file systems resolve them all.
+is_git() {
+  local name
+  name=$(printf '%s' "${1##*/}" | tr '[:upper:]' '[:lower:]')
+  [[ "$name" == git || "$name" == git.exe ]]
+}
+
 check_command() {
   local segment line token
   local -a tokens
@@ -124,7 +134,7 @@ check_command() {
       if { [[ "$previous" == "eval" ]] || short_flags_include "$previous" c; } &&
         [[ "$token" == *[[:space:]]* ]]; then
         check_command "$token"
-      elif [[ "${token##*/}" == "git" ]]; then
+      elif is_git "$token"; then
         check_git "${tokens[@]:i+1}"
         break
       fi
@@ -132,6 +142,13 @@ check_command() {
     done
   done <<<"${1//[;&|()\`]/$'\n'}"
 }
+
+# PowerShell separates paths with backslashes and escapes characters with backticks.
+TOOL=$(printf '%s' "$INPUT" | jq -r '.toolName // .tool_name // ""' 2>/dev/null || true)
+if [[ "$TOOL" == powershell ]]; then
+  COMMAND=${COMMAND//\\//}
+  COMMAND=${COMMAND//\`/}
+fi
 
 check_command "${COMMAND//\\$'\n'/}"
 exit 0
