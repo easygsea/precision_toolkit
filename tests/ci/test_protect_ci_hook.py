@@ -77,6 +77,19 @@ DENIED_COMMANDS = [
     "eval 'rm src/check.sh'",
     'echo "$(rm src/check.sh)"',
     "echo $(rm src/check.sh)",
+    "git diff --output=src/check.sh",
+    "git diff --output src/check.sh HEAD",
+    "git -C src diff --output=check.sh",
+    "git -c diff.external=rm diff src/check.sh",
+    "git grep -Orm pattern -- src/check.sh",
+    "xxd -r /tmp/patch.hex src/check.sh",
+    "xxd /tmp/input.bin src/check.sh",
+    "tree -o src/check.sh docs",
+    "less -o src/check.sh /tmp/input.txt",
+    "rg --pre rm pattern src/check.sh",
+    "pytest --basetemp .github/hooks",
+    "uv run pytest --basetemp=src",
+    'pwsh -c "Remove-Item -Recurse .github"',
 ]
 
 ALLOWED_COMMANDS = [
@@ -99,6 +112,34 @@ ALLOWED_COMMANDS = [
     "rm -rf src/precision_toolkit/__pycache__",
     "mv a.py src/precision_toolkit/a.py",
     "echo 'a>b' && cat AGENTS.md",
+    "git log -p -- src/check.sh",
+    "xxd src/check.sh",
+    "xxd -l 16 src/check.sh",
+    "less src/check.sh",
+    "rg -n pytest src/check.sh",
+]
+
+DENIED_POWERSHELL = [
+    "Remove-Item -Recurse .github",
+    "Remove-Item -Recurse -Force .github\\workflows",
+    "remove-item .GitHub",
+    "ri src\\check.sh",
+    "del src/check.sh",
+    "Get-ChildItem .github -Recurse | Remove-Item -Force",
+    "Set-Location src; Remove-Item check.sh",
+    "Set-Content src/check.sh ''",
+    "Get-Content x.txt > src/check.sh",
+    "Copy-Item x.sh src/check.sh",
+]
+
+ALLOWED_POWERSHELL = [
+    "Get-Content src/check.sh",
+    "get-content .github\\workflows\\check.yml",
+    "Get-ChildItem .github -Recurse | Select-String pytest",
+    "git diff -- src/check.sh",
+    ".\\src\\check.sh",
+    "bash src/check.sh",
+    "Remove-Item -Recurse build",
 ]
 
 
@@ -113,6 +154,13 @@ def run_hook(
         text=True,
         check=False,
         env=env,
+    )
+
+
+def powershell_payload(command: str) -> str:
+    """Build a Copilot CLI style PowerShell payload."""
+    return json.dumps(
+        {"toolName": "powershell", "toolArgs": json.dumps({"command": command})}
     )
 
 
@@ -174,6 +222,18 @@ def test_commands_that_may_modify_protected_paths_are_denied(command: str) -> No
 def test_reading_or_running_protected_paths_is_allowed(command: str) -> None:
     """Let shell commands that only read or run protected paths through."""
     assert_allowed(run_hook(bash_payload(command)))
+
+
+@pytest.mark.parametrize("command", DENIED_POWERSHELL)
+def test_powershell_commands_near_protected_paths_are_denied(command: str) -> None:
+    """Deny PowerShell commands other than reads on a line near protected paths."""
+    assert_denied(run_hook(powershell_payload(command)))
+
+
+@pytest.mark.parametrize("command", ALLOWED_POWERSHELL)
+def test_powershell_reads_and_runs_are_allowed(command: str) -> None:
+    """Let PowerShell read or run protected paths and work elsewhere."""
+    assert_allowed(run_hook(powershell_payload(command)))
 
 
 @pytest.mark.parametrize("payload", ["", "not json", '{"toolName": "edit"}'])

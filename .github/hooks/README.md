@@ -60,9 +60,18 @@ are checked the same way. A command that names a protected path is allowed only 
 reads it (`cat`, `grep`, `ls`, `git diff` and similar, with no output redirection to a
 file or command substitution) or runs it (`src/check.sh`, `bash src/check.sh`,
 `uv run python .github/scripts/check_pr_body.py`); anything else, including interpreter
-code such as `python3 -c`, is denied. A command that deletes, moves or rewrites
-`.github`, `src` or `deployment` themselves, or a glob of their contents, is denied too.
-Like the Git safety hook, this is a guardrail: paths reached through `cd`, variables or
-other run-time expansion are not detected. A malformed payload or a missing `jq` is
-denied. [`tests/ci/test_protect_ci_hook.py`](../../tests/ci/test_protect_ci_hook.py)
-covers the policy.
+code such as `python3 -c`, is denied. Reader options that write a file or run a program
+are denied too: `git --output`, `git -c`, `xxd` with an output file, `tree -o`,
+`less -o` and `rg --pre`. A command that deletes, moves or rewrites `.github`, `src` or
+`deployment` themselves, or a glob of their contents, is denied too, as is
+`pytest --basetemp` aimed at them.
+
+PowerShell commands are matched case-insensitively, with `\` read as `/`. Because the
+hook has no list of destructive cmdlets, once a PowerShell command line names a
+protected path or one of those directories, every command in it, piped ones included,
+must be a read (`Get-Content`, `Get-ChildItem`, `Select-String`, `git diff` and similar)
+or run a protected script. Like the Git safety hook, this is a guardrail: paths reached
+through `cd`, variables or other run-time expansion are not detected. A malformed
+payload or a missing `jq` is denied.
+[`tests/ci/test_protect_ci_hook.py`](../../tests/ci/test_protect_ci_hook.py) covers the
+policy.

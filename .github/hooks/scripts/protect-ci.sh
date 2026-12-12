@@ -105,11 +105,24 @@ tokens_of() {
   fi
 }
 
+# Succeeds when a git option writes a file (--output) or runs another program
+# (configuration set with -c, an external diff, or a pager given to git grep).
+git_option_writes() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+    -c | --config-env | --config-env=* | --output | --output=* | --ext-diff | -O* | --open-files-in-pager*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 # Succeeds when git runs a subcommand that only reads the repository.
 git_reads() {
+  git_option_writes "$@" && return 1
   while (($#)); do
     case "$1" in
-    -C | -c | --git-dir | --work-tree | --namespace) shift 2 || return 1 ;;
+    -C | --git-dir | --work-tree | --namespace) shift 2 || return 1 ;;
     -*) shift ;;
     *) break ;;
     esac
@@ -117,6 +130,32 @@ git_reads() {
   case "${1:-}" in
   status | diff | log | show | blame | grep | ls-files | ls-tree | cat-file | rev-parse | shortlog | describe) return 0 ;;
   esac
+  return 1
+}
+
+# Succeeds when xxd has at most an input file, so it writes no output file.
+xxd_reads() {
+  local operands=0
+  while (($#)); do
+    case "$1" in
+    -c | -cols | -g | -groupsize | -l | -len | -n | -name | -o | -offset | -s | -seek) shift 2 || return 1 ;;
+    -?*) shift ;;
+    *) operands=$((operands + 1)) && shift ;;
+    esac
+  done
+  ((operands <= 1))
+}
+
+# Succeeds when an option makes an otherwise read-only command write a file or
+# run another program.
+reader_option_writes() {
+  local name=$1 arg
+  shift
+  for arg in "$@"; do
+    case "$name:$arg" in
+    tree:-o* | tree:-[!-]*o* | less:-[oO]* | less:-[!-]*[oO]* | less:--log-file* | less:--LOG-FILE* | rg:--pre | rg:--pre=*) return 0 ;;
+    esac
+  done
   return 1
 }
 
@@ -154,9 +193,15 @@ reads_or_runs() {
   local -a inner=()
   [[ "$1" =~ $PROTECTED_REGEX ]] && return 0
   case "$name" in
-  cat | head | tail | less | more | grep | egrep | fgrep | rg | wc | diff | cmp | ls | tree | stat | file | nl | od | hexdump | xxd | md5 | md5sum | shasum | sha1sum | sha256sum | readlink | realpath | basename | dirname | test | '[' | '[[' | ']]' | '}' | fi | done | true | false | echo | printf | cd | pwd | which | type | shellcheck | actionlint | yamllint | jq | cut | column | pytest)
+  cat | head | tail | more | grep | egrep | fgrep | wc | diff | cmp | ls | stat | file | nl | od | hexdump | md5 | md5sum | shasum | sha1sum | sha256sum | readlink | realpath | basename | dirname | test | '[' | '[[' | ']]' | '}' | fi | done | true | false | echo | printf | cd | pwd | which | type | shellcheck | actionlint | yamllint | jq | cut | column)
     return 0
     ;;
+  # PowerShell cmdlets that only read; the tool's commands match case-insensitively.
+  get-content | gc | select-string | sls | get-childitem | gci | dir | get-item | gi | test-path | resolve-path | get-filehash | measure-object | select-object | where-object | sort-object | format-list | format-table | out-string | write-output | write-host | get-location | set-location)
+    return 0
+    ;;
+  less | rg | tree) shift && ! reader_option_writes "$name" "$@" ;;
+  xxd) shift && xxd_reads "$@" ;;
   git) shift && git_reads "$@" ;;
   python | python3 | python3.* | bash | sh | zsh | dash) shift && runs_protected_script "$@" ;;
   uv)
@@ -175,14 +220,19 @@ destructive() {
   local name=${1##*/} arg sub
   local -a inner=()
   shift
+  for arg in "$@"; do
+    # pytest empties its --basetemp directory before a run.
+    [[ "$arg" == --basetemp || "$arg" == --basetemp=* ]] && return 0
+  done
   case "$name" in
-  rm | rmdir | unlink | mv | cp | rsync | find | chmod | chown | chgrp | ln | truncate | shred | install | dd | tar | unzip | patch | tee | touch | sed | awk | perl | xargs)
+  rm | rmdir | unlink | mv | cp | rsync | find | chmod | chown | chgrp | ln | truncate | shred | install | dd | tar | unzip | patch | tee | touch | sed | awk | perl | xargs | pwsh | powershell | powershell.exe)
     return 0
     ;;
   git)
+    git_option_writes "$@" && return 0
     while (($#)); do
       case "$1" in
-      -C | -c | --git-dir | --work-tree | --namespace) shift 2 || return 0 ;;
+      -C | --git-dir | --work-tree | --namespace) shift 2 || return 0 ;;
       -*) shift ;;
       *) break ;;
       esac
@@ -218,7 +268,7 @@ check_segment() {
   local -a tokens=()
   [[ "$body" =~ $PROTECTED_REGEX ]] && names=1
   [[ "$body" =~ $ANCESTOR_REGEX ]] && near=1
-  ((names || near)) || return 0
+  ((names || near || POWERSHELL_NEAR)) || return 0
 
   while IFS= read -r token; do
     if [[ -n "$token" ]]; then
@@ -260,7 +310,7 @@ check_segment() {
     ;;
   esac
 
-  if ((names)); then
+  if ((names || POWERSHELL_NEAR)); then
     if [[ "$write" == W ]]; then
       deny "command writes to protected CI files. CI changes must be made by a human."
     fi
@@ -275,9 +325,21 @@ check_segment() {
   return 0
 }
 
+# PowerShell is checked with the shell parser above, but it has no list of
+# destructive cmdlets: once a command line names a protected path or a directory that
+# holds one, every command in it, piped ones included, must only read or run.
+POWERSHELL_NEAR=0
+if [[ "$TOOL" == powershell ]]; then
+  shopt -s nocasematch
+  TARGET=${TARGET//\\//}
+fi
 TARGET=$(normalize "$TARGET")
 case "$TOOL" in
-bash | Bash | powershell)
+bash | Bash)
+  check_command "$TARGET"
+  ;;
+powershell)
+  [[ "$TARGET" =~ $PROTECTED_REGEX || "$TARGET" =~ $ANCESTOR_REGEX ]] && POWERSHELL_NEAR=1
   check_command "$TARGET"
   ;;
 *)
