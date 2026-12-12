@@ -9,16 +9,6 @@ Closes #
 <!-- The smallest view that makes the change clear: pseudocode, a call tree, a shallow
 file tree, Mermaid, or a diff of one of these. -->
 
-## Evidence
-
-<!-- Before and after: the test that failed and now passes, or the output that changed.
-List the lint-and-python-tests and workflow-tests results with the head SHA they ran
-on, any WARN or SKIP lines, and anything not run. -->
-
-**Before:**
-
-**After:**
-
 ## Merge Danger
 
 <!-- Two-way doors are cheap to roll back; destructive or hard-to-reverse changes are

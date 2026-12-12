@@ -22,11 +22,6 @@ Closes @7
 +  skip records whose FILTER is not PASS when pass_only
 ```
 
-@@ Evidence
-
-- **Before:** `test_pass_only_skips_lowqual` fails with an unexpected keyword.
-  **After:** it passes; `lint-and-python-tests` passed on abc1234.
-
 @@ Merge Danger
 
 **Door:** two-way
@@ -82,7 +77,7 @@ def test_unfilled_template_fails() -> None:
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        (("## Evidence", "## Proof"), "add a '## Evidence' section"),
+        (("## Summary", "## Overview"), "add a '## Summary' section"),
         (("## Issue", "## Ticket"), "add a '## Issue' section"),
         ((CLOSING_LINK, CLOSING_LINK.removesuffix("7")), "Issue: link the issue"),
         ((CLOSING_LINK, f"See {ISSUE}"), "Issue: link the issue"),

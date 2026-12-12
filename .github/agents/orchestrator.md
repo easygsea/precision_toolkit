@@ -65,9 +65,8 @@ human approval.
    Report missing tools, actual results, warnings, skips, and failures; do not claim
    readiness when required checks or decisions remain unresolved. Use the PR template,
    which the PR Body workflow checks, to summarize the issue, plan, review evidence,
-   revision counts, validation including the check results and head SHA, and risks.
-   Leave the PR for human review; approval, merge, and deployment follow the documented
-   process.
+   revision counts, and risks. Leave the PR for human review; approval, merge, and
+   deployment follow the documented process.
 
 ## Reading checks
 

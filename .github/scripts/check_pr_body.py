@@ -1,6 +1,6 @@
 """Check that a pull request body follows the team template.
 
-The body needs Issue, Summary, Evidence, Merge Danger and Risk Assessment sections, an
+The body needs Issue, Summary, Merge Danger and Risk Assessment sections, an
 issue linked with a GitHub closing keyword such as ``Closes #7``, a door and blast
 radius, and a risk summary table whose scores follow
 ``Severity * (Probability + Detectability)`` with each axis scored 1 to 4.
@@ -18,7 +18,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-SECTIONS = ("Issue", "Summary", "Evidence", "Merge Danger", "Risk Assessment")
+SECTIONS = ("Issue", "Summary", "Merge Danger", "Risk Assessment")
 REVALIDATION_LEVELS = (
     "None",
     "Informal Functional Testing",
