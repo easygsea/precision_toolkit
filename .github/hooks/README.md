@@ -44,3 +44,13 @@ printf '%s' \
 Blocked operations must be run manually outside the agent after reviewing the repository
 state. Repository-level hook files must be merged to the default branch before Copilot
 in the cloud uses them.
+
+## CI protection hook
+
+[`protect-ci.json`](./protect-ci.json) runs [`protect-ci.sh`](./scripts/protect-ci.sh)
+before file edits and shell commands. It denies, with the same JSON response and exit
+status 0, any edit to the paths listed in [`CODEOWNERS`](../CODEOWNERS), and any shell
+command that names one of those paths and writes files. A malformed payload or a missing
+`jq` is denied.
+[`tests/ci/test_protect_ci_hook.py`](../../tests/ci/test_protect_ci_hook.py) covers the
+policy.

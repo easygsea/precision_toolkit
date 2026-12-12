@@ -121,7 +121,8 @@ check_command() {
     local n=${#tokens[@]} i previous=""
     for ((i = 0; i < n; i++)); do
       token="${tokens[i]}"
-      if [[ "$previous" == "-c" || "$previous" == "eval" ]] && [[ "$token" == *[[:space:]]* ]]; then
+      if { [[ "$previous" == "eval" ]] || short_flags_include "$previous" c; } &&
+        [[ "$token" == *[[:space:]]* ]]; then
         check_command "$token"
       elif [[ "${token##*/}" == "git" ]]; then
         check_git "${tokens[@]:i+1}"

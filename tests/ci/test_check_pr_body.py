@@ -86,6 +86,7 @@ def test_unfilled_template_fails() -> None:
         (("| 6 (Low Risk) |", "| 8 (Low Risk) |"), "(Probability + Detectability) = 6"),
         (("| 6 (Low Risk) |", "| 6 (Medium Risk) |"), "a score of 6 is Low Risk"),
         (("| 1 | 2 | 1 | 2 |", "| 1 | 5 | 1 | 2 |"), "score each axis from 1 to 4"),
+        (("| 1 | 2 | 1 | 2 |", "| 1 | 0 | 1 | 2 |"), "score each axis from 1 to 4"),
         (("| None |", "| Some |"), "revalidation must start with one of"),
         (
             ("required:** Informal Functional Testing", "required:** None"),

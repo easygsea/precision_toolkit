@@ -37,3 +37,6 @@ jobs:
         run: |
           uv run pre-commit install
           uv run pre-commit install-hooks
+      # Commit subjects start with "#<issue>"; keep editor commits from stripping them.
+      - name: Keep issue-prefixed commit subjects
+        run: git config core.commentChar ';'

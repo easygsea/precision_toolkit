@@ -103,7 +103,8 @@ def check_row(row: RiskRow) -> list[str]:
     """Return the problems with one risk summary row."""
     problems = []
     axes = (row.severity, row.probability, row.detectability)
-    if any(axis not in AXIS_RANGE for axis in axes):
+    axes_valid = all(axis in AXIS_RANGE for axis in axes)
+    if not axes_valid:
         problems.append(f"risk {row.number}: score each axis from 1 to 4")
     expected = row.severity * (row.probability + row.detectability)
     if row.score != expected:
@@ -111,7 +112,7 @@ def check_row(row: RiskRow) -> list[str]:
             f"risk {row.number}: score is {row.score}, but Severity * "
             f"(Probability + Detectability) = {expected}"
         )
-    if row.level.casefold() != risk_level(expected).casefold():
+    if axes_valid and row.level.casefold() != risk_level(expected).casefold():
         problems.append(
             f"risk {row.number}: a score of {expected} is {risk_level(expected)}"
         )
