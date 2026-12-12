@@ -2,7 +2,7 @@
 
 ## Version History
 
-### v1.5.0 - 2026
+### v1.5.0 - 2026-12-12
 - Improvement: Add a PR Body workflow that checks pull request descriptions against the PR template, which now carries the team's summary, merge danger, and risk scoring format, and requires a linked issue.
 - Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
 - Improvement: Add basic skills.

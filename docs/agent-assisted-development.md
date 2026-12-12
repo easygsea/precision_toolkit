@@ -49,7 +49,7 @@ of `Dockerfile`, `pyproject.toml` and `uv.lock`) and the `apptainer.def` layer t
 way as Bamboo, then runs `tests/workflow` under Apptainer. A PR should not be merged
 until it passes.
 
-The [Orchestrator](../.github/agents/orchestrator.md) delegates planning and
+The [Orchestrator](../.github/agents/orchestrator.agent.md) delegates planning and
 implementation to specialist agents. GitHub's built-in Copilot reviewer reviews the
 draft PR, and the orchestrator evaluates its feedback against the specification and
 repository rules. For behavior changes, the implementer follows the test-first approach
