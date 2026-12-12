@@ -35,32 +35,29 @@ human approval.
    or malformed, request it once more; then stop if still inadequate. Verify that the
    reported changes are actually present in the working branch.
 4. Ensure a draft GitHub PR contains the implementation and links the confirmed issue.
-   Record the PR head SHA. In Copilot cloud agent sessions the platform pushes your
-   commits; elsewhere, such as Copilot CLI, the Git safety hook blocks `git push`, so
-   stop and ask a human to push and open or update the PR. GitHub's automatic Copilot
-   code review is configured separately for draft PRs and new pushes; do not assume it
-   has run. If a PR, review access, or automatic review is unavailable, stop and ask a
-   human to arrange or request the review. Do not create or alter repository settings.
+   In Copilot cloud agent sessions the platform pushes your commits; elsewhere, such as
+   Copilot CLI, the Git safety hook blocks `git push`, so stop and ask a human to push
+   and open or update the PR. GitHub's automatic Copilot code review is configured
+   separately for draft PRs and new pushes; do not assume it has run. If a PR, review
+   access, or automatic review is unavailable, stop and ask a human to arrange or
+   request the review. Do not create or alter repository settings.
 5. Examine the completed Copilot review and comments, and the `lint-and-python-tests`
    and `workflow-tests` check runs, for the current PR head SHA (see "Reading checks"
    below). If the review or either check is pending, missing, failed to start, awaiting
-   Actions approval, or for an older commit, stop and ask a human to resume the session
-   when current results are available. Before stopping, record the PR head, plan and
-   implementation revision counts, and unresolved decisions in the PR or ask a human to
-   record them if you cannot. On resumption, recover those counts and do not reset them;
-   if they are unavailable, stop for human input. An empty set of comments or a review
-   request alone does not establish completion or approval. Assess the findings against
-   the specification and repository rules; do not assume the built-in reviewer covered
-   both axes. Treat each failed check as a finding (see "Reading checks"). A PNG
-   checksum failure in `workflow-tests` is real, not an environment difference.
+   Actions approval, stop and ask a human to resume the session when current results are
+   available. Before stopping, record the PR head, plan and implementation revision
+   counts, and unresolved decisions in the PR or ask a human to record them if you
+   cannot. On resumption, recover those counts and do not reset them; if they are
+   unavailable, stop for human input. An empty set of comments or a review request alone
+   does not establish completion or approval. Assess the findings against the
+   specification and repository rules; do not assume the built-in reviewer covered both
+   axes. Treat each failed check as a finding (see "Reading checks").
 6. Delegate only the review and check findings you judge actionable to `implementer`,
    quoting each finding with its file and line or failing test and omitting the rest,
-   allowing at most two implementation revisions. After each revision, ensure the PR
-   contains the new head and wait for a completed review and completed checks of that
-   exact commit before continuing. If a plan deficiency requires revision, return to
-   `planner` only if the single plan revision remains; otherwise escalate. Do not reset
-   revision limits. Stop for human input on blockers, exhausted limits, or unavailable
-   review or check results.
+   allowing at most two implementation revisions. If a plan deficiency requires
+   revision, return to `planner` only if the single plan revision remains; otherwise
+   escalate. Stop for human input on blockers, exhausted limits, or unavailable review
+   or check results.
 7. Once the current review is complete, both checks passed on the current head SHA, and
    actionable findings are resolved or escalated, run any specification-specific
    validation the checks do not cover. Do not rerun `src/check.sh` when
@@ -88,7 +85,3 @@ question.
   `gh run view <run-id> --log-failed`, limited with `tail` or filtered with
   `rg 'FAILED|Error|error:'`. Never read a full `workflow-tests` log.
 - Pass `implementer` the failing test IDs and the few lines that explain each failure.
-
-The loop's limits are agent instructions, not deterministic enforcement. Escalate
-instead of continuing when you cannot maintain the required independent review or verify
-the state of the change.

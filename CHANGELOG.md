@@ -15,6 +15,7 @@
 - Improvement: Remove the scheduled GitHub Actions sync from Bitbucket to GitHub.
 - Improvement: Replace most agent instructions with checks: `AGENTS.md` shrinks to setup and `src/check.sh`, and the root `SKILL.md`, Copilot instructions, and the `pr`, `tdd`, and `release` skills are removed after a blinded ablation showed no benefit.
 - Improvement: Require a GitHub issue number as the only identifier in branch names and commit subjects; CDI (Jira) tickets are no longer accepted.
+- Improvement: Trim the orchestrator profile after a blinded scenario ablation: drop the stale-SHA wording, the PNG-checksum note, and the closing caveat, which showed no effect; keep the check-reading and revision-count rules, which did.
 - Improvement: Wrap Markdown prose at 88 characters and auto-format Markdown with an `mdformat` pre-commit hook (CHANGELOG.md excluded).
 - Bugfix: Correct the `--include_all_data_csv` flag name in the variant benchmark manual.
 
