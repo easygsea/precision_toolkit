@@ -90,6 +90,15 @@ DENIED_COMMANDS = [
     "pytest --basetemp .github/hooks",
     "uv run pytest --basetemp=src",
     'pwsh -c "Remove-Item -Recurse .github"',
+    "ls -d .github/* | xargs rm -rf",
+    "echo .github | xargs -I{} rm -rf {}",
+    "rm -rf $(ls -d .github)",
+    "rm -rf `echo .github`",
+    "echo 'rm -rf .github' | sh",
+    "ls -d .github/* | python3",
+    'ls .github/hooks | while read f; do rm "$f"; done',
+    "ls -d .github/* | parallel rm -rf",
+    "cat src/check.sh | sed -i '' 's/a/b/' /tmp/x",
 ]
 
 ALLOWED_COMMANDS = [
@@ -117,6 +126,9 @@ ALLOWED_COMMANDS = [
     "xxd -l 16 src/check.sh",
     "less src/check.sh",
     "rg -n pytest src/check.sh",
+    "src/check.sh 2>&1 | tee /tmp/check.log",
+    "grep -rn pytest .github | sort | uniq -c | head",
+    "rm -rf build && ls .github",
 ]
 
 DENIED_POWERSHELL = [

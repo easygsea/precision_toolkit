@@ -146,6 +146,22 @@ xxd_reads() {
   ((operands <= 1))
 }
 
+# Succeeds when a shell or interpreter runs code that it reads from standard input.
+runs_stdin() {
+  case "${1##*/}" in
+  bash | sh | zsh | dash | ksh | python | python3 | python3.* | ruby | node | source | .) shift ;;
+  *) return 1 ;;
+  esac
+  while (($#)); do
+    case "$1" in
+    - | -s | /dev/stdin) return 0 ;;
+    -*) shift ;;
+    *) return 1 ;;
+    esac
+  done
+  return 0
+}
+
 # Succeeds when an option makes an otherwise read-only command write a file or
 # run another program.
 reader_option_writes() {
@@ -225,7 +241,7 @@ destructive() {
     [[ "$arg" == --basetemp || "$arg" == --basetemp=* ]] && return 0
   done
   case "$name" in
-  rm | rmdir | unlink | mv | cp | rsync | find | chmod | chown | chgrp | ln | truncate | shred | install | dd | tar | unzip | patch | tee | touch | sed | awk | perl | xargs | pwsh | powershell | powershell.exe)
+  rm | rmdir | unlink | mv | cp | rsync | find | chmod | chown | chgrp | ln | truncate | shred | install | dd | tar | unzip | patch | tee | touch | sed | awk | perl | xargs | parallel | pwsh | powershell | powershell.exe)
     return 0
     ;;
   git)
@@ -268,7 +284,7 @@ check_segment() {
   local -a tokens=()
   [[ "$body" =~ $PROTECTED_REGEX ]] && names=1
   [[ "$body" =~ $ANCESTOR_REGEX ]] && near=1
-  ((names || near || POWERSHELL_NEAR)) || return 0
+  ((names || near || POWERSHELL_NEAR || DATA_FLOW)) || return 0
 
   while IFS= read -r token; do
     if [[ -n "$token" ]]; then
@@ -310,6 +326,14 @@ check_segment() {
     ;;
   esac
 
+  # Paths named elsewhere on the line can reach this command through a pipe or a
+  # command substitution, so it must neither change files nor run code from stdin.
+  # tee is let through: it writes only the files it names, which are checked here.
+  if ((DATA_FLOW)) && [[ "${cmd[0]##*/}" != tee ]] && { destructive "${cmd[@]}" || runs_stdin "${cmd[@]}"; }; then
+    deny "command receives protected CI paths through a pipe or command substitution and may modify them. Run it without the pipe or substitution; CI changes must be made by a human."
+  fi
+  ((names || near || POWERSHELL_NEAR)) || return 0
+
   if ((names || POWERSHELL_NEAR)); then
     if [[ "$write" == W ]]; then
       deny "command writes to protected CI files. CI changes must be made by a human."
@@ -329,6 +353,11 @@ check_segment() {
 # destructive cmdlets: once a command line names a protected path or a directory that
 # holds one, every command in it, piped ones included, must only read or run.
 POWERSHELL_NEAR=0
+# Set when a shell line names a protected path or a directory that holds one and also
+# passes output on through a pipe or a command substitution.
+DATA_FLOW=0
+PIPE_REGEX='(^|[^|])[|]([^|]|$)'
+SUBSTITUTION_REGEX='[$<][(]|`'
 if [[ "$TOOL" == powershell ]]; then
   shopt -s nocasematch
   TARGET=${TARGET//\\//}
@@ -336,6 +365,10 @@ fi
 TARGET=$(normalize "$TARGET")
 case "$TOOL" in
 bash | Bash)
+  if [[ "$TARGET" =~ $PROTECTED_REGEX || "$TARGET" =~ $ANCESTOR_REGEX ]] &&
+    [[ "$TARGET" =~ $PIPE_REGEX || "$TARGET" =~ $SUBSTITUTION_REGEX ]]; then
+    DATA_FLOW=1
+  fi
   check_command "$TARGET"
   ;;
 powershell)

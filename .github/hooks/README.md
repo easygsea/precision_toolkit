@@ -66,6 +66,14 @@ are denied too: `git --output`, `git -c`, `xxd` with an output file, `tree -o`,
 `deployment` themselves, or a glob of their contents, is denied too, as is
 `pytest --basetemp` aimed at them.
 
+Output can also carry such a path to a command that does not name it, as in
+`ls -d .github/* | xargs rm -rf` or `rm -rf $(ls -d .github)`. So when a shell line
+names a protected path or one of those directories and also has a pipe or a command
+substitution, every command on it that may change files (`xargs`, `rm`, `sed`, `awk` and
+the others above, except `tee`, which writes only the files it names) or that runs code
+from standard input (`sh`, `python3` with no script) is denied. Run such a command on
+its own line instead.
+
 PowerShell commands are matched case-insensitively, with `\` read as `/`. Because the
 hook has no list of destructive cmdlets, once a PowerShell command line names a
 protected path or one of those directories, every command in it, piped ones included,
