@@ -9,8 +9,9 @@ deny() {
 }
 
 INPUT=$(cat)
-if ! TARGET=$(printf '%s' "$INPUT" | jq -er '
-  (if (.tool_input | type) == "object" then .tool_input
+if ! TARGET=$(printf '%s' "$INPUT" | jq -ner '
+  input
+  | (if (.tool_input | type) == "object" then .tool_input
    elif (.toolArgs | type) == "string" then (.toolArgs | fromjson)
    else error("missing tool arguments") end)
   | (.command // .path // .file_path // .filePath // "")

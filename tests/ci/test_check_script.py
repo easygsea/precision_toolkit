@@ -5,6 +5,7 @@ the JUnit report a test gives it. It hands the PNG-only classifier to the real P
 so check.sh's own pass, warn or fail decision is what is tested.
 """
 
+import shutil
 import stat
 import subprocess
 import sys
@@ -14,6 +15,8 @@ import pytest
 
 CHECK_SCRIPT = Path(__file__).resolve().parents[2] / "src/check.sh"
 SYSTEM_PATH = "/usr/bin:/bin"
+BASH = shutil.which("bash", path=SYSTEM_PATH) or "/bin/bash"
+SYSTEM_TOOLS = ("cat", "cp", "dirname", "grep", "mktemp", "rm", "tail")
 
 FAKE_UV = """#!/bin/sh
 shift 2
@@ -59,12 +62,18 @@ def run_check(
     with_uv: bool = True,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess:
-    """Run check.sh without nextflow; pytest fails with ``failing_report`` if given."""
-    if any(
-        Path(d, n).exists() for d in ("/usr/bin", "/bin") for n in ("uv", "nextflow")
-    ):
-        pytest.skip("a system uv or nextflow would be found on the test PATH")
+    """Run check.sh without nextflow; pytest fails with ``failing_report`` if given.
+
+    PATH holds only the fake uv and links to SYSTEM_TOOLS, so a real uv or nextflow
+    installed in /usr/bin or /bin, as in the release image, is never found.
+    """
     env = dict(env or {})
+    tools = tmp_path / "system-bin"
+    tools.mkdir()
+    for name in SYSTEM_TOOLS:
+        found = shutil.which(name, path=SYSTEM_PATH)
+        assert found, f"{name} not found on {SYSTEM_PATH}"
+        (tools / name).symlink_to(found)
     fake_uv = tmp_path / "bin/uv"
     fake_uv.parent.mkdir()
     fake_uv.write_text(FAKE_UV)
@@ -73,13 +82,13 @@ def run_check(
         env["FAKE_JUNIT"] = str(tmp_path / "report.xml")
         (tmp_path / "report.xml").write_text(failing_report)
     env |= {
-        "PATH": f"{fake_uv.parent}:{SYSTEM_PATH}" if with_uv else SYSTEM_PATH,
+        "PATH": f"{fake_uv.parent}:{tools}" if with_uv else str(tools),
         "HOME": str(tmp_path),
         "FAKE_LOG_DIR": str(tmp_path),
         "FAKE_PYTHON": sys.executable,
     }
     return subprocess.run(
-        ["bash", str(CHECK_SCRIPT), *args],
+        [BASH, str(CHECK_SCRIPT), *args],
         env=env,
         capture_output=True,
         text=True,
