@@ -6,9 +6,10 @@ alias on `Bash`, which receives snake_case fields such as `tool_input`. Both cal
 [`block-dangerous-git.sh`](./scripts/block-dangerous-git.sh) before shell commands
 execute, and both use the same response.
 
-The script splits the command into tokens, finds each `git` invocation (after `&&`, `;`,
-`|`, `$(...)`, `sudo`, a full path, global options such as `-C` and `-c`, or inside
-`sh -c` and `eval`), and blocks these operations:
+The script joins backslash-newline continuations, splits the command into tokens, finds
+each `git` invocation (after `&&`, `;`, `|`, `$(...)`, `sudo`, a full path, global
+options such as `-C` and `-c`, or inside `sh -c` and `eval`), and blocks these
+operations:
 
 - `git push`, including forced pushes.
 - `git reset --hard`.
@@ -49,8 +50,19 @@ in the cloud uses them.
 
 [`protect-ci.json`](./protect-ci.json) runs [`protect-ci.sh`](./scripts/protect-ci.sh)
 before file edits and shell commands. It denies, with the same JSON response and exit
-status 0, any edit to the paths listed in [`CODEOWNERS`](../CODEOWNERS), and any shell
-command that names one of those paths and writes files. A malformed payload or a missing
-`jq` is denied.
-[`tests/ci/test_protect_ci_hook.py`](../../tests/ci/test_protect_ci_hook.py) covers the
-policy.
+status 0, any edit to the paths listed in [`CODEOWNERS`](../CODEOWNERS). Paths are
+normalized first, so `.github/./workflows`, `src/../src/check.sh` and `a//b` count as
+the paths they name, and a protected directory counts with or without a trailing slash.
+
+Shell commands are split on unquoted `;`, `&`, `|`, parentheses, backticks and newlines
+after backslash-newline continuations are joined; `bash -c`, `sh -c` and `eval` strings
+are checked the same way. A command that names a protected path is allowed only if it
+reads it (`cat`, `grep`, `ls`, `git diff` and similar, with no output redirection to a
+file or command substitution) or runs it (`src/check.sh`, `bash src/check.sh`,
+`uv run python .github/scripts/check_pr_body.py`); anything else, including interpreter
+code such as `python3 -c`, is denied. A command that deletes, moves or rewrites
+`.github`, `src` or `deployment` themselves, or a glob of their contents, is denied too.
+Like the Git safety hook, this is a guardrail: paths reached through `cd`, variables or
+other run-time expansion are not detected. A malformed payload or a missing `jq` is
+denied. [`tests/ci/test_protect_ci_hook.py`](../../tests/ci/test_protect_ci_hook.py)
+covers the policy.

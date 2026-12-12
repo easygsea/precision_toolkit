@@ -133,5 +133,5 @@ check_command() {
   done <<<"${1//[;&|()\`]/$'\n'}"
 }
 
-check_command "$COMMAND"
+check_command "${COMMAND//\\$'\n'/}"
 exit 0

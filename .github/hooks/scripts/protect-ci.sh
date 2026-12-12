@@ -9,8 +9,6 @@ deny() {
 }
 
 INPUT=$(cat)
-PROTECTED_REGEX="(^|[[:space:]/\"'])(\.github/(workflows|hooks|agents|actions|scripts)/|\.github/(CODEOWNERS|copilot-instructions\.md)|AGENTS\.md|deployment/bamboo/|\.pre-commit/|\.pre-commit-config\.yaml|\.semgrep/|commit-message\.yaml|src/(check|test_image|run_workflow_tests)\.sh)"
-WRITE_REGEX='(>|sed +(-[a-zA-Z]*i|--in-place)|tee |perl +-[a-zA-Z]*i|\b(mv|cp|rm|touch|chmod|truncate|install|ln|patch|dd)\b|git +(apply|checkout|restore|rm|mv|add|stash|am|cherry-pick|merge|rebase))'
 if ! TARGET=$(printf '%s' "$INPUT" | jq -er '
   (if (.tool_input | type) == "object" then .tool_input
    elif (.toolArgs | type) == "string" then (.toolArgs | fromjson)
@@ -20,14 +18,270 @@ if ! TARGET=$(printf '%s' "$INPUT" | jq -er '
   deny "CI protection hook received an invalid payload."
 fi
 TOOL=$(printf '%s' "$INPUT" | jq -r '.toolName // .tool_name // ""')
+
+# Protected paths (the CODEOWNERS entries), matched as whole path components so a
+# directory is protected with or without a trailing slash.
+PROTECTED_REGEX="(^|[^A-Za-z0-9_.-])(\.github/(workflows|hooks|agents|actions|scripts)|\.github/(CODEOWNERS|copilot-instructions\.md)|AGENTS\.md|deployment/bamboo|\.pre-commit|\.pre-commit-config\.yaml|\.semgrep|commit-message\.yaml|src/(check|test_image|run_workflow_tests)\.sh)(\$|[^A-Za-z0-9_.-])"
+# Directories that contain protected paths, named themselves or by a glob.
+ANCESTOR_REGEX="(^|[^A-Za-z0-9_.-])(\.github|src|deployment)/?\*?(\$|[^A-Za-z0-9_./*-])"
+# Removes one "dir/../" so that the path that follows it is checked as written.
+DOTDOT_REGEX='(^|.*[^A-Za-z0-9_.-])([A-Za-z0-9_-][A-Za-z0-9_.-]*|\.[A-Za-z0-9_-][A-Za-z0-9_.-]*)/\.\./(.*)$'
+
+# Joins backslash-newline continuations and collapses "/./", "//" and "dir/../",
+# so that equivalent spellings of a protected path are recognized.
+normalize() {
+  local s=${1//\\$'\n'/} old=''
+  while [[ "$s" != "$old" ]]; do
+    old=$s
+    s=${s//\/.\//\/}
+    s=${s//\/\//\/}
+    if [[ "$s" =~ $DOTDOT_REGEX ]]; then
+      s="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"
+    fi
+  done
+  printf '%s' "$s"
+}
+
+# Prints each simple command of a shell line, NUL-terminated, after a flag: W when
+# the command redirects output to a file, - otherwise. Splits on unquoted ; & | ( )
+# ` and newlines.
+split_commands() {
+  local s=$1 n=${#1} i=0 ch quote='' cur='' write=-
+  while ((i < n)); do
+    ch=${s:i:1}
+    if [[ -n "$quote" ]]; then
+      cur+=$ch
+      if [[ "$ch" == "$quote" ]]; then
+        quote=
+      elif [[ "$quote" == '"' && "$ch" == "\\" ]]; then
+        i=$((i + 1))
+        cur+=${s:i:1}
+      fi
+    else
+      case "$ch" in
+      \' | \")
+        quote=$ch
+        cur+=$ch
+        ;;
+      \\)
+        i=$((i + 1))
+        cur+=$ch${s:i:1}
+        ;;
+      ';' | '&' | '|' | '(' | ')' | '`' | $'\n')
+        printf '%s%s\0' "$write" "$cur"
+        cur=
+        write=-
+        ;;
+      '>')
+        cur+=$ch
+        while [[ "${s:i+1:1}" == '>' || "${s:i+1:1}" == '|' ]]; do
+          i=$((i + 1))
+          cur+=${s:i:1}
+        done
+        if [[ "${s:i+1:1}" == '&' ]]; then
+          i=$((i + 1))
+          cur+='&'
+          [[ "${s:i+1:1}" == [0-9-] ]] || write=W
+        else
+          local rest=${s:i+1}
+          rest=${rest#"${rest%%[! ]*}"}
+          [[ "$rest" == /dev/null && "${rest:9:1}" != [A-Za-z0-9_.-] ]] || write=W
+        fi
+        ;;
+      *) cur+=$ch ;;
+      esac
+    fi
+    i=$((i + 1))
+  done
+  printf '%s%s\0' "$write" "$cur"
+}
+
+tokens_of() {
+  local parsed
+  if parsed=$(printf '%s\n' "$1" | xargs printf '%s\n' 2>/dev/null); then
+    printf '%s\n' "$parsed"
+  else
+    printf '%s\n' "$1" | tr -d "\"'" | tr -s ' \t' '\n'
+  fi
+}
+
+# Succeeds when git runs a subcommand that only reads the repository.
+git_reads() {
+  while (($#)); do
+    case "$1" in
+    -C | -c | --git-dir | --work-tree | --namespace) shift 2 || return 1 ;;
+    -*) shift ;;
+    *) break ;;
+    esac
+  done
+  case "${1:-}" in
+  status | diff | log | show | blame | grep | ls-files | ls-tree | cat-file | rev-parse | shortlog | describe) return 0 ;;
+  esac
+  return 1
+}
+
+# Succeeds when an interpreter's first operand is a protected script, so the
+# command runs that script rather than code that names it.
+runs_protected_script() {
+  while (($#)); do
+    case "$1" in
+    - | -c | -e | -m) return 1 ;;
+    -*) shift ;;
+    *) [[ "$1" =~ $PROTECTED_REGEX ]] && return 0 || return 1 ;;
+    esac
+  done
+  return 1
+}
+
+# Strips the options of "uv run" and prints the command it runs.
+uv_run_command() {
+  [[ "${1:-}" == run ]] || return 1
+  shift
+  while (($#)); do
+    case "$1" in
+    --with | --with-editable | --with-requirements | --group | --only-group | --no-group | --extra | --package | --python | -p | --directory | --project | --env-file | --index) shift 2 || return 1 ;;
+    --) shift && break ;;
+    -*) shift ;;
+    *) break ;;
+    esac
+  done
+  (($#)) && printf '%s\n' "$@"
+}
+
+# Succeeds when a command that names a protected path only reads it or runs it.
+reads_or_runs() {
+  local name=${1##*/} sub
+  local -a inner=()
+  [[ "$1" =~ $PROTECTED_REGEX ]] && return 0
+  case "$name" in
+  cat | head | tail | less | more | grep | egrep | fgrep | rg | wc | diff | cmp | ls | tree | stat | file | nl | od | hexdump | xxd | md5 | md5sum | shasum | sha1sum | sha256sum | readlink | realpath | basename | dirname | test | '[' | '[[' | ']]' | '}' | fi | done | true | false | echo | printf | cd | pwd | which | type | shellcheck | actionlint | yamllint | jq | cut | column | pytest)
+    return 0
+    ;;
+  git) shift && git_reads "$@" ;;
+  python | python3 | python3.* | bash | sh | zsh | dash) shift && runs_protected_script "$@" ;;
+  uv)
+    shift
+    while IFS= read -r sub; do
+      inner+=("$sub")
+    done < <(uv_run_command "$@" || true)
+    ((${#inner[@]})) && reads_or_runs "${inner[@]}"
+    ;;
+  *) return 1 ;;
+  esac
+}
+
+# Succeeds when a command can delete, move, overwrite or rewrite its operands.
+destructive() {
+  local name=${1##*/} arg sub
+  local -a inner=()
+  shift
+  case "$name" in
+  rm | rmdir | unlink | mv | cp | rsync | find | chmod | chown | chgrp | ln | truncate | shred | install | dd | tar | unzip | patch | tee | touch | sed | awk | perl | xargs)
+    return 0
+    ;;
+  git)
+    while (($#)); do
+      case "$1" in
+      -C | -c | --git-dir | --work-tree | --namespace) shift 2 || return 0 ;;
+      -*) shift ;;
+      *) break ;;
+      esac
+    done
+    case "${1:-}" in
+    rm | mv | checkout | restore | clean | reset | stash | apply | am) return 0 ;;
+    esac
+    ;;
+  python | python3 | python3.* | ruby | node)
+    for arg in "$@"; do
+      [[ "$arg" == -c || "$arg" == -e || "$arg" == - ]] && return 0
+    done
+    ;;
+  uv)
+    while IFS= read -r sub; do
+      inner+=("$sub")
+    done < <(uv_run_command "$@" || true)
+    ((${#inner[@]})) && destructive "${inner[@]}" && return 0
+    ;;
+  esac
+  return 1
+}
+
+check_command() {
+  local entry
+  while IFS= read -r -d '' entry; do
+    check_segment "${entry:0:1}" "${entry:1}"
+  done < <(split_commands "$1")
+}
+
+check_segment() {
+  local write=$1 body=$2 names=0 near=0 token i=0 c_flag=0
+  local -a tokens=()
+  [[ "$body" =~ $PROTECTED_REGEX ]] && names=1
+  [[ "$body" =~ $ANCESTOR_REGEX ]] && near=1
+  ((names || near)) || return 0
+
+  while IFS= read -r token; do
+    if [[ -n "$token" ]]; then
+      tokens+=("$token")
+    fi
+  done < <(tokens_of "$body")
+  while ((i < ${#tokens[@]})); do
+    token=${tokens[i]}
+    case "$token" in
+    sudo | env | command | exec | nohup | time | '!' | '{' | then | do | else | if | elif | while | until) i=$((i + 1)) ;;
+    *)
+      if [[ "$token" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+        i=$((i + 1))
+      else
+        break
+      fi
+      ;;
+    esac
+  done
+  ((i < ${#tokens[@]})) || return 0
+  local -a cmd=("${tokens[@]:i}")
+
+  # A nested shell is checked as the command line it runs.
+  case "${cmd[0]##*/}" in
+  eval)
+    check_command "${cmd[*]:1}"
+    return 0
+    ;;
+  bash | sh | zsh | dash | ksh)
+    for ((i = 1; i < ${#cmd[@]}; i++)); do
+      token=${cmd[i]}
+      [[ "$token" == -* ]] || break
+      [[ "$token" != --* && "$token" == *c* ]] && c_flag=1
+    done
+    if ((c_flag)); then
+      check_command "${cmd[*]:i}"
+      return 0
+    fi
+    ;;
+  esac
+
+  if ((names)); then
+    if [[ "$write" == W ]]; then
+      deny "command writes to protected CI files. CI changes must be made by a human."
+    fi
+    if [[ "$body" == *"\$("* || "$body" == *'`'* ]]; then
+      deny "command substitution next to protected CI files. CI changes must be made by a human."
+    fi
+    reads_or_runs "${cmd[@]}" ||
+      deny "command may modify protected CI files. Only reading or running them is allowed; CI changes must be made by a human."
+  elif destructive "${cmd[@]}"; then
+    deny "command may modify a directory that holds protected CI files. CI changes must be made by a human."
+  fi
+  return 0
+}
+
+TARGET=$(normalize "$TARGET")
 case "$TOOL" in
 bash | Bash | powershell)
-  if echo "$TARGET" | grep -qE "$PROTECTED_REGEX" && echo "$TARGET" | grep -qE "$WRITE_REGEX"; then
-    deny "command modifies protected CI files. CI changes must be made by a human."
-  fi
+  check_command "$TARGET"
   ;;
 *)
-  if echo "$TARGET" | grep -qE "$PROTECTED_REGEX"; then
+  if [[ "$TARGET" =~ $PROTECTED_REGEX ]]; then
     deny "'$TARGET' is a protected CI file. CI changes must be made by a human."
   fi
   ;;

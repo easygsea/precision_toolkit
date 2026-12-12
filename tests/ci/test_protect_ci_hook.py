@@ -25,7 +25,81 @@ PROTECTED = [
     "src/run_workflow_tests.sh",
 ]
 
-UNPROTECTED = ["src/precision_toolkit/__init__.py", "docs/README.md", "README.md"]
+UNPROTECTED = [
+    "src/precision_toolkit/__init__.py",
+    "docs/README.md",
+    "README.md",
+    "src/checks.sh",
+    ".github/workflows_old/check.yml",
+]
+
+EQUIVALENT_SPELLINGS = [
+    ".github/./workflows/check.yml",
+    ".github//workflows/check.yml",
+    "src/./check.sh",
+    "src/../src/check.sh",
+    ".github/hooks/../workflows/check.yml",
+    "/repo/.github/hooks/../workflows/check.yml",
+    ".github/hooks",
+    ".pre-commit",
+]
+
+DENIED_COMMANDS = [
+    "rm -rf .github/hooks",
+    "rm -rf .github/workflows",
+    "rm -rf .pre-commit",
+    "rm -rf .github",
+    "rm -rf src",
+    "rm -rf src/*",
+    "rm -rf deployment",
+    "mv .github /tmp/github",
+    "find .github -delete",
+    "git rm -r .github",
+    "rm src/../src/check.sh",
+    "rm .github/hooks/../workflows/check.yml",
+    "sed -i '' 's/a/b/' src/./check.sh",
+    "echo x > .github/./workflows/check.yml",
+    "echo x >| src/check.sh",
+    "echo x &> src/check.sh",
+    "echo x >> AGENTS.md",
+    "rm src/che\\\nck.sh",
+    "tee src/check.sh",
+    "cp /tmp/check.sh src/check.sh",
+    "git checkout -- src/check.sh",
+    "cd /repo && rm -f commit-message.yaml",
+    "FOO=1 rm .semgrep/rules.yml",
+    "sudo rm AGENTS.md",
+    "python3 -c \"from pathlib import Path; Path('src/check.sh').write_text('')\"",
+    "uv run python -c \"import shutil; shutil.rmtree('.github')\"",
+    "perl -e 'unlink \"src/check.sh\"'",
+    'bash -c "rm -rf .github/hooks"',
+    'bash -lc "rm -rf src"',
+    "eval 'rm src/check.sh'",
+    'echo "$(rm src/check.sh)"',
+    "echo $(rm src/check.sh)",
+]
+
+ALLOWED_COMMANDS = [
+    "cat src/check.sh",
+    "cat src/check.sh 2>/dev/null",
+    "cat src/check.sh 2>&1 | head",
+    "head -n 5 .pre-commit-config.yaml",
+    "ls .github/hooks",
+    "grep -rn pytest .github",
+    "rg -n 'rm -rf .github' docs",
+    "git diff -- src/check.sh",
+    "src/check.sh",
+    "./src/check.sh",
+    "bash src/check.sh",
+    "uv sync --locked --group dev && src/check.sh",
+    "python3 .github/scripts/check_pr_body.py body.md",
+    "uv run python .github/scripts/check_pr_body.py body.md",
+    "uv run pytest tests/ci",
+    "uv run ruff check src",
+    "rm -rf src/precision_toolkit/__pycache__",
+    "mv a.py src/precision_toolkit/a.py",
+    "echo 'a>b' && cat AGENTS.md",
+]
 
 
 def run_hook(
@@ -84,9 +158,22 @@ def test_edits_elsewhere_are_allowed(path: str) -> None:
     assert_allowed(run_hook(edit_payload(path)))
 
 
-def test_reading_protected_paths_is_allowed() -> None:
-    """Let shell commands that only read protected paths through."""
-    assert_allowed(run_hook(bash_payload("cat src/check.sh")))
+@pytest.mark.parametrize("path", EQUIVALENT_SPELLINGS)
+def test_equivalent_spellings_of_protected_paths_are_denied(path: str) -> None:
+    """Normalize ``.``, ``..`` and repeated slashes before checking edits."""
+    assert_denied(run_hook(edit_payload(path)))
+
+
+@pytest.mark.parametrize("command", DENIED_COMMANDS)
+def test_commands_that_may_modify_protected_paths_are_denied(command: str) -> None:
+    """Deny writes, deletions and interpreter code aimed at protected paths."""
+    assert_denied(run_hook(bash_payload(command)))
+
+
+@pytest.mark.parametrize("command", ALLOWED_COMMANDS)
+def test_reading_or_running_protected_paths_is_allowed(command: str) -> None:
+    """Let shell commands that only read or run protected paths through."""
+    assert_allowed(run_hook(bash_payload(command)))
 
 
 @pytest.mark.parametrize("payload", ["", "not json", '{"toolName": "edit"}'])
