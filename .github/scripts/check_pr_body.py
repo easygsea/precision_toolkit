@@ -1,7 +1,8 @@
 """Check that a pull request body follows the team template.
 
-The body needs Summary, Evidence, Merge Danger and Risk Assessment sections, a door
-and blast radius, and a risk summary table whose scores follow
+The body needs Issue, Summary, Evidence, Merge Danger and Risk Assessment sections, an
+issue linked with a GitHub closing keyword such as ``Closes #7``, a door and blast
+radius, and a risk summary table whose scores follow
 ``Severity * (Probability + Detectability)`` with each axis scored 1 to 4.
 
 Usage:
@@ -17,7 +18,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-SECTIONS = ("Summary", "Evidence", "Merge Danger", "Risk Assessment")
+SECTIONS = ("Issue", "Summary", "Evidence", "Merge Danger", "Risk Assessment")
 REVALIDATION_LEVELS = (
     "None",
     "Informal Functional Testing",
@@ -30,6 +31,11 @@ AXIS_RANGE = range(1, 5)
 RISK_COLUMNS = 6
 ROW = re.compile(r"^\|\s*(\d+)\s*\|(.*)\|\s*$")
 SCORE_CELL = re.compile(r"^(\d+)\s*\(([^)]+)\)$")
+CLOSING_LINK = re.compile(
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+"
+    r"(?:#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)",
+    re.IGNORECASE,
+)
 MAXIMUM = re.compile(r"\*\*Maximum revalidation/reverification required:\*\*\s*(.+)")
 
 
@@ -123,6 +129,11 @@ def check_body(body: str) -> list[str]:
     problems = [
         f"add a '## {name}' section" for name in SECTIONS if not section(body, name)
     ]
+    issue = section(body, "Issue")
+    if issue and not CLOSING_LINK.search(issue):
+        problems.append(
+            "Issue: link the issue with a closing keyword, e.g. 'Closes #7'"
+        )
     danger = section(body, "Merge Danger") or ""
     if not re.search(r"\*\*Door:\*\*\s*(one|two)-way", danger, re.IGNORECASE):
         problems.append(

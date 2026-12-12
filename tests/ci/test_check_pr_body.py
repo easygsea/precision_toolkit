@@ -81,6 +81,9 @@ def test_unfilled_template_fails() -> None:
     ("change", "message"),
     [
         (("## Evidence", "## Proof"), "add a '## Evidence' section"),
+        (("## Issue", "## Ticket"), "add a '## Issue' section"),
+        (("Closes #7", "Closes #"), "Issue: link the issue"),
+        (("Closes #7", "See #7"), "Issue: link the issue"),
         (("**Door:** two-way", "**Door:** maybe"), "**Door:** one-way"),
         (("**Blast Radius:** count-variants-by-size users", ""), "Blast Radius"),
         (("| 6 (Low Risk) |", "| 8 (Low Risk) |"), "(Probability + Detectability) = 6"),
@@ -100,6 +103,16 @@ def test_departures_from_the_template_are_reported(
     result = run_check(GOOD_BODY.replace(*change))
     assert result.returncode == 1
     assert message in result.stdout
+
+
+@pytest.mark.parametrize(
+    "link",
+    ["Fixes #7", "resolves #7", "Closes https://github.com/org/repo/issues/7"],
+)
+def test_issue_accepts_github_closing_keywords(link: str) -> None:
+    """Any closing keyword GitHub recognises links the issue."""
+    result = run_check(GOOD_BODY.replace("Closes #7", link))
+    assert result.returncode == 0, result.stdout
 
 
 def test_reads_body_from_a_file(tmp_path: Path) -> None:

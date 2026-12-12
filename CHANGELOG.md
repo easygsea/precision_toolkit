@@ -3,7 +3,7 @@
 ## Version History
 
 ### v1.5.0 - 2026
-- Improvement: Add a PR Body workflow that checks pull request descriptions against the PR template, which now carries the team's summary, evidence, merge danger, and risk scoring format.
+- Improvement: Add a PR Body workflow that checks pull request descriptions against the PR template, which now carries the team's summary, evidence, merge danger, and risk scoring format, and requires a linked issue.
 - Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
 - Improvement: Add basic skills.
 - Improvement: Add Copilot pre-execution hooks that deny destructive Git operations.
