@@ -1,36 +1,52 @@
 # Precision Toolkit: Clinical Genomics Assay Development & Validation
 
-**Precision Toolkit** is a containerized toolkit that integrates end-to-end pipelines for assay benchmarking, sequencing quality assessment, DRAGEN output analysis, and routine laboratory operations.
+**Precision Toolkit** is a containerized toolkit that integrates end-to-end pipelines
+for assay benchmarking, sequencing quality assessment, DRAGEN output analysis, and
+routine laboratory operations.
 
-Nextflow orchestrates and parallelizes analytical tasks, while containerization reduces platform dependencies and supports reproducible execution across computational environments. A continuous integration and continuous delivery (CI/CD) framework supports software engineering best practices through automated builds, testing, and code quality checks.
+Nextflow orchestrates and parallelizes analytical tasks, while containerization reduces
+platform dependencies and supports reproducible execution across computational
+environments. A continuous integration and continuous delivery (CI/CD) framework
+supports software engineering best practices through automated builds, testing, and code
+quality checks.
 
-Demonstration datasets used in CI tests also support adoption, validation, training, and method development.
+Demonstration datasets used in CI tests also support adoption, validation, training, and
+method development.
 
 ## Continuous Integration
 
-Code quality and security checks are integrated into the development workflow through `pre-commit`. These checks promote consistent coding practices and help identify potential issues early.
+Code quality and security checks are integrated into the development workflow through
+`pre-commit`. These checks promote consistent coding practices and help identify
+potential issues early.
 
-Every push to Bitbucket triggers the automated Bamboo build and verification plan. Each run:
+Every push to Bitbucket triggers the automated Bamboo build and verification plan. Each
+run:
 
 - Builds the Apptainer image used by the toolkit.
 - Runs Python unit and standalone utility tests with `pytest`.
 - Runs Nextflow workflow integration tests against the newly built local image.
 - Produces JUnit test reports for collection and analysis in Bamboo.
-- Runs configured formatters, linters, and security checks across the repository through `pre-commit`.
+- Runs configured formatters, linters, and security checks across the repository through
+  `pre-commit`.
 
-Together, these checks help detect regressions, flag potential security issues, and verify toolkit functionality and workflow integration before deployment.
+Together, these checks help detect regressions, flag potential security issues, and
+verify toolkit functionality and workflow integration before deployment.
 
-See [Developer Setup](#developer-setup) for relevant commands and key configuration files.
+See [Developer Setup](#developer-setup) for relevant commands and key configuration
+files. For GitHub issue-driven agent work, see
+[Agent-Assisted Development](docs/agent-assisted-development.md).
 
 ## Continuous Delivery
 
-Deployment remains a separate, manually triggered stage: a successful build does not automatically deploy the toolkit to the operational environment.
+Deployment remains a separate, manually triggered stage: a successful build does not
+automatically deploy the toolkit to the operational environment.
 
 See [deployment](./deployment/README.md) for details.
 
 ## Supported Architectures
 
-amd64, arm64v8, ppc64le, s390x ([more info](https://github.com/docker-library/official-images#architectures-other-than-amd64))
+amd64, arm64v8, ppc64le, s390x
+([more info](https://github.com/docker-library/official-images#architectures-other-than-amd64))
 
 ## Dependencies
 
@@ -39,8 +55,13 @@ amd64, arm64v8, ppc64le, s390x ([more info](https://github.com/docker-library/of
 - Apptainer (>=1.3.1)
 
 ### Containerized dependencies (no installation required):
-> **Note:** These tools are preinstalled in the container and can be used directly outside workflows. No installation required. For tool descriptions and official documentation, see [Containerized Tools](./docs/containerized_tools/README.md).
-> **Architecture note:** The current Dockerfile installs precompiled `mafft`, `bedtools`, `bedops`, and `d2` artifacts that are amd64-only.
+
+> **Note:** These tools are preinstalled in the container and can be used directly
+> outside workflows. No installation required. For tool descriptions and official
+> documentation, see [Containerized Tools](./docs/containerized_tools/README.md).
+> **Architecture note:** The current Dockerfile installs precompiled `mafft`,
+> `bedtools`, `bedops`, and `d2` artifacts that are amd64-only.
+
 - bcftools 1.21
 - bedops 2.4.41
 - bedtools 2.31.0
@@ -64,6 +85,7 @@ amd64, arm64v8, ppc64le, s390x ([more info](https://github.com/docker-library/of
    ```
 
 2. Run specific workflow(s). Example:
+
    ```bash
    nextflow run <path/to/precision_toolkit>/main.nf \
        --workflows variant_benchmark \
@@ -73,9 +95,9 @@ amd64, arm64v8, ppc64le, s390x ([more info](https://github.com/docker-library/of
        --output_dir output_precision_toolkit
    ```
 
-> **Note:**
-> Nextflow saves Apptainer images to a `.apptainer` folder in each `work` directory, using extra disk space.
-> See [Nextflow docs](https://nextflow.io/docs/latest/container.html).
+> **Note:** Nextflow saves Apptainer images to a `.apptainer` folder in each `work`
+> directory, using extra disk space. See
+> [Nextflow docs](https://nextflow.io/docs/latest/container.html).
 >
 > To avoid this, set a shared cache by exporting before running the workflow:
 >
@@ -85,14 +107,17 @@ amd64, arm64v8, ppc64le, s390x ([more info](https://github.com/docker-library/of
 >
 > Or set `apptainer.cacheDir` in `nextflow.config`.
 >
-> **Advanced users:**
-> If you have deployed precision_toolkit using the recommended [deployment and Bamboo plans](deployment/README.md), you do **not** need to manually set up the Apptainer cache.
+> **Advanced users:** If you have deployed precision_toolkit using the recommended
+> [deployment and Bamboo plans](deployment/README.md), you do **not** need to manually
+> set up the Apptainer cache.
 
 ### Using Containerized Tools
 
 1. Download the container image:
 
-   > **Tip:** If you have already run a workflow with Precision Toolkit, you likely have a cached Apptainer image (see notes above), so you may not need to download it again.
+   > **Tip:** If you have already run a workflow with Precision Toolkit, you likely have
+   > a cached Apptainer image (see notes above), so you may not need to download it
+   > again.
 
    For the latest version, run:
 
@@ -103,29 +128,37 @@ amd64, arm64v8, ppc64le, s390x ([more info](https://github.com/docker-library/of
    To get a specific version, use:
 
    ```bash
-   apptainer pull docker://quay.io/easygsea/precision_toolkit:v1.4.3
+   apptainer pull docker://quay.io/easygsea/precision_toolkit:v1.5.0
    ```
 
 2. Run specific tools inside the container. Example:
+
    ```bash
    apptainer exec -B <data_path> </path/to/precision_toolkit_latest.sif> manual-diagnostic-metric-curation -h
    ```
-   See the official [apptainer exec](https://apptainer.org/docs/user/main/cli/apptainer_exec.html) manual for more details on running commands within a container.
+
+   See the official
+   [apptainer exec](https://apptainer.org/docs/user/main/cli/apptainer_exec.html) manual
+   for more details on running commands within a container.
 
 ### Running Non-Containerized Tools
 
-Some utilities, such as `liftover_sv_vcf.sh`, can be run directly from the source without a container.
-For a full list and documentation of available standalone utilities, see the [Standalone Utilities README](docs/standalone_utilities/README.md).
+Some utilities, such as `liftover_sv_vcf.sh`, can be run directly from the source
+without a container. For a full list and documentation of available standalone
+utilities, see the [Standalone Utilities README](docs/standalone_utilities/README.md).
 
 ## Demo Data
 
-Precision Toolkit are rigorously tested at both unit and integration levels. Integration tests, covering workflows and standalone utilities, concurrently provide demos:
+Precision Toolkit are rigorously tested at both unit and integration levels. Integration
+tests, covering workflows and standalone utilities, concurrently provide demos:
 
 [Workflows Tests as Demos](./tests/workflow)
 
-Example:
-[Variant Benchmark Tests](./tests/workflow/test_variant_benchmark.yml)
-Demo of customized benchmarking small variant calls across multiple samples and calculating variant concordance, sensitivity, precision, confidence intervals (Jeffreys method, 99% CI; default: Wilson method, 95% CI), and F1 score reported to 1 (default: 2) decimal place:
+Example: [Variant Benchmark Tests](./tests/workflow/test_variant_benchmark.yml) Demo of
+customized benchmarking small variant calls across multiple samples and calculating
+variant concordance, sensitivity, precision, confidence intervals (Jeffreys method, 99%
+CI; default: Wilson method, 95% CI), and F1 score reported to 1 (default: 2) decimal
+place:
 
 ```bash
 nextflow run <path/to/precision_toolkit>/main.nf \
@@ -198,27 +231,33 @@ The manual is detailed in the [docs](./docs/README.md) directory, including:
 
 ## Resource Optimization and High-Performance Computing
 
-The package can be executed across diverse computing environments, from local machines to high-performance computing (HPC) clusters.
+The package can be executed across diverse computing environments, from local machines
+to high-performance computing (HPC) clusters.
 
 ### Resource Management
 
 Its workflows implement several resource optimization strategies:
 
 1. **Dynamic Resource Allocation**:
-   - Automatically allocates CPU and memory based on task requirements and retry attempts
+
+   - Automatically allocates CPU and memory based on task requirements and retry
+     attempts
    - Allocation scaling:
      - Initial attempt: 2 CPUs, 4GB memory
      - Second attempt: 4 CPUs, 8GB memory
      - Third attempt: 6 CPUs, 16GB memory
      - Subsequent attempts: Up to 8 CPUs, 32GB memory
    - Note that the retry pathway only applies to cluster execution
-   - For local execution, a maximum time limit of 24 hours is set per task with no retry options
+   - For local execution, a maximum time limit of 24 hours is set per task with no retry
+     options
 
 2. **Containerization**:
+
    - All dependencies are containerized using Docker
    - Reduces installation overhead and dependency conflicts
 
 3. **Parallel Execution**:
+
    - Processes samples in parallel where possible
 
 ### HPC Integration
@@ -226,6 +265,7 @@ Its workflows implement several resource optimization strategies:
 It supports seamless integration with HPC environments:
 
 1. **SLURM Support**:
+
    - Pre-configured SLURM profile for cluster execution
    - Customizable parameters:
      ```bash
@@ -235,6 +275,7 @@ It supports seamless integration with HPC environments:
    - Automatic job submission and monitoring
 
 2. **Resource Limits**:
+
    - Configurable maximum resource usage:
      ```bash
      --max_cpus <n>  # Maximum CPUs per task (default: 16)
@@ -242,6 +283,7 @@ It supports seamless integration with HPC environments:
      ```
 
 3. **Error Handling**:
+
    - Automatic retry for common HPC errors:
      - Memory allocation failures
      - Timeout errors
@@ -251,11 +293,13 @@ It supports seamless integration with HPC environments:
 ### Performance Optimization Tips
 
 1. **Local Execution**:
+
    ```bash
    nextflow run main.nf -profile standard
    ```
 
 2. **Cluster Execution**:
+
    ```bash
    nextflow run main.nf -profile slurm \
        --slurm_account <your_account> \
@@ -263,17 +307,24 @@ It supports seamless integration with HPC environments:
    ```
 
 3. **Resource Monitoring**:
+
    - Use Nextflow's built-in monitoring:
      ```bash
      nextflow log <run_id>
      ```
    - View detailed resource usage statistics
 
-For optimal performance, ensure your system meets the minimum requirements and consider these recommendations when configuring your execution environment.
+For optimal performance, ensure your system meets the minimum requirements and consider
+these recommendations when configuring your execution environment.
 
 # Developer Setup
 
-Install Git, Python (>=3.11,<4), [uv](https://docs.astral.sh/uv/getting-started/installation/), Java, and a Nextflow version supporting `nextflow lint` on your development machine (see [Dependencies](#dependencies)). Ensure Java and Nextflow are available to the hooks. From the cloned repository root, install the locked development dependencies, enable Git hooks, and run the checks:
+Install Git, Python (>=3.11,\<4),
+[uv](https://docs.astral.sh/uv/getting-started/installation/), Java, and a Nextflow
+version supporting `nextflow lint` on your development machine (see
+[Dependencies](#dependencies)). Ensure Java and Nextflow are available to the hooks.
+From the cloned repository root, install the locked development dependencies, enable Git
+hooks, and run the checks:
 
 ```bash
 uv sync --locked --group dev
@@ -281,22 +332,28 @@ uv run pre-commit install
 uv run pre-commit run --all-files
 ```
 
-The first run downloads hook environments and requires network access. Use a `uv` version that supports the audit and malware-check features configured in [pyproject.toml](./pyproject.toml).
+The first run downloads hook environments and requires network access. Use a `uv`
+version that supports the audit and malware-check features configured in
+[pyproject.toml](./pyproject.toml).
 
 The setup is defined by these files:
 
-| File | Purpose |
-| --- | --- |
-| [pyproject.toml](./pyproject.toml) and [uv.lock](./uv.lock) | Define development dependencies, shared tool settings, and locked dependency versions. |
-| [.pre-commit-config.yaml](./.pre-commit-config.yaml) | Defines hook versions, stages, file filters, exclusions, and arguments. Checks cover branch names, Python linting and typing, dependency auditing and locking, Dockerfile and shell linting, structured file validation, whitespace, and security scanning. |
-| [.semgrep/](./.semgrep/), [.pre-commit/](./.pre-commit/), and [commit-message.yaml](./commit-message.yaml) | Enforce custom code-scanning, branch-naming, and commit-message rules. |
-| [Bamboo environment setup](./deployment/bamboo/01-build-setup/04.create_virtual_environment.sh) and [Bamboo linting task](./deployment/bamboo/01-testing_and_linting/01.run_formatters_and_linters.sh) | Install the development environment and run the repository-wide checks in CI. |
+| File                                                                                                                                                                                                   | Purpose                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [pyproject.toml](./pyproject.toml) and [uv.lock](./uv.lock)                                                                                                                                            | Define development dependencies, shared tool settings, and locked dependency versions.                                                                                                                                                                      |
+| [.pre-commit-config.yaml](./.pre-commit-config.yaml)                                                                                                                                                   | Defines hook versions, stages, file filters, exclusions, and arguments. Checks cover branch names, Python linting and typing, dependency auditing and locking, Dockerfile and shell linting, structured file validation, whitespace, and security scanning. |
+| [.github/hooks/](./.github/hooks/)                                                                                                                                                                     | Defines Copilot pre-tool hooks.                                                                                                                                                                                                                             |
+| [.semgrep/](./.semgrep/), [.pre-commit/](./.pre-commit/), and [commit-message.yaml](./commit-message.yaml)                                                                                             | Enforce custom code-scanning, branch-naming, and commit-message rules.                                                                                                                                                                                      |
+| [Bamboo environment setup](./deployment/bamboo/01-build-setup/04.create_virtual_environment.sh) and [Bamboo linting task](./deployment/bamboo/01-testing_and_linting/01.run_formatters_and_linters.sh) | Install the development environment and run the repository-wide checks in CI.                                                                                                                                                                               |
 
-Some hooks modify files. Review the changes, rerun the checks, and restage the updated files before committing. If the audit hook upgrades dependencies, run the tests below before committing the updated lockfile.
+Some hooks modify files. Review the changes, rerun the checks, and restage the updated
+files before committing. If the audit hook upgrades dependencies, run the tests below
+before committing the updated lockfile.
 
 ## Running Tests
 
-Install the development dependencies as described above, then run the following commands from the repository root.
+Install the development dependencies as described above, then run the following commands
+from the repository root.
 
 Run all Python unit and standalone utility tests:
 
@@ -304,13 +361,18 @@ Run all Python unit and standalone utility tests:
 uv run pytest tests/unit/ tests/standalone/
 ```
 
-Workflow integration tests require Java, Nextflow, and Apptainer (see [Dependencies](#dependencies)). Before running them, update the existing `container` setting in [nextflow.config](./nextflow.config) to the absolute path of an Apptainer image built from the code you want to test. For example:
+Workflow integration tests require Java, Nextflow, and Apptainer (see
+[Dependencies](#dependencies)). Before running them, update the existing `container`
+setting in [nextflow.config](./nextflow.config) to the absolute path of an Apptainer
+image built from the code you want to test. For example:
 
 ```groovy
 container = "file:///absolute/path/to/precision_toolkit.sif"
 ```
 
-Replace the example path with your image's actual location and ensure it is readable on the test host. This ensures workflow tests use your development image rather than the default published release image.
+Replace the example path with your image's actual location and ensure it is readable on
+the test host. This ensures workflow tests use your development image rather than the
+default published release image.
 
 On a host that supports Apptainer, run all workflow tests with one workflow at a time:
 
@@ -318,16 +380,23 @@ On a host that supports Apptainer, run all workflow tests with one workflow at a
 uv run pytest tests/workflow/ --workflow-threads 1 --ga --symlink
 ```
 
-For targeted testing, run an individual Python test file or the workflow tests defined in a specific YAML file:
+For targeted testing, run an individual Python test file or the workflow tests defined
+in a specific YAML file:
+
 ```bash
 uv run pytest tests/unit/test_diagnostic_metrics.py
 uv run pytest tests/workflow/test_signal_correlation.yaml --workflow-threads 1 --ga --symlink
 ```
 
-See the [Bamboo test task](./deployment/bamboo/02-testing_and_linting/01.run_unit_and_integration_tests.sh) for the CI commands, including workflow tests against the newly built local image.
+See the
+[Bamboo test task](./deployment/bamboo/02-testing_and_linting/01.run_unit_and_integration_tests.sh)
+for the CI commands, including workflow tests against the newly built local image.
 
 # Citation
 
 If you use Precision Toolkit in your work, please cite our abstract:
 
-> Cheng X, Du XL, Lo TWT, Chapel ME, Dudarev A, Jaison M, Jan SC, Goktas MT, Dowhy T, Feijao P, Mungall KL, Yip S, Jones SJM. Precision Toolkit: a containerized framework for reproducible clinical genomics assay development and validation [abstract I011]. J Mol Diagn. 2026;28(11 Suppl):S82.
+> Cheng X, Du XL, Lo TWT, Chapel ME, Dudarev A, Jaison M, Jan SC, Goktas MT, Dowhy T,
+> Feijao P, Mungall KL, Yip S, Jones SJM. Precision Toolkit: a containerized framework
+> for reproducible clinical genomics assay development and validation [abstract I011]. J
+> Mol Diagn. 2026;28(11 Suppl):S82.

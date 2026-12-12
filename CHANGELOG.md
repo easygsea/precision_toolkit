@@ -2,6 +2,25 @@
 
 ## Version History
 
+### v1.5.0 - 2026
+- Improvement: Add a PR Body workflow that checks pull request descriptions against the PR template, which now carries the team's summary, merge danger, and risk scoring format, and requires a linked issue.
+- Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
+- Improvement: Add basic skills.
+- Improvement: Add Copilot pre-execution hooks that deny destructive Git operations.
+- Improvement: Describe the Truvari options and `--normalization_method` in `--help`, and remove the unused `query_files` and `debug_mode` parameters.
+- Improvement: Enforce CI protection.
+- Improvement: Enforce CLI, console script, Nextflow parameter documentation, and logging conventions with tests and a semgrep rule instead of agent instructions.
+- Improvement: Enforce that the package version, container tag, README pull tag, and latest CHANGELOG heading agree.
+- Improvement: Remove the GitHub-to-Bitbucket handoff workflow; development, review, and merges now happen on GitHub. `copilot/<name>` branch names are accepted without a strict mode.
+- Improvement: Remove the scheduled GitHub Actions sync from Bitbucket to GitHub.
+- Improvement: Replace most agent instructions with checks: `AGENTS.md` shrinks to setup and `src/check.sh`, and the root `SKILL.md`, Copilot instructions, and the `pr`, `tdd`, and `release` skills are removed after a blinded ablation showed no benefit.
+- Improvement: Require a GitHub issue number as the only identifier in branch names and commit subjects; CDI (Jira) tickets are no longer accepted.
+- Improvement: Trim the orchestrator profile after a blinded scenario ablation: drop the stale-SHA wording, the PNG-checksum note, and the closing caveat, which showed no effect; keep the check-reading and revision-count rules, which did.
+- Improvement: Wrap Markdown prose at 88 characters and auto-format Markdown with an `mdformat` pre-commit hook (CHANGELOG.md excluded).
+- Bugfix: Correct the `--include_all_data_csv` flag name in the variant benchmark manual.
+
+---
+
 ### v1.4.3 - 2026-11-26
 - Improvement: Avoid redundant path separators and use explicit publishDir arguments.
 - Improvement: Replace deprecated Nextflow channel factory syntax and implicit closure parameters.

@@ -28,8 +28,8 @@ repos:
         files: '\.(nf|config)$'
         pass_filenames: false
       - id: uv-audit
-        name: uv audit (auto-upgrade on findings)
-        entry: .pre-commit/uv_audit_fix.sh
+        name: uv audit (fail on known vulnerabilities)
+        entry: .pre-commit/uv_audit.sh
         language: script
         pass_filenames: false
       - id: no-python-shebangs
@@ -99,6 +99,16 @@ repos:
     rev: v0.11.0.1-1
     hooks:
       - id: shellcheck
+
+  - repo: https://github.com/hukkin/mdformat
+    rev: 1.0.0
+    hooks:
+      - id: mdformat
+        args: ["--wrap", "88", "--number"]
+        additional_dependencies:
+          - mdformat-gfm==1.0.0
+          - mdformat-frontmatter==2.2.0
+        exclude: ^CHANGELOG\.md$
 
   - repo: https://github.com/scop/pre-commit-shfmt
     rev: v3.14.1-1

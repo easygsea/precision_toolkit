@@ -1,0 +1,46 @@
+# Git safety hook
+
+[`git-safety.json`](./git-safety.json) registers the same script for two events:
+`preToolUse`, which receives `toolName` and `toolArgs`, and the compatible `PreToolUse`
+alias on `Bash`, which receives snake_case fields such as `tool_input`. Both call
+[`block-dangerous-git.sh`](./scripts/block-dangerous-git.sh) before shell commands
+execute, and both use the same response.
+
+The script splits the command into tokens, finds each `git` invocation (after `&&`, `;`,
+`|`, `$(...)`, `sudo`, a full path, global options such as `-C` and `-c`, or inside
+`sh -c` and `eval`), and blocks these operations:
+
+- `git push`, including forced pushes.
+- `git reset --hard`.
+- `git clean` with `-f` or `--force`, in any flag order.
+- `git branch` force-deletes: `-D`, or `-d`/`--delete` with `-f`/`--force`.
+- `git checkout` of `.`, `:/` or `*`, and `git checkout -f`.
+- `git restore` of `.`, `:/` or `*`, unless it only unstages (`--staged`).
+- `--no-verify` on any Git command, and `git commit -n`.
+- `git stash clear` and `git stash drop`.
+
+Normal inspection commands such as `git status`, `git diff`, and `git log`, as well as
+non-destructive Git workflows, continue through the agent's normal permission flow. The
+hook is a guardrail, not a sandbox: commands built at run time, such as variables that
+expand to `git push`, are not detected. It requires `jq`; without it every shell command
+is denied. [`tests/ci/test_git_safety_hook.py`](../../tests/ci/test_git_safety_hook.py)
+covers the policy.
+
+A blocked command produces
+`{"permissionDecision":"deny","permissionDecisionReason":"BLOCKED: ..."}` on standard
+output with exit status 0; Copilot treats a nonzero exit as a hook error, not a denial.
+An allowed command produces no output and exits 0. A malformed payload, unexpected
+arguments, or a missing `jq` are denied the same way rather than continuing without the
+policy check.
+
+To test the policy without running a blocked command:
+
+```bash
+printf '%s' \
+  '{"toolName":"bash","toolArgs":"{\"command\":\"git push\"}"}' \
+  | .github/hooks/scripts/block-dangerous-git.sh
+```
+
+Blocked operations must be run manually outside the agent after reviewing the repository
+state. Repository-level hook files must be merged to the default branch before Copilot
+in the cloud uses them.

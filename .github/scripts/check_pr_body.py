@@ -1,0 +1,186 @@
+"""Check that a pull request body follows the team template.
+
+The body needs Issue, Summary, Merge Danger and Risk Assessment sections, an
+issue linked with a GitHub closing keyword such as ``Closes #7``, a door and blast
+radius, and a risk summary table whose scores follow
+``Severity * (Probability + Detectability)`` with each axis scored 1 to 4.
+
+Usage:
+    gh pr view <pr> --json body --jq .body | python .github/scripts/check_pr_body.py
+    python .github/scripts/check_pr_body.py BODY.md
+
+Exits 0 when the body passes and 1 with one line per problem otherwise.
+"""
+
+import argparse
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+SECTIONS = ("Issue", "Summary", "Merge Danger", "Risk Assessment")
+REVALIDATION_LEVELS = (
+    "None",
+    "Informal Functional Testing",
+    "Formal Functional Testing",
+    "CMS validation",
+    "Full validation",
+)
+RISK_LEVELS = ((20, "High Risk"), (8, "Medium Risk"), (2, "Low Risk"))
+AXIS_RANGE = range(1, 5)
+RISK_COLUMNS = 6
+ROW = re.compile(r"^\|\s*(\d+)\s*\|(.*)\|\s*$")
+SCORE_CELL = re.compile(r"^(\d+)\s*\(([^)]+)\)$")
+CLOSING_LINK = re.compile(
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+"
+    r"(?:#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)",
+    re.IGNORECASE,
+)
+MAXIMUM = re.compile(r"\*\*Maximum revalidation/reverification required:\*\*\s*(.+)")
+
+
+@dataclass(frozen=True)
+class RiskRow:
+    """One row of the risk summary table."""
+
+    number: int
+    severity: int
+    probability: int
+    detectability: int
+    score: int
+    level: str
+    revalidation: str
+
+
+def strip_comments(body: str) -> str:
+    """Return ``body`` without HTML comments left over from the template."""
+    return re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
+
+
+def section(body: str, name: str) -> str | None:
+    """Return the text under the ``## name`` heading, or None when absent."""
+    match = re.search(
+        rf"^##\s+{re.escape(name)}\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL
+    )
+    return match.group(1).strip() if match else None
+
+
+def risk_level(score: int) -> str:
+    """Return the named level for a risk score."""
+    return next(name for floor, name in RISK_LEVELS if score >= floor)
+
+
+def parse_rows(risks: str) -> tuple[list[RiskRow], list[str]]:
+    """Return the risk summary rows and any rows that could not be parsed."""
+    rows, problems = [], []
+    for line in risks.splitlines():
+        match = ROW.match(line.strip())
+        if not match:
+            continue
+        cells = [c.strip() for c in match.group(2).split("|")]
+        score = SCORE_CELL.match(cells[3]) if len(cells) == RISK_COLUMNS - 1 else None
+        if not score or not all(c.isdigit() for c in cells[:3]):
+            problems.append(
+                f"risk row {match.group(1)} is not filled in: {line.strip()}"
+            )
+            continue
+        severity, probability, detectability = (int(c) for c in cells[:3])
+        rows.append(
+            RiskRow(
+                int(match.group(1)),
+                severity,
+                probability,
+                detectability,
+                int(score.group(1)),
+                score.group(2).strip(),
+                cells[4],
+            )
+        )
+    return rows, problems
+
+
+def check_row(row: RiskRow) -> list[str]:
+    """Return the problems with one risk summary row."""
+    problems = []
+    axes = (row.severity, row.probability, row.detectability)
+    if any(axis not in AXIS_RANGE for axis in axes):
+        problems.append(f"risk {row.number}: score each axis from 1 to 4")
+    expected = row.severity * (row.probability + row.detectability)
+    if row.score != expected:
+        problems.append(
+            f"risk {row.number}: score is {row.score}, but Severity * "
+            f"(Probability + Detectability) = {expected}"
+        )
+    if row.level.casefold() != risk_level(expected).casefold():
+        problems.append(
+            f"risk {row.number}: a score of {expected} is {risk_level(expected)}"
+        )
+    if row.revalidation.split(":")[0].strip() not in REVALIDATION_LEVELS:
+        problems.append(
+            f"risk {row.number}: revalidation must start with one of "
+            + ", ".join(REVALIDATION_LEVELS)
+        )
+    return problems
+
+
+def check_body(body: str) -> list[str]:
+    """Return every way ``body`` departs from the team template."""
+    body = strip_comments(body)
+    problems = [
+        f"add a '## {name}' section" for name in SECTIONS if not section(body, name)
+    ]
+    issue = section(body, "Issue")
+    if issue and not CLOSING_LINK.search(issue):
+        problems.append(
+            "Issue: link the issue with a closing keyword, e.g. 'Closes #7'"
+        )
+    danger = section(body, "Merge Danger") or ""
+    if not re.search(r"\*\*Door:\*\*\s*(one|two)-way", danger, re.IGNORECASE):
+        problems.append(
+            "Merge Danger: state '**Door:** one-way' or '**Door:** two-way'"
+        )
+    if not re.search(r"\*\*Blast Radius:\*\*\s*\S", danger):
+        problems.append("Merge Danger: describe the '**Blast Radius:**'")
+    risks = section(body, "Risk Assessment") or ""
+    rows, row_problems = parse_rows(risks)
+    problems += row_problems
+    if not rows and not row_problems:
+        problems.append(
+            "Risk Assessment: add a risk summary table with one row per risk"
+        )
+    for row in rows:
+        problems += check_row(row)
+    maximum = MAXIMUM.search(risks)
+    if not maximum:
+        problems.append(
+            "Risk Assessment: state the maximum revalidation/reverification"
+        )
+    elif rows:
+        levels = [r.revalidation.split(":")[0].strip() for r in rows]
+        known = [lvl for lvl in levels if lvl in REVALIDATION_LEVELS]
+        highest = max(known, key=REVALIDATION_LEVELS.index, default=None)
+        stated = maximum.group(1).split(":")[0].strip()
+        if highest and stated != highest:
+            problems.append(
+                f"Risk Assessment: the maximum revalidation is {highest}, not {stated}"
+            )
+    return problems
+
+
+def main() -> None:
+    """Check a pull request body from a file or standard input."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("body", nargs="?", type=Path, help="file holding the PR body")
+    args = parser.parse_args()
+    body = args.body.read_text(encoding="utf-8") if args.body else sys.stdin.read()
+    problems = check_body(body)
+    for problem in problems:
+        print(f"::error title=PR body::{problem}")
+    if problems:
+        print("See .github/pull_request_template.md for the expected layout.")
+        sys.exit(1)
+    print("PR body follows the team template.")
+
+
+if __name__ == "__main__":
+    main()

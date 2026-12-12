@@ -1,0 +1,68 @@
+name: Agent-assisted change
+description: Define a scoped change for agent-assisted implementation and review.
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: Do not include patient identifiers, credentials, or other sensitive data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Summary - problem and desired outcome
+      description: Describe the problem, who it affects, and the intended result.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable behaviors or outcomes that reviewers can verify.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Evidence - validation plan
+      description: Identify planned tests, independent expected results, and any required validation; report actual results in the PR.
+    validations:
+      required: true
+  - type: textarea
+    id: test_seams
+    attributes:
+      label: Test seams - confirmed
+      description: >
+        For behavior changes, list the public boundaries tests should exercise
+        (function, CLI, or workflow), what each catches, and what it misses.
+        A human filling this in confirms the seams, so the agent need not stop
+        to ask. Leave blank to have the agent propose seams for confirmation.
+      placeholder: |
+        - Unit: `core.metrics.<function>()` - catches ...; misses ...
+        - Standalone: `<console-script>` on `tests_data/...` - catches ...; misses ...
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and constraints
+      description: Note affected workflows, exclusions, dependencies, and relevant documentation. Name known files or modules so agents search less.
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Potential impact
+      options:
+        - Unknown
+        - Documentation or development tooling only
+        - User-facing behavior
+        - Clinical results or metric definitions
+    validations:
+      required: true
+  - type: textarea
+    id: merge_danger
+    attributes:
+      label: Merge danger - preliminary
+      description: Note expected reversibility and blast radius; reassess them for the actual change in the PR.
+  - type: textarea
+    id: risk_assessment
+    attributes:
+      label: Risk assessment - preliminary
+      description: Note anticipated failure modes, controls, and possible revalidation or reverification needs; assess the actual change in the PR.

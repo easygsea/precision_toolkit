@@ -1,76 +1,55 @@
-# Bitbucket to GitHub Synchronization
+# GitHub Actions Workflows
 
-This documentation provides instructions to set up automatic synchronization from a Bitbucket repository to a GitHub repository using GitHub Actions.
+Development, review, and merges happen on GitHub. These workflows check pull requests
+and prepare the Copilot coding agent.
 
-## Overview
+| Workflow                                       | Trigger                                                   | Purpose                                         |
+| ---------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
+| [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests |
+| [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
+| [Copilot Setup Steps](copilot-setup-steps.yml) | Used by the Copilot coding agent; runs on its own changes | Install the toolchain the agent needs           |
 
-Synchronization methods supported:
-- Scheduled sync: Runs on a schedule via GitHub Actions
-- Manual sync: Triggered on demand from the GitHub Actions UI
+Supporting files:
 
-> **Note:** This setup syncs the `main` branch and tags from Bitbucket to GitHub. It can be adapted as needed.
+- [`../actions/setup-nextflow/`](../actions/setup-nextflow/action.yml): composite action
+  that installs Java and the pinned Nextflow version; used by the
+  `lint-and-python-tests` check (for the `nextflow-lint` hook), Copilot Setup Steps and
+  `setup-workflow-tests`.
+- [`../actions/setup-workflow-tests/`](../actions/setup-workflow-tests/action.yml):
+  composite action that sets up Nextflow, frees runner disk space, and loads the base
+  Docker image from the Actions cache, building it on a miss.
 
-## Prerequisites
+The end-to-end process these workflows support is described in
+[Agent-assisted development](../../docs/agent-assisted-development.md).
 
-- You have Admin access on both Bitbucket and GitHub repositories.
-- Bitbucket username and App Password with appropriate permissions.
-- GitHub repository with Actions enabled.
+## Check
 
-## Setup Steps
+Two jobs run on every pull request and on pushes to `main`:
 
-### 1. Create Bitbucket App Password
+- `lint-and-python-tests` installs Nextflow, then runs `src/check.sh`: pre-commit on all
+  files (including the `nextflow-lint` hook), standalone, unit and CI safeguard tests.
+- `workflow-tests` builds the base image (cached by the hash of `Dockerfile`,
+  `pyproject.toml` and `uv.lock`) and the `apptainer.def` layer the same way Bamboo
+  does, then runs `src/run_workflow_tests.sh` under Apptainer. The JUnit report is
+  uploaded as the `workflow-test-results` artifact.
 
-1. In Bitbucket, navigate to Manage account → HTTP access tokens → Create token.
-   - Token name: `GitHub Sync`
-   - Project permissions: `Project read`
-   - Repository permissions: `Repository read`
-3. Copy the generated app password.
+Each job ends with a step that runs even after a failure and calls
+[`../scripts/check_summary.py`](../scripts/check_summary.py). It writes a short job
+summary (the `check.sh` status and failed-test lines, or the JUnit totals and failed
+tests) and emits up to ten annotations per step. `gh run view <run-id>` lists those
+annotations, so agents and reviewers can see what failed without downloading logs. A
+missing JUnit report is reported as an error. `tests/ci/test_check_summary.py` covers
+the script.
 
-### 2. Configure GitHub Repository Secrets
+Pushes to `main` keep the base-image cache warm, since pull request branches can restore
+caches saved from `main`. Branch rulesets and agent instructions refer to
+`lint-and-python-tests` and `workflow-tests` by name, so keep both job names unchanged.
 
-In GitHub, go to your repo → Settings → Secrets and variables → Actions:
+## Copilot Setup Steps
 
-Define these secrets:
-
-- `BITBUCKET_REPO_URL`
-  The Bitbucket HTTPS URL, without username/password.
-  Example:
-  ```
-  bitbucket.org/yourworkspace/yourrepo.git
-  ```
-
-- `BITBUCKET_USER`
-  Your Bitbucket username.
-  Example:
-  ```
-  your.bitbucket.user
-  ```
-
-- `BITBUCKET_TOKEN`
-  The Bitbucket App Password created above.
-
-> **Tip:** For even more secure setups, rotate your app password frequently.
-
-### 3. Review and (Optionally) Edit the Workflow
-
-The main workflow is in: `.github/workflows/sync-from-bitbucket.yml`.
-
-**Key workflow logic:**
-- Runs on a schedule
-- Also runs on manual trigger (from Actions tab)
-- Checks out the current GitHub branch
-- Adds Bitbucket remote using the secrets (`BITBUCKET_USER` and `BITBUCKET_TOKEN`)
-- Fetches Bitbucket `main` branch and tags
-- Pushes updates and tags to GitHub, with force for safety
-
----
-
-## Test Manual Sync
-
-1. Go to GitHub → Actions → "Sync Bitbucket to GitHub"
-2. Click "Run workflow"
-3. Observe logs; you should see fetch and push operations.
-
----
-
-See [GitHub Actions documentation](https://docs.github.com/en/actions) for more help.
+GitHub runs the `copilot-setup-steps` job before the Copilot coding agent starts,
+provided the workflow is on the default branch. It installs `uv`, the project
+dependencies, the pinned `ty`, `bandit` and `semgrep` versions, Java and Nextflow,
+`shellcheck` and `shfmt`, and the `pre-commit` hooks. The workflow also runs when it is
+changed so that edits are validated. Keep its tool versions in step with `src/check.sh`
+and the setup action.

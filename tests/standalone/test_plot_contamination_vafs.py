@@ -101,9 +101,12 @@ def test_plot_contamination_vafs(
             check=True,
         )
 
-        for filename, expected_md5 in expected_checksums[checksum_json_key].items():
-            generated_md5 = _compute_md5(output_folder / filename)
-            assert generated_md5 == expected_md5
+        mismatched = sorted(
+            filename
+            for filename, expected_md5 in expected_checksums[checksum_json_key].items()
+            if _compute_md5(output_folder / filename) != expected_md5
+        )
+        assert not mismatched, f"checksum mismatch: {', '.join(mismatched)}"
 
 
 @pytest.mark.parametrize(
