@@ -72,9 +72,8 @@ if ! have uv; then
   exit 1
 fi
 PRE_COMMIT_SKIP="${SKIP:-}"
-if ! have nextflow; then
-  PRE_COMMIT_SKIP="${PRE_COMMIT_SKIP:+${PRE_COMMIT_SKIP},}nextflow-lint"
-  skip_step "nextflow-lint hook" "nextflow not installed"
+if [[ ",${PRE_COMMIT_SKIP}," == *",nextflow-lint,"* ]]; then
+  skip_step "nextflow-lint hook" "SKIP=nextflow-lint"
 fi
 run_pre_commit() {
   local log status

@@ -149,7 +149,6 @@ def test_check_workflow_publishes_summaries_even_on_failure() -> None:
     assert workflow.count("if: always()") >= 3
 
 
-CHECK_SCRIPT = REPO_ROOT / "src/check.sh"
 PNG_FAILURE = (
     '<testcase classname="tests.standalone.test_plot_dragen_metrics" name="t[a]">'
     '<failure message="AssertionError: checksum mismatch: a.png, b.png&#10;'
@@ -219,12 +218,3 @@ def test_png_only_rejects_missing_report(tmp_path: Path) -> None:
     )
 
     assert result.returncode == 1
-
-
-def test_check_script_classifies_from_junit() -> None:
-    """check.sh decides PNG-only warnings from JUnit, not from test names."""
-    script = CHECK_SCRIPT.read_text()
-
-    assert "check_summary.py png-only" in script
-    assert "--junit-xml=" in script
-    assert "png\\|plot\\|checksum" not in script

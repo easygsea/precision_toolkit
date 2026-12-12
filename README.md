@@ -322,9 +322,10 @@ these recommendations when configuring your execution environment.
 Install Git, Python (>=3.11,\<4),
 [uv](https://docs.astral.sh/uv/getting-started/installation/), Java, and a Nextflow
 version supporting `nextflow lint` on your development machine (see
-[Dependencies](#dependencies)). Ensure Java and Nextflow are available to the hooks.
-From the cloned repository root, install the locked development dependencies, enable Git
-hooks, and run the checks:
+[Dependencies](#dependencies)). Ensure Java and Nextflow are available to the hooks:
+`src/check.sh` fails when Nextflow is missing, unless you skip the hook with
+`SKIP=nextflow-lint`. From the cloned repository root, install the locked development
+dependencies, enable Git hooks, and run the checks:
 
 ```bash
 uv sync --locked --group dev
