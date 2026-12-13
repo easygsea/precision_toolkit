@@ -37,6 +37,10 @@ Closes @7
 * Probability 1: covered by tests
 * Detectability 2: totals are visible
 
+@@@ Risk 2: Missing output
+
+Check the generated file against the expected counts.
+
 @@@ Risk Summary
 
 | Risk @ | Severity | Probability | Detectability | Risk Level | Revalidation |
@@ -99,6 +103,18 @@ def test_unfilled_template_fails() -> None:
         ((CLOSING_LINK, f"See {ISSUE}"), "Issue: link the issue"),
         (("**Door:** two-way", "**Door:** maybe"), "**Door:** one-way"),
         (("**Blast Radius:** count-variants-by-size users", ""), "Blast Radius"),
+        (
+            (
+                "**Door:** two-way\n\n**Blast Radius:** count-variants-by-size users",
+                "**Blast Radius:**   \n\n**Door:** two-way",
+            ),
+            "Blast Radius",
+        ),
+        (("### Risk 2: Missing output", "### Risk 3: Missing output"), "risk 2"),
+        (
+            ("Check the generated file against the expected counts.", "<!-- TODO -->"),
+            "risk 2",
+        ),
         (("| 6 (Low Risk) |", "| 8 (Low Risk) |"), "(Probability + Detectability) = 6"),
         (("| 6 (Low Risk) |", "| 6 (Medium Risk) |"), "a score of 6 is Low Risk"),
         (("| 1 | 2 | 1 | 2 |", "| 1 | 5 | 1 | 2 |"), "score each axis from 1 to 4"),
@@ -131,6 +147,9 @@ def test_departures_from_the_template_are_reported(
     "link",
     [
         f"Fixes {ISSUE}",
+        f"Fixes: {ISSUE}",
+        f"Closes org/repo{ISSUE}",
+        f"RESOLVED: my-org/tool.kit{ISSUE}",
         f"resolves {ISSUE}",
         "Closes https://github.com/org/repo/issues/7",
     ],

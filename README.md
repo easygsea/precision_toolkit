@@ -352,19 +352,28 @@ The setup is defined by these files:
 | [Bamboo environment setup](./deployment/bamboo/01-build-setup/04.create_virtual_environment.sh) and [Bamboo linting task](./deployment/bamboo/01-testing_and_linting/01.run_formatters_and_linters.sh) | Install the development environment and run the repository-wide checks in CI.                                                                                                                                                                               |
 
 Some hooks modify files. Review the changes, rerun the checks, and restage the updated
-files before committing. If the audit hook upgrades dependencies, run the tests below
-before committing the updated lockfile.
+files before committing. If the audit hook reports a vulnerability, review the finding,
+update the affected dependency manually, and rerun the checks.
+
+Before opening a pull request, follow the
+[PR template](.github/pull_request_template.md). See the
+[PR body checks](.github/workflows/README.md#pr-body) for issue link examples and the
+command to validate a draft locally.
 
 ## Running Tests
 
 Install the development dependencies as described above, then run the following commands
 from the repository root.
 
-Run all Python unit and standalone utility tests:
+Run pre-commit, unit tests, standalone utility tests, and CI safeguard tests:
 
 ```bash
-uv run pytest tests/unit/ tests/standalone/
+src/check.sh
 ```
+
+Use `src/check.sh --quick` to skip the standalone tests. The full check warns when only
+PNG checksums differ outside the release image. Set `PT_STRICT_PLOTS=1` to treat those
+differences as failures.
 
 Workflow integration tests require Java, Nextflow, and Apptainer (see
 [Dependencies](#dependencies)). Before running them, update the existing `container`

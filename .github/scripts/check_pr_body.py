@@ -35,8 +35,8 @@ SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 RISK_HEADER = re.compile(r"^Risk\s*#", re.IGNORECASE)
 SCORE_CELL = re.compile(r"^(\d+)\s*\(([^)]+)\)$")
 CLOSING_LINK = re.compile(
-    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+"
-    r"(?:#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)",
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+"
+    r"(?:(?:[\w-]+/[\w.-]+)?#|https://github\.com/[\w.-]+/[\w.-]+/issues/)\d+\b",
     re.IGNORECASE,
 )
 MAXIMUM = re.compile(
@@ -164,6 +164,20 @@ def check_row(row: RiskRow) -> list[str]:
     return problems
 
 
+def described_risks(text: str) -> set[int]:
+    """Find numbered risk subsections with content below the heading."""
+    numbers = set()
+    for block in re.split(r"^###[ \t]+", text, flags=re.MULTILINE)[1:]:
+        title, _, detail = block.partition("\n")
+        match = re.match(r"Risk\s+(\d+)\b", title, re.IGNORECASE)
+        if match and any(
+            line.strip() and not line.lstrip().startswith(("#", "|", "**Maximum"))
+            for line in detail.splitlines()
+        ):
+            numbers.add(int(match[1]))
+    return numbers
+
+
 def check_body(body: str) -> list[str]:
     """Return every way ``body`` departs from the team template."""
     body = strip_comments(body)
@@ -180,7 +194,7 @@ def check_body(body: str) -> list[str]:
         problems.append(
             "Merge Danger: state '**Door:** one-way' or '**Door:** two-way'"
         )
-    if not re.search(r"\*\*Blast Radius:\*\*\s*\S", danger):
+    if not re.search(r"\*\*Blast Radius:\*\*[ \t]*\S", danger):
         problems.append("Merge Danger: describe the '**Blast Radius:**'")
     risks = section(body, "Risk Assessment") or ""
     rows, row_problems = parse_rows(risks)
@@ -189,7 +203,12 @@ def check_body(body: str) -> list[str]:
         problems.append(
             "Risk Assessment: add a risk summary table with one row per risk"
         )
+    described = described_risks(risks)
     for row in rows:
+        if row.number not in described:
+            problems.append(
+                f"risk {row.number}: add a description under '### Risk {row.number}:'"
+            )
         problems += check_row(row)
     maximum = MAXIMUM.search(risks)
     if not maximum:

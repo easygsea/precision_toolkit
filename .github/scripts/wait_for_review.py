@@ -41,25 +41,35 @@ def assess(pr: dict, sha: str) -> str:
     return "WAITING"
 
 
-def wait(number: int, sha: str, attempts: int) -> str:
-    """Read one snapshot per minute until evidence arrives or attempts run out."""
-    for attempt in range(attempts):
-        if attempt:
-            time.sleep(60)
-        raw = subprocess.check_output(
-            [
-                "gh",
-                "pr",
-                "view",
-                str(number),
-                "--json",
-                "state,headRefOid,statusCheckRollup,reviews",
-            ],
-            timeout=30,
-        )
+def wait(number: int, sha: str, minutes: int) -> str:
+    """Poll at minute boundaries within the budget, or once for zero minutes."""
+    start = time.monotonic()
+    deadline = start + minutes * 60
+    command = [
+        "gh",
+        "pr",
+        "view",
+        str(number),
+        "--json",
+        "state,headRefOid,statusCheckRollup,reviews",
+    ]
+    for minute in range(max(1, minutes)):
+        remaining = deadline - time.monotonic()
+        if minutes and remaining <= 0:
+            break
+        timeout = min(30, remaining) if minutes else 30
+        try:
+            raw = subprocess.check_output(command, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            if minutes and time.monotonic() >= deadline:
+                return "WAITING"
+            raise
         status = assess(json.loads(raw), sha)
-        if status != "WAITING":
+        if status != "WAITING" or not minutes:
             return status
+        delay = start + (minute + 1) * 60 - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
     return "WAITING"
 
 
@@ -72,7 +82,7 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     try:
-        outcome = wait(args.pr, args.sha, args.minutes + 1)
+        outcome = wait(args.pr, args.sha, args.minutes)
     except (
         OSError,
         subprocess.SubprocessError,

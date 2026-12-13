@@ -18,10 +18,11 @@ Supporting files:
 - [`../actions/setup-workflow-tests/`](../actions/setup-workflow-tests/action.yml):
   composite action that sets up Nextflow, frees runner disk space, and loads the base
   Docker image from the Actions cache, building it on a miss.
-- The Orchestrator runs the [PR watcher](../scripts/wait_for_review.py) in an active
-  agent session. It checks both Check jobs and the Copilot review for the current PR
-  commit once a minute. After ten minutes by default, the agent saves a checkpoint and
-  asks a developer to resume the session. See
+- The Orchestrator saves a checkpoint before starting the
+  [PR watcher](../scripts/wait_for_review.py). The watcher checks both Check jobs and
+  the Copilot review for the current PR commit immediately, then once a minute. The
+  default ten-minute budget includes time spent waiting for GitHub CLI responses. If the
+  budget expires, the agent asks a developer to resume the session. See
   [Waiting for CI and review](../../docs/agent-assisted-development.md#waiting-for-ci-and-review)
   for timeout options and how to resume.
 
@@ -58,8 +59,13 @@ caches saved from `main`. Branch rulesets and agent instructions refer to
 
 The [PR body checker](../scripts/check_pr_body.py) checks the sections in the
 [PR template](../pull_request_template.md), the issue link, the risk scores and the
-maximum revalidation level. In the risk summary table, escape a literal pipe as `\|` to
-keep it inside a cell. For example, `Informal Functional Testing: A \| B` fits in one
+maximum revalidation level. In the Issue section, use a closing keyword such as
+`Closes #7`, `Fixes: #7`, or `Closes org/repo#7` for an issue in another repository.
+
+Keep the blast radius on the same line as its label. For each row in the risk summary,
+include a matching heading such as `### Risk 1:` and describe the risk and its controls
+below the heading. In the risk summary table, escape a literal pipe as `\|` to keep it
+inside a cell. For example, `Informal Functional Testing: A \| B` fits in one
 revalidation cell.
 
 To check a draft saved as `BODY.md`, run
