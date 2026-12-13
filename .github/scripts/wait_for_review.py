@@ -6,6 +6,8 @@ import subprocess
 import time
 
 JOBS = ("lint-and-python-tests", "workflow-tests")
+# The longest a single GitHub CLI request may take.
+REQUEST_SECONDS = 30
 
 
 def assess(pr: dict, sha: str) -> str:
@@ -14,17 +16,23 @@ def assess(pr: dict, sha: str) -> str:
         return "BLOCKED"
     if pr["headRefOid"] != sha:
         return "HEAD_CHANGED"
-    results = {}
+    runs: dict[str, list[dict]] = {}
     for job in pr["statusCheckRollup"]:
         name = job.get("name")
         if job.get("workflowName") != "Check" or name not in JOBS:
             continue
-        if name in results or job["status"] in {"WAITING", "ACTION_REQUIRED"}:
+        if job["status"] in {"WAITING", "ACTION_REQUIRED"}:
             return "BLOCKED"
-        if job["status"] == "COMPLETED":
-            results[name] = job["conclusion"]
-        else:
+        runs.setdefault(name, []).append(job)
+    # A manual or repeated run adds another entry for the same job: wait while any
+    # is unfinished, then use the one that finished last.
+    results = {}
+    for name, jobs in runs.items():
+        if any(job["status"] != "COMPLETED" for job in jobs):
             results[name] = "PENDING"
+        else:
+            latest = max(jobs, key=lambda job: job.get("completedAt") or "")
+            results[name] = latest["conclusion"]
     if set(results.values()) - {"SUCCESS", "PENDING", "FAILURE", "TIMED_OUT"}:
         return "BLOCKED"
     if {"FAILURE", "TIMED_OUT"}.intersection(results.values()):
@@ -42,9 +50,16 @@ def assess(pr: dict, sha: str) -> str:
 
 
 def wait(number: int, sha: str, minutes: int) -> str:
-    """Poll at minute boundaries within the budget, or once for zero minutes."""
+    """Poll at minute boundaries and before the deadline, or once for zero minutes.
+
+    The last poll starts REQUEST_SECONDS before the deadline, so evidence that
+    arrives in the final minute is seen and the request still ends within budget.
+    """
     start = time.monotonic()
     deadline = start + minutes * 60
+    offsets = [60 * minute for minute in range(minutes)]
+    if minutes:
+        offsets.append(60 * minutes - REQUEST_SECONDS)
     command = [
         "gh",
         "pr",
@@ -53,11 +68,14 @@ def wait(number: int, sha: str, minutes: int) -> str:
         "--json",
         "state,headRefOid,statusCheckRollup,reviews",
     ]
-    for minute in range(max(1, minutes)):
+    for offset in offsets or [0]:
+        delay = start + offset - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
         remaining = deadline - time.monotonic()
         if minutes and remaining <= 0:
             break
-        timeout = min(30, remaining) if minutes else 30
+        timeout = min(REQUEST_SECONDS, remaining) if minutes else REQUEST_SECONDS
         try:
             raw = subprocess.check_output(command, timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -67,9 +85,6 @@ def wait(number: int, sha: str, minutes: int) -> str:
         status = assess(json.loads(raw), sha)
         if status != "WAITING" or not minutes:
             return status
-        delay = start + (minute + 1) * 60 - time.monotonic()
-        if delay > 0:
-            time.sleep(delay)
     return "WAITING"
 
 

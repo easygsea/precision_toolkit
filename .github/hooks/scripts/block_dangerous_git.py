@@ -476,7 +476,7 @@ def check_git(args: list[str], depth: int = 0) -> None:
             check_git([*args[:i], *words_of(alias), *rest], depth + 1)
         return
 
-    all_paths = delete = force = hard = skip_next = False
+    all_paths = delete = force = hard = reset = skip_next = update = False
     for token in rest:
         if skip_next:
             skip_next = False
@@ -489,6 +489,8 @@ def check_git(args: list[str], depth: int = 0) -> None:
             force = True
         elif is_option(token, "--hard"):
             hard = True
+        elif is_option(token, "--reset"):
+            reset = True
         elif token == "-m":
             # For restore and checkout, -m means --merge and takes no value.
             skip_next = sub not in ("restore", "checkout")
@@ -498,6 +500,13 @@ def check_git(args: list[str], depth: int = 0) -> None:
         ):
             skip_next = True
         all_paths = all_paths or token in PATHSPEC_ALL
+        if sub == "checkout-index":
+            all_paths = all_paths or (
+                is_option(token, "--all")
+                or is_option(token, "--stdin")
+                or short_flags_include(token, "a")
+            )
+        update = update or short_flags_include(token, "u")
         if sub == "commit" and short_flags_include(token, "n", "mFCct"):
             raise Blocked("skips Git hooks with -n")
         force = force or short_flags_include(token, "f")
@@ -517,6 +526,10 @@ def check_git(args: list[str], depth: int = 0) -> None:
         raise Blocked("discards working-tree changes")
     if sub == "switch" and force:
         raise Blocked("discards working-tree changes")
+    if sub == "checkout-index" and all_paths and force:
+        raise Blocked("overwrites working-tree changes with checkout-index --force")
+    if sub == "read-tree" and reset and update:
+        raise Blocked("discards working-tree changes with read-tree --reset -u")
     if sub == "restore" and all_paths and not unstages_only(rest):
         raise Blocked("discards working-tree changes")
     if sub == "stash" and rest[:1] in (["clear"], ["drop"]):

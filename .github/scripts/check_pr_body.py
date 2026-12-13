@@ -15,8 +15,12 @@ Exits 0 when the body passes and 1 with one line per problem otherwise.
 import argparse
 import re
 import sys
+from collections import Counter
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
+
+from check_summary import annotation
 
 SECTIONS = ("Issue", "Summary", "Merge Danger", "Risk Assessment")
 REVALIDATION_LEVELS = (
@@ -62,6 +66,29 @@ def strip_comments(body: str) -> str:
     return re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
 
 
+def mask_fences(body: str) -> str:
+    """Keep code examples as section content without parsing their Markdown."""
+    lines = []
+    fence = ""
+    for line in body.splitlines():
+        if fence:
+            marker = line.strip()
+            if marker.startswith(fence) and not marker.strip(fence[0]):
+                fence = ""
+        elif match := re.match(r"^ {0,3}(`{3,}|~{3,})", line):
+            fence = match[1]
+            lines.append("[code block]")
+        else:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def has_closing_link(issue: str) -> bool:
+    """Ignore inline code spans delimited by equal-length backtick runs."""
+    prose = re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", "[code]", issue, flags=re.DOTALL)
+    return bool(CLOSING_LINK.search(prose))
+
+
 def section(body: str, name: str) -> str | None:
     """Return the text under the ``## name`` heading, or None when absent."""
     match = re.search(
@@ -90,11 +117,11 @@ def table_cells(line: str) -> list[str]:
     return cells
 
 
-def table_rows(text: str) -> list[list[str]]:
-    """Return the cells of each body row of the risk summary tables in ``text``.
+def table_rows(text: str, *, summary: bool = True) -> list[list[str]]:
+    """Return body rows from risk summary tables or from other detail tables.
 
-    A table's header is the row just above its separator row; both are skipped. Only
-    tables whose header starts with "Risk #" are read.
+    A table's header is the row just above its separator row; both are skipped. A
+    header starting with "Risk #" identifies a summary table.
     """
     rows: list[list[str]] = []
     in_table = False
@@ -106,7 +133,7 @@ def table_rows(text: str) -> list[list[str]]:
             continue
         cells = table_cells(line)
         if all(SEPARATOR_CELL.match(c) for c in cells):
-            in_table = bool(header) and bool(RISK_HEADER.match(header[0]))
+            in_table = bool(header) and bool(RISK_HEADER.match(header[0])) == summary
             continue
         if in_table:
             rows.append(cells)
@@ -164,28 +191,60 @@ def check_row(row: RiskRow) -> list[str]:
     return problems
 
 
-def described_risks(text: str) -> set[int]:
-    """Find numbered risk subsections with content below the heading."""
-    numbers = set()
+def has_description(detail: str) -> bool:
+    """Accept prose or populated detail rows, excluding the risk summary."""
+    for pipes, group in groupby(detail.splitlines(), key=lambda line: "|" in line):
+        lines = list(group)
+        if pipes and any(
+            all(SEPARATOR_CELL.match(c) for c in table_cells(line)) for line in lines
+        ):
+            if any(any(row) for row in table_rows("\n".join(lines), summary=False)):
+                return True
+            continue
+        if any(
+            line.strip() and not line.lstrip().startswith(("#", "|", "**Maximum"))
+            for line in lines
+        ):
+            return True
+    return False
+
+
+def check_risk_sections(text: str, rows: list[RiskRow]) -> list[str]:
+    """Require a one-to-one match between described risks and summary rows."""
+    headings: Counter[int] = Counter()
+    described = set()
     for block in re.split(r"^###[ \t]+", text, flags=re.MULTILINE)[1:]:
         title, _, detail = block.partition("\n")
-        match = re.match(r"Risk\s+(\d+)\b", title, re.IGNORECASE)
-        if match and any(
-            line.strip() and not line.lstrip().startswith(("#", "|", "**Maximum"))
-            for line in detail.splitlines()
-        ):
-            numbers.add(int(match[1]))
-    return numbers
+        if match := re.match(r"Risk\s+(\d+)\b", title, re.IGNORECASE):
+            number = int(match[1])
+            headings[number] += 1
+            if has_description(detail):
+                described.add(number)
+
+    counts = Counter(row.number for row in rows)
+    problems = []
+    for number in sorted(headings.keys() | counts.keys()):
+        if headings[number] > 1:
+            problems.append(f"risk {number}: duplicate heading")
+        if number not in described:
+            problems.append(
+                f"risk {number}: add a description under '### Risk {number}:'"
+            )
+        if not counts[number]:
+            problems.append(f"risk {number}: missing summary row")
+        elif counts[number] > 1:
+            problems.append(f"risk {number}: duplicate summary row")
+    return problems
 
 
 def check_body(body: str) -> list[str]:
     """Return every way ``body`` departs from the team template."""
-    body = strip_comments(body)
+    body = mask_fences(strip_comments(body))
     problems = [
         f"add a '## {name}' section" for name in SECTIONS if not section(body, name)
     ]
     issue = section(body, "Issue")
-    if issue and not CLOSING_LINK.search(issue):
+    if issue and not has_closing_link(issue):
         problems.append(
             "Issue: link the issue with a closing keyword, e.g. 'Closes #7'"
         )
@@ -203,12 +262,8 @@ def check_body(body: str) -> list[str]:
         problems.append(
             "Risk Assessment: add a risk summary table with one row per risk"
         )
-    described = described_risks(risks)
+    problems += check_risk_sections(risks, rows)
     for row in rows:
-        if row.number not in described:
-            problems.append(
-                f"risk {row.number}: add a description under '### Risk {row.number}:'"
-            )
         problems += check_row(row)
     maximum = MAXIMUM.search(risks)
     if not maximum:
@@ -240,7 +295,7 @@ def main() -> None:
     body = args.body.read_text(encoding="utf-8") if args.body else sys.stdin.read()
     problems = check_body(body)
     for problem in problems:
-        print(f"::error title=PR body::{problem}")
+        print(annotation("error", "PR body", problem))
     if problems:
         print("See .github/pull_request_template.md for the expected layout.")
         sys.exit(1)

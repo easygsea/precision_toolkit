@@ -20,9 +20,11 @@ Supporting files:
   Docker image from the Actions cache, building it on a miss.
 - The Orchestrator saves a checkpoint before starting the
   [PR watcher](../scripts/wait_for_review.py). The watcher checks both Check jobs and
-  the Copilot review for the current PR commit immediately, then once a minute. The
-  default ten-minute budget includes time spent waiting for GitHub CLI responses. If the
-  budget expires, the agent asks a developer to resume the session. See
+  the Copilot review for the current PR commit immediately, then once a minute, and once
+  more 30 seconds before the budget ends. When a job ran more than once, it waits for
+  every run to finish and uses the one that finished last. The default ten-minute budget
+  includes time spent waiting for GitHub CLI responses. If the budget expires, the agent
+  asks a developer to resume the session. See
   [Waiting for CI and review](../../docs/agent-assisted-development.md#waiting-for-ci-and-review)
   for timeout options and how to resume.
 
@@ -61,12 +63,13 @@ The [PR body checker](../scripts/check_pr_body.py) checks the sections in the
 [PR template](../pull_request_template.md), the issue link, the risk scores and the
 maximum revalidation level. In the Issue section, use a closing keyword such as
 `Closes #7`, `Fixes: #7`, or `Closes org/repo#7` for an issue in another repository.
+Write the reference as plain text outside inline code and fenced code blocks.
 
-Keep the blast radius on the same line as its label. For each row in the risk summary,
-include a matching heading such as `### Risk 1:` and describe the risk and its controls
-below the heading. In the risk summary table, escape a literal pipe as `\|` to keep it
-inside a cell. For example, `Informal Functional Testing: A \| B` fits in one
-revalidation cell.
+Keep the blast radius on the same line as its label. Give each risk a unique number and
+use it once in a heading such as `### Risk 1:` and once in the summary table. Describe
+the risk and its controls below the heading in prose or a populated table. In the risk
+summary table, escape a literal pipe as `\|` to keep it inside a cell. For example,
+`Informal Functional Testing: A \| B` fits in one revalidation cell.
 
 To check a draft saved as `BODY.md`, run
 `uv run python .github/scripts/check_pr_body.py BODY.md` from the repository root.

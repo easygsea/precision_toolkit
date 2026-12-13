@@ -219,3 +219,77 @@ def test_risk_pipe(scope: str, valid: bool) -> None:
     """Only an odd number of backslashes escapes a table delimiter."""
     result = run_check(GOOD_BODY.replace("utility outputs", scope))
     assert result.returncode == (0 if valid else 1), result.stdout
+
+
+@pytest.mark.parametrize(
+    "example",
+    [
+        f"`{CLOSING_LINK}`",
+        f"``example `{CLOSING_LINK}` here``",
+        f"```md\n{CLOSING_LINK}\n```",
+        f"~~~~\n{CLOSING_LINK}\n~~~~",
+        f"```\n## Issue\n{CLOSING_LINK}\n```",
+    ],
+)
+def test_code_examples_do_not_link_issues(example: str) -> None:
+    """Only a closing reference outside code counts."""
+    assert run_check(GOOD_BODY.replace(CLOSING_LINK, example)).returncode == 1
+    result = run_check(GOOD_BODY.replace(CLOSING_LINK, f"{example}\n\n{CLOSING_LINK}"))
+    assert result.returncode == 0, result.stdout
+
+
+def test_omitted_risk_cannot_lower_maximum() -> None:
+    """Every numbered risk must contribute to the maximum."""
+    body = "\n".join(
+        line for line in GOOD_BODY.splitlines() if not line.startswith("| 2 |")
+    )
+    result = run_check(body.replace("Informal Functional Testing", "None"))
+    assert result.returncode == 1
+    assert "risk 2: missing summary row" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("original", "duplicate", "message"),
+    [
+        ("| 2 | 3 |", "| 1 | 3 |", "duplicate summary row"),
+        ("### Risk 2:", "### Risk 1:", "duplicate heading"),
+    ],
+)
+def test_duplicate_risk_numbers_fail(
+    original: str, duplicate: str, message: str
+) -> None:
+    """Risk headings and summary rows must each be unique."""
+    result = run_check(GOOD_BODY.replace(original, duplicate))
+    assert result.returncode == 1
+    assert f"risk 1: {message}" in result.stdout
+
+
+@pytest.mark.parametrize("outer", ["|", ""])
+def test_table_only_description(outer: str) -> None:
+    """A populated detail table describes a risk, an empty table does not."""
+    header = f"{outer} Failure | Control {outer}\n{outer} --- | --- {outer}"
+    detail = f"{header}\n{outer} Missing file | Verify counts {outer}"
+    prose = "Check the generated file against the expected counts."
+    assert run_check(GOOD_BODY.replace(prose, header)).returncode == 1
+    result = run_check(GOOD_BODY.replace(prose, detail))
+    assert result.returncode == 0, result.stdout
+
+
+def test_summary_rows_cannot_describe_a_risk() -> None:
+    """A summary without a heading or outer pipes still only supplies scores."""
+    body = GOOD_BODY.replace(
+        "Check the generated file against the expected counts.", ""
+    )
+    body = body.replace("### Risk Summary", "")
+    result = run_check("\n".join(line.strip("|") for line in body.splitlines()))
+    assert result.returncode == 1
+    assert "risk 2: add a description" in result.stdout
+
+
+def test_problems_escape_workflow_commands() -> None:
+    """Body text in a problem cannot add lines or decode in the annotation."""
+    body = GOOD_BODY.replace("9 (Medium Risk)", "9%0A::warning::x (Medium Risk)")
+    result = run_check(body)
+    assert result.returncode == 1
+    assert "%250A" in result.stdout
+    assert "\n::warning" not in result.stdout

@@ -163,6 +163,12 @@ BLOCKED = [
     "git switch --discard main",
     "git switch -f main",
     "git switch --force main",
+    "git checkout-index -fa",
+    "git checkout-index -a -f",
+    "git checkout-index --all --force",
+    "git ls-files | git checkout-index -f --stdin",
+    "git read-tree --reset -u HEAD",
+    "git read-tree -u --reset HEAD",
     "SKIP=semgrep,ruff-check git commit -m '#7 fix x'",
     "env SKIP=semgrep git commit -m x",
     "export SKIP=semgrep; git commit -m x",
@@ -252,6 +258,10 @@ BLOCKED = [
 ]
 
 ALLOWED = [
+    "git checkout-index -a",
+    "git checkout-index -f README.md",
+    "git read-tree -m -u HEAD main",
+    "git read-tree --reset HEAD",
     "git status>/dev/null",
     "git reset '--hard>notes'",
     r"git reset --hard\>notes",

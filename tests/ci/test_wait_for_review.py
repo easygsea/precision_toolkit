@@ -53,12 +53,13 @@ def snapshot(result: str = "SUCCESS", review: str = SHA, head: str = SHA) -> str
         ([snapshot("FAILURE", review="old")], "FINDINGS"),
         ([snapshot(head="new")], "HEAD_CHANGED"),
         ([snapshot("SKIPPED")], "BLOCKED"),
-        ([snapshot(""), snapshot("")], "WAITING"),
+        ([snapshot("")] * 3, "WAITING"),
+        ([snapshot(""), snapshot(""), snapshot()], "INSPECT"),
         (
-            [snapshot().replace("copilot-pull-request-reviewer", "someone")] * 2,
+            [snapshot().replace("copilot-pull-request-reviewer", "someone")] * 3,
             "WAITING",
         ),
-        ([snapshot().replace("workflowName", "other")] * 2, "WAITING"),
+        ([snapshot().replace("workflowName", "other")] * 3, "WAITING"),
     ],
 )
 def test_wait(responses: list[str], expected: str) -> None:
@@ -69,11 +70,11 @@ def test_wait(responses: list[str], expected: str) -> None:
     ):
         assert WATCH["wait"](8, SHA, minutes=2) == expected
         assert read.call_count == len(responses)
-        assert sleep.call_count == (2 if expected == "WAITING" else len(responses) - 1)
+        assert sleep.call_count == len(responses) - 1
 
 
 def test_request_time_counts_against_budget() -> None:
-    """Slow requests shorten the next sleep and never cause a late poll."""
+    """Slow requests shorten the next sleep, and the last poll ends by the deadline."""
     now = 0.0
 
     def advance(seconds: float) -> None:
@@ -90,18 +91,22 @@ def test_request_time_counts_against_budget() -> None:
         patch("subprocess.check_output", side_effect=pending) as read,
     ):
         assert WATCH["wait"](8, SHA, minutes=2) == "WAITING"
-        assert read.call_count == 2
-        assert now == 120
+        assert read.call_count == 3
+        assert now == 105
 
 
 def test_late_poll_uses_remaining_budget() -> None:
     """A delayed wakeup leaves only five seconds for the final request."""
     with (
-        patch("time.monotonic", side_effect=[0, 0, 15, 115, 120]),
+        patch("time.monotonic", side_effect=[0, 0, 0, 15, 60, 75, 115, 120]),
         patch("time.sleep"),
         patch(
             "subprocess.check_output",
-            side_effect=[snapshot(""), subprocess.TimeoutExpired("gh", 5)],
+            side_effect=[
+                snapshot(""),
+                snapshot(""),
+                subprocess.TimeoutExpired("gh", 5),
+            ],
         ) as read,
     ):
         assert WATCH["wait"](8, SHA, minutes=2) == "WAITING"
@@ -117,3 +122,32 @@ def test_zero_minutes_reads_once() -> None:
         assert WATCH["wait"](8, SHA, minutes=0) == "WAITING"
         read.assert_called_once()
         sleep.assert_not_called()
+
+
+def with_rerun(first: str, second: str, rerun_status: str = "COMPLETED") -> dict:
+    """Return a snapshot whose workflow-tests job ran twice for the same commit."""
+    pr = json.loads(snapshot())
+    jobs = pr["statusCheckRollup"]
+    jobs[1].update(conclusion=first, completedAt="2026-12-12T10:00:00Z")
+    jobs.append(
+        {
+            **jobs[1],
+            "status": rerun_status,
+            "conclusion": second if rerun_status == "COMPLETED" else "",
+            "completedAt": "2026-12-12T11:00:00Z",
+        }
+    )
+    return pr
+
+
+@pytest.mark.parametrize(
+    ("pr", "expected"),
+    [
+        (with_rerun("FAILURE", "SUCCESS"), "INSPECT"),
+        (with_rerun("SUCCESS", "FAILURE"), "FINDINGS"),
+        (with_rerun("SUCCESS", "", rerun_status="IN_PROGRESS"), "WAITING"),
+    ],
+)
+def test_repeated_runs_use_the_latest(pr: dict, expected: str) -> None:
+    """A manual or repeated Check run is evidence, not a reason to stop."""
+    assert WATCH["assess"](pr, SHA) == expected

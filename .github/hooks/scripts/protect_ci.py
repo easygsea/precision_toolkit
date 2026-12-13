@@ -118,6 +118,25 @@ GIT_WRITES = {
     "apply",
     "am",
 }
+# git apply options that only report on a patch, unless --apply is also given, and git
+# am options that apply no patch.
+GIT_APPLY_REPORTS = {"--check", "--stat", "--numstat", "--summary"}
+GIT_AM_SAFE = {"--abort", "--quit", "--show-current-patch"}
+# Archivers that extract the members an archive names, below a destination directory.
+TARS = {"tar", "gtar", "bsdtar"}
+SEVEN_ZIPS = {"7z", "7za", "7zz"}
+# unzip options that list, test or print members instead of extracting them.
+UNZIP_READ_LETTERS = set("clptvzZ")
+# Extractors that write absolute member names as they are, anywhere on disk, with the
+# short option letter and the long option that select extraction.
+ABSOLUTE_EXTRACTORS = {"cpio": ("i", "--extract"), "pax": ("r", "")}
+SHORT_CLUSTER = re.compile(r"^-[A-Za-z]+$")
+# Options of xargs and parallel that take the next word as their value.
+FEEDER_VALUE_OPTIONS = {
+    "-a", "-d", "-E", "-I", "-j", "-L", "-n", "-P", "-s", "-S", "--arg-file",
+    "--delimiter", "--jobs", "--max-args", "--max-procs", "--sshlogin",
+}  # fmt: skip
+FIND_RUNNERS = {"-exec", "-execdir", "-ok", "-okdir"}
 GIT_VALUE_OPTIONS = {
     "-C",
     "--git-dir",
@@ -200,6 +219,11 @@ WRAPPED = (
     "command runs another command through a wrapper whose options the hook does not"
     " know, near protected CI files. Run it without the wrapper; CI changes must be"
     " made by a human."
+)
+UNNAMED_WRITES = (
+    "command writes the files a patch or archive names, into a directory that holds"
+    " protected CI files or one the hook cannot work out. Extract or apply outside"
+    " the repository, or edit the files directly; CI changes must be made by a human."
 )
 DATA_FLOW = (
     "command receives protected CI paths through a pipe or command substitution and"
@@ -567,6 +591,7 @@ class Checker:
         )
         strict = names or self.powershell_near
         if not (strict or near or data_flow):
+            self.check_unnamed_writes(words)
             return
         if strict and writes and self.writes_protected(words):
             deny(f"BLOCKED: {WRITES}")
@@ -598,6 +623,171 @@ class Checker:
                 deny(f"BLOCKED: {MODIFIES}")
         elif near and self.destructive(cmd):
             deny(f"BLOCKED: {MODIFIES_ANCESTOR}")
+
+    def check_unnamed_writes(self, words: list[str]) -> None:
+        """Deny a command naming no protected path that writes paths a file names.
+
+        A patch or archive names the files it writes, so the line need not.
+        """
+        at = command_index(words)
+        cmd = unwrap(words[at:]) if at < len(words) else []
+        if not cmd:
+            return
+        nested = nested_command(cmd)
+        if nested is not None:
+            # A cd in the nested shell does not move the commands after it.
+            cwd = self.cwd
+            self.check_command(nested)
+            self.cwd = cwd
+            return
+        runs = argument_commands(self.fold(basename(cmd[0])), cmd[1:]) or [cmd]
+        if any(self.writes_unnamed(run) for run in runs):
+            deny(f"BLOCKED: {UNNAMED_WRITES}")
+
+    def writes_unnamed(self, cmd: list[str]) -> bool:
+        """Return whether a command may write protected paths a patch or archive names.
+
+        git apply and git am write in the repository unless they only report. Other
+        tools write below a destination directory, by default the working directory.
+        """
+        name, args = self.fold(basename(cmd[0])), cmd[1:]
+        if name == "git":
+            sub = git_subcommand(args)
+            rest = args[git_subcommand_index(args) + 1 :]
+            if sub == "apply":
+                return "--apply" in rest or not GIT_APPLY_REPORTS.intersection(rest)
+            if sub == "am":
+                return not any(arg.split("=")[0] in GIT_AM_SAFE for arg in rest)
+            return False
+        if name == "uv":
+            inner = uv_run_command(args)
+            return bool(inner) and self.writes_unnamed(inner)
+        destinations = extract_destinations(name, args)
+        return destinations is not None and any(
+            self.unsafe_destination(path) for path in destinations
+        )
+
+    def unsafe_destination(self, word: str) -> bool:
+        """Return whether a directory may be, hold or lie in a protected path.
+
+        A directory the hook cannot work out counts as unsafe.
+        """
+        if self.holds_repo(word) or GLOB_CHARS.search(word) or BRACE.search(word):
+            return True
+        path = self.absolute(word)
+        if path is None:
+            return True
+        root = self.fold(REPO_ROOT) + "/"
+        if not self.fold(path + "/").startswith(root):
+            return False
+        inside = path[len(root) :]
+        return self.names(inside) or self.names(inside, ancestor=True)
+
+
+def extract_destinations(name: str, args: list[str]) -> list[str] | None:
+    """Return the directories an extracting or patching command writes below.
+
+    Returns:
+        None when the command does not extract or patch, else its destinations. "/"
+        stands for anywhere, for members with absolute or parent-directory names.
+    """
+    words = without_redirects(args)
+    destinations: list[str] = []
+    if name in TARS:
+        first = words[0] if words and not words[0].startswith("-") else ""
+        extract, anywhere = "x" in first, "P" in first
+        i = 1 if first else 0
+        while i < len(words):
+            word = words[i]
+            if word in ("-C", "--directory"):
+                destinations.append(words[i + 1] if i + 1 < len(words) else "")
+                i += 1
+            elif word.startswith("--directory="):
+                destinations.append(word.partition("=")[2])
+            elif word in ("--extract", "--get"):
+                extract = True
+            elif word == "--absolute-names":
+                anywhere = True
+            elif word.startswith("-C"):
+                destinations.append(word[2:])
+            elif SHORT_CLUSTER.match(word):
+                extract = extract or "x" in word
+                anywhere = anywhere or "P" in word
+            i += 1
+        if not extract:
+            return None
+        return ["/"] if anywhere else destinations or ["."]
+    if name == "unzip":
+        i = 0
+        while i < len(words):
+            word = words[i]
+            if word == "-d":
+                destinations.append(words[i + 1] if i + 1 < len(words) else "")
+                i += 1
+            elif word.startswith("-d"):
+                destinations.append(word[2:])
+            elif word.startswith("-") and not word.startswith("--"):
+                if UNZIP_READ_LETTERS.intersection(word[1:]):
+                    return None
+                if ":" in word:
+                    return ["/"]
+            i += 1
+        return destinations or ["."]
+    if name in SEVEN_ZIPS:
+        operands = [word for word in words if not word.startswith("-")]
+        if operands[:1] not in (["x"], ["e"]):
+            return None
+        destinations = [word[2:] for word in words if word.startswith("-o")]
+        return destinations or ["."]
+    if name == "patch":
+        if any(word in ("--dry-run", "--check", "-C") for word in words):
+            return None
+        i = 0
+        while i < len(words):
+            word = words[i]
+            if word in ("-d", "--directory"):
+                destinations.append(words[i + 1] if i + 1 < len(words) else "")
+                i += 1
+            elif word.startswith("--directory="):
+                destinations.append(word.partition("=")[2])
+            elif word.startswith("-d"):
+                destinations.append(word[2:])
+            i += 1
+        return destinations or ["."]
+    if name in ABSOLUTE_EXTRACTORS:
+        letter, long = ABSOLUTE_EXTRACTORS[name]
+        if any(
+            word == long or (SHORT_CLUSTER.match(word) and letter in word)
+            for word in words
+        ):
+            return ["/"]
+    return None
+
+
+def argument_commands(name: str, args: list[str]) -> list[list[str]]:
+    """Return the commands that xargs, parallel or find -exec run, else none."""
+    if name == "find":
+        return [args[k + 1 :] for k, arg in enumerate(args[:-1]) if arg in FIND_RUNNERS]
+    if name not in ("xargs", "parallel"):
+        return []
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in FEEDER_VALUE_OPTIONS else 1
+    return [args[i:]] if i < len(args) else []
+
+
+def without_redirects(words: list[str]) -> list[str]:
+    """Return words without redirections and the targets given after them."""
+    kept, i = [], 0
+    while i < len(words):
+        if REDIRECT_WITH_TARGET.match(words[i]):
+            i += 2
+        elif REDIRECT.match(words[i]):
+            i += 1
+        else:
+            kept.append(words[i])
+            i += 1
+    return kept
 
 
 def normalize(text: str) -> str:
