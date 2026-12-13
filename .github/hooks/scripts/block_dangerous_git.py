@@ -8,12 +8,14 @@ skip Git hooks. Prints nothing to allow the command. Run through
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from shell_words import (
+    SHELLS,
     basename,
     command_index,
     deny,
@@ -27,13 +29,30 @@ from shell_words import (
 # Global options of git that take a value.
 GIT_VALUE_OPTIONS = {
     "-C",
-    "-c",
     "--git-dir",
     "--work-tree",
     "--namespace",
     "--exec-path",
 }
 PATHSPEC_ALL = {".", "./", ":/", "*", ":"}
+# Configuration that can point Git at other hooks, or none: core.hooksPath, or a file
+# included with include.path or includeIf.<condition>.path that may set it.
+HOOK_CONFIG = re.compile(
+    r"core\.hookspath|include\.path|includeif\..*\.path", re.IGNORECASE
+)
+# Environment variables that set configuration for every Git command that sees them.
+CONFIG_ENV = re.compile(r"^GIT_CONFIG_(PARAMETERS|KEY_[0-9]+)=")
+# git config options and subcommands that only read.
+CONFIG_READS = {
+    "--get",
+    "--get-all",
+    "--get-regexp",
+    "--get-urlmatch",
+    "-l",
+    "--list",
+    "get",
+    "list",
+}
 # Command words that run the command that follows them, so that any later word may be
 # the command that runs.
 WRAPPERS = {
@@ -83,11 +102,38 @@ def short_flags_include(token: str, flag: str, stop: str = "") -> bool:
     return False
 
 
+def check_config(entry: str) -> None:
+    """Raise Blocked when a ``-c`` or ``--config-env`` entry may change Git hooks."""
+    if HOOK_CONFIG.fullmatch(entry.split("=", 1)[0].strip()):
+        raise Blocked("overrides the Git hooks configuration")
+
+
+def check_git_config(args: list[str]) -> None:
+    """Raise Blocked when ``git config`` with these arguments may change Git hooks."""
+    if not any(HOOK_CONFIG.fullmatch(arg) for arg in args):
+        return
+    operands = [arg for arg in args if not arg.startswith("-")]
+    if any(arg in CONFIG_READS for arg in args) or (
+        len(operands) == 1 and len(operands) == len(args)
+    ):
+        return
+    raise Blocked("changes the Git hooks configuration")
+
+
 def check_git(args: list[str]) -> None:
     """Raise Blocked when ``git`` with these arguments is destructive."""
     i = 0
     while i < len(args):
-        if args[i] in GIT_VALUE_OPTIONS:
+        if args[i] in ("-c", "--config-env"):
+            check_config(args[i + 1] if i + 1 < len(args) else "")
+            i += 2
+        elif args[i].startswith("--config-env="):
+            check_config(args[i][len("--config-env=") :])
+            i += 1
+        elif args[i].startswith("-c"):
+            check_config(args[i][2:])
+            i += 1
+        elif args[i] in GIT_VALUE_OPTIONS:
             i += 2
         elif args[i].startswith("-"):
             i += 1
@@ -96,6 +142,8 @@ def check_git(args: list[str]) -> None:
     if i >= len(args):
         return
     sub, rest = args[i], args[i + 1 :]
+    if sub == "config":
+        check_git_config(rest)
 
     staged = worktree = all_paths = delete = force = hard = skip_next = False
     for token in rest:
@@ -159,6 +207,9 @@ def check_words(words: list[str], expand: bool = True) -> None:
     After a wrapper every later word is checked as a command word, and a word holding
     blanks as a command line, unless ``expand`` is false.
     """
+    for word in words:
+        if CONFIG_ENV.match(word) and HOOK_CONFIG.search(word.split("=", 1)[1]):
+            raise Blocked("overrides the Git hooks configuration")
     at = command_index(words)
     if at >= len(words):
         return
@@ -181,6 +232,9 @@ def check_command(line: str) -> None:
         words = words_of(command.text)
         if words:
             check_words(words)
+        # A here-document is data, unless a shell reads it and runs it as commands.
+        if command.heredoc and any(basename(word) in SHELLS for word in words):
+            check_command(command.heredoc)
 
 
 def main() -> None:

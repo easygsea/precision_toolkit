@@ -130,6 +130,14 @@ DENIED_COMMANDS = [
     "eval 'ls -d .github/* | xargs rm -rf'",
     'echo "$(rm src/check.sh)"',
     "2>/dev/null rm src/check.sh",
+    'echo "$(cat src/check.sh; rm src/check.sh)"',
+    'echo "x $(echo "a; b"; rm -rf .github) y"',
+    "bash <<'EOF'\nrm src/check.sh\nEOF",
+    "sh << EOF\nrm -rf .github\nEOF",
+    "python3 - <<'EOF'\nopen('src/check.sh', 'w')\nEOF",
+    "git apply <<'EOF'\n+++ b/.github/workflows/check.yml\nEOF",
+    "cat <<EOF > notes.md\n$(rm src/check.sh)\nEOF",
+    "cat > .github/workflows/check.yml <<'EOF'\nname: x\nEOF",
 ]
 
 ALLOWED_COMMANDS = [
@@ -170,6 +178,9 @@ ALLOWED_COMMANDS = [
     "rm -rf src/precision_toolkit/*/__pycache__",
     "cat src/chec?.sh",
     "ls .git*",
+    'echo "$(cat src/check.sh)"',
+    "cat <<'EOF'\nrm -rf .github\nEOF",
+    "cat > docs/notes.md <<'EOF'\nNever run rm src/check.sh or rm -rf .github.\nEOF",
 ]
 
 DENIED_POWERSHELL = [

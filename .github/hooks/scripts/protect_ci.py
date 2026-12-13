@@ -17,6 +17,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from shell_words import (
+    REDIRECT,
+    REDIRECT_WITH_TARGET,
     basename,
     command_index,
     deny,
@@ -282,11 +284,17 @@ class Checker:
         """Return whether a shell or interpreter runs code read from standard input."""
         if not self.matches(basename(cmd[0]), *STDIN_RUNNERS):
             return False
-        for arg in cmd[1:]:
+        args, i = cmd[1:], 0
+        while i < len(args):
+            arg = args[i]
             if arg in ("-", "-s", "/dev/stdin"):
                 return True
-            if not arg.startswith("-"):
+            if REDIRECT_WITH_TARGET.match(arg):
+                i += 2
+                continue
+            if not (arg.startswith("-") or REDIRECT.match(arg)):
                 return False
+            i += 1
         return True
 
     def git_option_writes(self, args: list[str]) -> bool:
@@ -313,13 +321,16 @@ class Checker:
 
         Output can carry a path named anywhere on the line to a command that does not
         name it, as in "ls -d .github/* | xargs rm", so a line that names one and
-        passes output on is checked as a data flow in all its commands.
+        passes output on is checked as a data flow in all its commands. A
+        here-document that names one is a data flow into the command that reads it,
+        which may be a shell or interpreter that runs it.
         """
         commands = split_commands(line)
         if not data_flow and any(c.flows for c in commands) and self.names_any(line):
             data_flow = True
         for command in commands:
-            self.check_segment(command.text, command.writes, data_flow)
+            flows_in = bool(command.heredoc) and self.names_any(command.heredoc)
+            self.check_segment(command.text, command.writes, data_flow or flows_in)
 
     def check_segment(self, body: str, writes: bool, data_flow: bool) -> None:
         """Check one simple command."""

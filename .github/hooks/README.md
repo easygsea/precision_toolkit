@@ -9,12 +9,18 @@ execute, and both use the same response.
 Each hook is a bash shim that runs a Python script beside it, and both scripts parse
 shell commands with the shared [`shell_words.py`](./scripts/shell_words.py). The script
 joins backslash-newline continuations, splits the command into simple commands on
-unquoted `;`, `&`, `|`, parentheses, backticks and newlines (and on `$(...)` inside
-double quotes, where it still runs), and finds each `git` in command position: first on
-its command, after a wrapper such as `sudo`, `env` or `xargs`, by a full path, or inside
-`sh -c` and `eval`, with global options such as `-C` and `-c`. A quoted separator, as in
+unquoted `;`, `&`, `|`, parentheses and newlines, and reads each command substitution
+(`$(...)`, backticks, `<(...)`) as commands of its own with their own quoting, also
+inside double quotes and unquoted here-documents, where substitutions still run. It then
+finds each `git` in command position: first on its command, after a wrapper such as
+`sudo`, `env` or `xargs`, by a full path, or inside `sh -c` and `eval`, with global
+options such as `-C` and `-c`. A quoted separator, as in
 `git commit -m 'a; b' --no-verify`, does not split the command, and an argument such as
-the `git` in `echo git push` is not a Git call. It blocks these operations:
+the `git` in `echo git push` is not a Git call. A here-document body is data, so
+`cat <<'EOF'` or `git commit -F - <<'EOF'` may contain the text `git push`, unless a
+shell reads it, as in `bash <<'EOF'`, when its lines are checked as commands. When the
+hook cannot find the end of a here-document, as with the `<<` in `let x=1<<2`, it checks
+every line as commands instead. It blocks these operations:
 
 - `git push`, including forced pushes.
 - `git reset --hard`.
@@ -23,6 +29,10 @@ the `git` in `echo git push` is not a Git call. It blocks these operations:
 - `git checkout` of `.`, `:/` or `*`, and `git checkout -f`.
 - `git restore` of `.`, `:/` or `*`, unless it only unstages (`--staged`).
 - `--no-verify` on any Git command, and `git commit -n`.
+- Configuration that can disable or replace Git hooks: `core.hooksPath`, `include.path`
+  or `includeIf.<condition>.path`, set with `git -c` (attached or not), `--config-env`,
+  `git config` (reading it is allowed), or the `GIT_CONFIG_PARAMETERS` and
+  `GIT_CONFIG_KEY_<n>` environment variables.
 - `git stash clear` and `git stash drop`.
 
 Normal inspection commands such as `git status`, `git diff`, and `git log`, as well as
@@ -60,11 +70,12 @@ status 0, any edit to the paths listed in [`CODEOWNERS`](../CODEOWNERS). Paths a
 normalized first, so `.github/./workflows`, `src/../src/check.sh` and `a//b` count as
 the paths they name, and a protected directory counts with or without a trailing slash.
 
-Shell commands are split on unquoted `;`, `&`, `|`, parentheses, backticks and newlines
-after backslash-newline continuations are joined; `bash -c`, `sh -c` and `eval` strings
-are checked the same way. A command that names a protected path is allowed only if it
-reads it (`cat`, `grep`, `ls`, `git diff` and similar, with no output redirection to a
-file or command substitution) or runs it (`src/check.sh`, `bash src/check.sh`,
+Shell commands are split as the Git safety hook splits them, after backslash-newline
+continuations are joined, so a command substitution is checked as a command even inside
+double quotes; `bash -c`, `sh -c` and `eval` strings are checked the same way. A command
+that names a protected path is allowed only if it reads it (`cat`, `grep`, `ls`,
+`git diff` and similar, with no output redirection to a file or command substitution) or
+runs it (`src/check.sh`, `bash src/check.sh`,
 `uv run python .github/scripts/check_pr_body.py`); anything else, including interpreter
 code such as `python3 -c`, is denied. Reader options that write a file or run a program
 are denied too: `git --output`, `git -c`, `xxd` with an output file, `tree -o`,
@@ -80,7 +91,10 @@ names a protected path or one of those directories and also has an unquoted pipe
 command substitution, every command on it that may change files (`xargs`, `rm`, `sed`,
 `awk` and the others above, except `tee`, which writes only the files it names) or that
 runs code from standard input (`sh`, `python3` with no script) is denied. Run such a
-command on its own line instead.
+command on its own line instead. A here-document whose body names a protected path or
+one of those directories is checked the same way, as input to the command that reads it:
+`cat > notes.md <<'EOF'` may mention `rm src/check.sh`, but `bash <<'EOF'`,
+`python3 - <<'EOF'` or `git apply <<'EOF'` with such a body is denied.
 
 PowerShell commands are matched case-insensitively, with `\` read as `/`. Because the
 hook has no list of destructive cmdlets, once a PowerShell command line names a
