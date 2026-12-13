@@ -149,10 +149,11 @@ def test_skipped_tests_are_counted_with_hook_skips(tmp_path: Path) -> None:
 @pytest.mark.parametrize("env", [{}, {"CI": "true"}, {"PT_CHECK_VERBOSE": "1"}])
 def test_only_png_mismatches_warn(tmp_path: Path, env: dict[str, str]) -> None:
     """PNG checksum mismatches alone are a warning, and the check exits 0."""
-    result = run_check(tmp_path, failing_report=junit(PNG_MISMATCH), env=env)
+    report = junit(PNG_MISMATCH, '<testcase name="other"><skipped/></testcase>')
+    result = run_check(tmp_path, failing_report=report, env=env)
 
     assert result.returncode == 0, result.stdout
-    assert "Summary: 0 failed, 1 warned, 0 skipped" in result.stdout
+    assert "Summary: 0 failed, 1 warned, 1 skipped" in result.stdout
     assert ("FAILED tests/" in result.stdout) == bool(env)
 
 
@@ -164,6 +165,7 @@ def test_only_png_mismatches_warn(tmp_path: Path, env: dict[str, str]) -> None:
         (junit(PNG_MISMATCH.replace("b.png", "metrics.csv")), {}),
         (junit(PNG_MISMATCH, SETUP_ERROR), {}),
         ("", {}),
+        ("<testsuites>", {"FAKE_PYTEST_EXIT": "0"}),
         (junit(PNG_MISMATCH), {"PT_STRICT_PLOTS": "1"}),
         (junit(PNG_MISMATCH), {"FAKE_PYTEST_EXIT": "2"}),
     ],
@@ -173,6 +175,7 @@ def test_only_png_mismatches_warn(tmp_path: Path, env: dict[str, str]) -> None:
         "CSV checksum mismatch",
         "PNG mismatch plus a setup error",
         "empty report after a pytest crash",
+        "malformed report after successful pytest",
         "PNG mismatch with PT_STRICT_PLOTS=1",
         "PNG mismatch in an interrupted run",
     ],
@@ -190,8 +193,12 @@ def test_other_test_failures_fail(
 
 @pytest.mark.parametrize(
     ("args", "with_uv", "exit_code", "message"),
-    [(("--fast",), True, 2, "usage:"), ((), False, 1, "uv is required")],
-    ids=["unknown argument", "missing uv"],
+    [
+        (("--fast",), True, 2, "usage:"),
+        (("--quick", "--fast"), True, 2, "usage:"),
+        ((), False, 1, "uv is required"),
+    ],
+    ids=["unknown argument", "extra argument", "missing uv"],
 )
 def test_usage_errors_stop_before_any_step(
     tmp_path: Path, args: tuple[str, ...], with_uv: bool, exit_code: int, message: str

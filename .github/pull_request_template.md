@@ -11,8 +11,8 @@ file tree, Mermaid, or a diff of one of these. -->
 
 ## Merge Danger
 
-<!-- Two-way doors are cheap to roll back; destructive or hard-to-reverse changes are
-one-way. -->
+<!-- Use only "one-way" or "two-way" on the Door line. Choose one-way for destructive
+or hard-to-reverse changes. Describe the blast radius on the same line as its label. -->
 
 **Door:** two-way
 
@@ -21,7 +21,8 @@ one-way. -->
 ## Risk Assessment
 
 <!-- Give each material risk one numbered heading and one matching summary row.
-Keep the column headers in the order shown. Describe the failure mode and its controls.
+Keep the column names and order shown. Describe the failure mode and its controls
+under each risk heading, separately from the summary table.
 Score Severity, Probability and Detectability from 1 to 4 and justify each score.
 Higher Detectability means harder to detect. Risk score = Severity * (Probability +
 Detectability): 20-32 High Risk, 8-19 Medium Risk, 2-7 Low Risk. Revalidation, lowest

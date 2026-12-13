@@ -3,6 +3,7 @@
 import ast
 import re
 import tomllib
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -16,15 +17,12 @@ NEXTFLOW_SOURCES = sorted(
     + list(REPO_ROOT.glob("modules/*/main.nf"))
 )
 PROCESS_SOURCES = sorted(REPO_ROOT.glob("modules/*/main.nf"))
-BLOCK = re.DOTALL | re.MULTILINE
+MANUALS = [REPO_ROOT / "README.md", *REPO_ROOT.glob("docs/workflows/*.md")]
+with (REPO_ROOT / "pyproject.toml").open("rb") as handle:
+    SCRIPTS = tomllib.load(handle)["project"]["scripts"]
 
 
-def _console_scripts() -> dict[str, str]:
-    """Return ``[project.scripts]`` from ``pyproject.toml``."""
-    with (REPO_ROOT / "pyproject.toml").open("rb") as handle:
-        return tomllib.load(handle)["project"]["scripts"]
-
-
+@cache
 def _read(path: Path) -> str:
     """Return the UTF-8 text of ``path``."""
     return path.read_text(encoding="utf-8")
@@ -41,6 +39,7 @@ def _params() -> list[str]:
     return re.findall(r"^ {4}(\w+)\s*[={]", block.group(1), re.MULTILINE)
 
 
+@cache
 def _help_message() -> str:
     """Return the body of ``helpMessage()`` in ``main.nf``."""
     body = re.search(
@@ -75,7 +74,7 @@ def test_cli_module_is_registered_as_kebab_case_script(module: Path) -> None:
     """Each CLI module is a ``[project.scripts]`` entry named in kebab-case."""
     name = module.stem.replace("_", "-")
     target = f"precision_toolkit.cli.{module.stem}:main"
-    assert _console_scripts().get(name) == target, (
+    assert SCRIPTS.get(name) == target, (
         f'add `{name} = "{target}"` to [project.scripts] in pyproject.toml, '
         "then run `uv lock`"
     )
@@ -83,7 +82,7 @@ def test_cli_module_is_registered_as_kebab_case_script(module: Path) -> None:
 
 def test_console_scripts_point_at_cli_modules() -> None:
     """Every package console script targets ``main`` in a ``cli`` module."""
-    for name, target in _console_scripts().items():
+    for name, target in SCRIPTS.items():
         if not target.startswith("precision_toolkit."):
             continue
         module = target.removeprefix("precision_toolkit.cli.").removesuffix(":main")
@@ -93,12 +92,12 @@ def test_console_scripts_point_at_cli_modules() -> None:
         assert module.replace("_", "-") == name, f"{name}: name must match {module}"
 
 
-@pytest.mark.parametrize("script", sorted(_console_scripts()))
+@pytest.mark.parametrize("script", sorted(SCRIPTS))
 def test_user_facing_script_is_documented(script: str) -> None:
     """Scripts not called by a Nextflow process appear in the README and a manual."""
     if any(script in _read(path) for path in PROCESS_SOURCES):
         return
-    vendored = _console_scripts()[script].startswith("third_party.")
+    vendored = SCRIPTS[script].startswith("third_party.")
     manual = "docs/third_party" if vendored else "docs/standalone_utilities"
     for doc in ("README.md", f"{manual}/README.md"):
         assert script in _read(REPO_ROOT / doc), f"document `{script}` in {doc}"
@@ -122,7 +121,6 @@ def test_param_is_in_help_message_and_manual(param: str) -> None:
     assert re.search(rf"{re.escape(flag)}\b", _help_message()), (
         f"describe {flag} in helpMessage() in main.nf"
     )
-    manuals = [REPO_ROOT / "README.md", *REPO_ROOT.glob("docs/workflows/*.md")]
-    assert any(re.search(rf"{re.escape(flag)}\b", _read(m)) for m in manuals), (
+    assert any(re.search(rf"{re.escape(flag)}\b", _read(m)) for m in MANUALS), (
         f"document {flag} in README.md or the matching docs/workflows/*.md"
     )

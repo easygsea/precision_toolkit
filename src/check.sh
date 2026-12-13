@@ -1,108 +1,74 @@
 #!/usr/bin/env bash
 set -uo pipefail
-MODE="default"
-case "${1:-}" in
-"") ;;
---quick) MODE="quick" ;;
-*)
+if [[ $# -gt 1 || (${1:-} != "" && $1 != --quick) ]]; then
   echo "usage: $0 [--quick]" >&2
   exit 2
-  ;;
-esac
+fi
 cd "$(dirname "$0")/.." || exit 1
+if ! command -v uv >/dev/null; then
+  echo "uv is required: https://docs.astral.sh/uv/" >&2
+  exit 1
+fi
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
 FAILED=()
 WARNED=()
 SKIPPED=()
 SKIPPED_TESTS=0
-have() { command -v "$1" >/dev/null 2>&1; }
-TAIL_LINES="${PT_CHECK_TAIL:-20}"
-show_log() {
-  if [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]]; then
-    cat "$1"
-  else
-    echo "--- last ${TAIL_LINES} lines (PT_CHECK_VERBOSE=1 for all) ---"
-    tail -n "${TAIL_LINES}" "$1"
-  fi
-}
-run_pre_commit() {
-  local name="pre-commit" log line status=0
-  log="$(mktemp)"
-  echo "==> ${name}"
-  uv run --locked pre-commit run --all-files --color never >"${log}" 2>&1 || status=$?
-  local explicit_skip='^(.*[^.])\.+Skipped$'
-  while IFS= read -r line; do
-    if [[ "$line" =~ ${explicit_skip} ]]; then
-      skip_step "${BASH_REMATCH[1]}" "SKIP=${SKIP:-}"
-    fi
-  done <"${log}"
-  if [[ ${status} -eq 0 ]]; then
-    [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]] && cat "${log}"
-    echo "PASS ${name}"
-  else
-    show_log "${log}"
-    echo "--- failed hooks ---"
-    grep -E 'Failed$' "${log}"
-    echo "FAIL ${name}"
-    FAILED+=("${name}")
-  fi
-  rm -f "${log}"
-}
-skip_step() {
-  echo "SKIP $1 ($2)"
-  SKIPPED+=("$1")
-}
-only_png_checksum_failures() {
-  uv run --locked python .github/scripts/check_summary.py png-only "$1"
-}
-run_pytest_step() {
-  local name="$1"
+
+run_step() {
+  local name="$1" status=0 log="$tmp/check.log" junit="$tmp/$1.xml"
+  local line stats skipped kind="" explicit_skip='^(.*[^.])\.+Skipped$'
   shift
-  local log junit skipped status=0
-  log="$(mktemp)"
-  junit="$(mktemp)"
-  echo "==> ${name}"
-  "$@" --junit-xml="${junit}" >"${log}" 2>&1 || status=$?
-  if [[ -s "${junit}" || ${status} -eq 0 ]]; then
-    if skipped=$(uv run --locked python .github/scripts/check_summary.py skipped "${junit}"); then
-      if [[ ${skipped} -gt 0 ]]; then
-        echo "SKIP ${name} (${skipped} tests skipped)"
+  echo "==> $name"
+  if [[ $name == pre-commit ]]; then
+    uv run --locked pre-commit run --all-files --color never >"$log" 2>&1 || status=$?
+    while IFS= read -r line; do
+      if [[ $line =~ $explicit_skip ]]; then
+        echo "SKIP ${BASH_REMATCH[1]} (SKIP=${SKIP:-})"
+        SKIPPED+=("${BASH_REMATCH[1]}")
+      fi
+    done <"$log"
+  else
+    uv run --locked pytest "$@" --junit-xml="$junit" >"$log" 2>&1 || status=$?
+    if stats=$(uv run --locked python .github/scripts/check_summary.py stats "$junit"); then
+      read -r skipped kind <<<"$stats"
+      if ((skipped > 0)); then
+        echo "SKIP $name ($skipped tests skipped)"
         SKIPPED_TESTS=$((SKIPPED_TESTS + skipped))
       fi
     else
-      echo "Could not read the JUnit report for ${name}" >&2
       status=2
     fi
   fi
-  if [[ ${status} -eq 0 ]]; then
-    [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]] && cat "${log}"
-    echo "PASS ${name}"
-  elif [[ ${status} -eq 1 && "${PT_STRICT_PLOTS:-0}" != "1" ]] &&
-    only_png_checksum_failures "${junit}"; then
-    if [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]]; then
-      cat "${log}"
-    elif [[ "${CI:-}" == "true" ]]; then
-      grep '^FAILED' "${log}"
-    fi
-    echo "WARN ${name} (only PNG checksum mismatches; expected outside the release container)"
-    WARNED+=("${name}")
+
+  local verbose=${PT_CHECK_VERBOSE:-0} tail_lines=${PT_CHECK_TAIL:-20}
+  [[ $verbose == 1 ]] && cat "$log"
+  if ((status == 0)); then
+    echo "PASS $name"
+  elif [[ $status == 1 && $kind == png-only && ${PT_STRICT_PLOTS:-0} != 1 ]]; then
+    [[ $verbose != 1 && ${CI:-} == true ]] && grep '^FAILED' "$log"
+    echo "WARN $name (only PNG checksum mismatches; expected outside the release container)"
+    WARNED+=("$name")
   else
-    show_log "${log}"
-    echo "FAIL ${name}"
-    FAILED+=("${name}")
+    if [[ $verbose != 1 ]]; then
+      echo "--- last $tail_lines lines (PT_CHECK_VERBOSE=1 for all) ---"
+      tail -n "$tail_lines" "$log"
+    fi
+    [[ $name == pre-commit ]] && grep -E 'Failed$' "$log"
+    echo "FAIL $name"
+    FAILED+=("$name")
   fi
-  rm -f "${log}" "${junit}"
 }
-if ! have uv; then
-  echo "uv is required: https://docs.astral.sh/uv/" >&2
-  exit 1
-fi
-run_pre_commit
-if [[ "${MODE}" == "quick" ]]; then
-  run_pytest_step "unit tests" uv run --locked pytest tests/unit --no-cov -q --tb=short
+
+opts=(--no-cov -q --tb=short)
+run_step pre-commit
+if [[ ${1:-} == --quick ]]; then
+  run_step "unit tests" tests/unit "${opts[@]}"
 else
-  run_pytest_step "standalone and unit tests" uv run --locked pytest tests/standalone/ tests/unit/ --no-cov -q --tb=short
+  run_step "standalone and unit tests" tests/standalone/ tests/unit/ "${opts[@]}"
 fi
-run_pytest_step "CI safeguard tests" uv run --locked pytest tests/ci --no-cov -q --tb=short -n "${PT_CHECK_WORKERS:-4}"
+run_step "CI safeguard tests" tests/ci "${opts[@]}" -n "${PT_CHECK_WORKERS:-4}"
 echo
 echo "Summary: ${#FAILED[@]} failed, ${#WARNED[@]} warned, $((${#SKIPPED[@]} + SKIPPED_TESTS)) skipped"
 [[ ${#WARNED[@]} -gt 0 ]] && printf 'WARN: %s\n' "${WARNED[@]}"

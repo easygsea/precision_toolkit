@@ -7,7 +7,7 @@ and prepare the Copilot coding agent.
 | ---------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
 | [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests |
 | [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
-| [Copilot Setup Steps](copilot-setup-steps.yml) | Used by the Copilot coding agent; runs on its own changes | Install the toolchain the agent needs           |
+| [Copilot Setup Steps](copilot-setup-steps.yml) | Copilot session, workflow or setup action changes, manual | Install the toolchain the agent needs           |
 
 Supporting files:
 
@@ -49,13 +49,14 @@ Two jobs run on every pull request and on pushes to `main`:
   `src/run_workflow_tests.sh` under Apptainer. The JUnit reports are uploaded as the
   `workflow-test-results` artifact.
 
-Each job ends with a step that runs even after a failure and calls
-[`../scripts/check_summary.py`](../scripts/check_summary.py). It writes a short job
-summary (the `check.sh` status and failed-test lines, or the JUnit totals and failed
-tests) and emits up to ten annotations per step. `gh run view <run-id>` lists those
-annotations, so agents and reviewers can see what failed without downloading logs. A
-missing JUnit report or check log fails the summary step.
-`tests/ci/test_check_summary.py` covers the script.
+The [summary script](../scripts/check_summary.py) reads each local pytest report once in
+`stats` mode to count skips and identify PNG-only failures. A missing or malformed
+report fails the check. Both Check jobs also run summary steps after failures. These
+steps write a short job summary (the `check.sh` status and failed-test lines, or the
+JUnit totals and failed tests) and emit up to ten annotations per step.
+`gh run view <run-id>` lists those annotations, so agents and reviewers can see what
+failed without downloading logs. A missing JUnit report or check log fails the summary
+step. `tests/ci/test_check_summary.py` covers the script.
 
 Pushes to `main` populate the image caches, since pull request branches can restore
 caches saved from `main`. Branch rulesets and agent instructions refer to
@@ -70,17 +71,19 @@ maximum revalidation level. In the Issue section, use a closing keyword such as
 Write the reference as plain text outside inline code, fenced blocks and indented code
 blocks.
 
-Keep the blast radius on the same line as its label. Give each risk a unique number and
-use it once in a heading such as `### Risk 1:` and once in the summary table. The
-checker also recognizes `### Risk #1:`, `### **Risk** 1:`, `### __Risk 1__`,
-`### **Risk 1:**` and deeper headings such as `#### Risk 1:`. Describe the risk and its
-controls below the heading in prose or a populated table.
+Use exactly `**Door:** one-way` or `**Door:** two-way` on its own line. Keep the blast
+radius on the same line as its label. Give each risk a unique number and use it once in
+a heading such as `### Risk 1:` and once in the summary table. The checker also
+recognizes `### Risk #1:`, `### **Risk** 1:`, `### __Risk 1__`, `### **Risk 1:**` and
+deeper headings such as `#### Risk 1:`. Describe the risk and its controls below the
+heading in prose or a separate table. The risk summary table alone does not count as a
+description.
 
-Keep the risk summary columns in template order (Risk #, Severity, Probability,
-Detectability, Risk Level, Revalidation). The checker rejects reordered columns because
-swapping Severity and Probability can change the score. For every revalidation level
-except `None`, include a colon and the scope in the risk row. The maximum only needs the
-level. Escape a literal pipe as `\|` to keep it inside a cell. For example,
+Keep the template's column names and order. The checker also accepts the shorter
+headings `Risk Level` and `Revalidation`. It rejects reordered columns because swapping
+Severity and Probability can change the score. For every revalidation level except
+`None`, include a colon and the scope in the risk row. The maximum only needs the level.
+Escape a literal pipe as `\|` to keep it inside a cell. For example,
 `Informal Functional Testing: A \| B` fits in one revalidation cell.
 
 To check a draft saved as `BODY.md`, run
@@ -91,6 +94,6 @@ To check a draft saved as `BODY.md`, run
 GitHub runs the `copilot-setup-steps` job before the Copilot coding agent starts,
 provided the workflow is on the default branch. It installs `uv`, the project
 dependencies, the pinned `ty`, `bandit` and `semgrep` versions, Java and Nextflow,
-`shellcheck` and `shfmt`, and the `pre-commit` hooks. The workflow also runs when it is
-changed so that edits are validated. Keep its tool versions in step with `src/check.sh`
-and the setup action.
+`shellcheck` and `shfmt`, and the `pre-commit` hooks. Pushes and pull requests that
+change this workflow or the [shared setup action](../actions/setup-ci/action.yml) also
+run the setup job.

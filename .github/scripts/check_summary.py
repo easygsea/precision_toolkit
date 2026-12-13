@@ -6,10 +6,11 @@ workflow annotations, which ``gh run view <run-id>`` lists without downloading l
 Usage:
     python .github/scripts/check_summary.py junit REPORT.xml --summary PATH
     python .github/scripts/check_summary.py check-log CHECK.log --summary PATH
+    python .github/scripts/check_summary.py stats REPORT.xml
     python .github/scripts/check_summary.py png-only REPORT.xml
     python .github/scripts/check_summary.py skipped REPORT.xml
 
-``skipped`` prints the number of skipped test cases in the JUnit report.
+``skipped`` prints the skip count. Stats adds png-only or other for check.sh.
 ``png-only`` exits 0 when a pytest JUnit report failed only on PNG checksum
 mismatches, which are expected outside the release container, and 1 otherwise.
 A missing report exits 1.
@@ -58,15 +59,8 @@ def parse_junit(path: Path) -> tuple[int, list[tuple[str, str]], int]:
     return len(cases), failures, skipped
 
 
-def only_png_checksum_failures(path: Path) -> bool:
-    """Return whether every problem in a JUnit report is a PNG checksum mismatch.
-
-    Errors, such as fixture or collection errors, and failures of any other kind
-    disqualify the report, as does a report with no failures at all.
-    """
-    if not path.is_file():
-        return False
-    root = ET.parse(path).getroot()
+def only_png_checksum_failures(root: ET.Element) -> bool:
+    """Only PNG mismatches can be downgraded, never errors or empty reports."""
     failures = list(root.iter("failure"))
     if root.find(".//error") is not None or not failures:
         return False
@@ -119,16 +113,28 @@ def check_log_report(path: Path, title: str) -> tuple[str, list[str]]:
 def main() -> None:
     """Write the summary and print annotations."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("kind", choices=["junit", "check-log", "png-only", "skipped"])
+    parser.add_argument(
+        "kind", choices=["junit", "check-log", "stats", "png-only", "skipped"]
+    )
     parser.add_argument("report", type=Path)
     parser.add_argument("--summary", type=Path, help="Markdown file to append to")
     parser.add_argument("--title", help="Summary heading")
     args = parser.parse_args()
-    if args.kind == "skipped":
-        print(parse_junit(args.report)[2])
+    if args.kind in {"stats", "skipped", "png-only"}:
+        try:
+            root = ET.parse(args.report).getroot()
+        except (OSError, ET.ParseError) as error:
+            sys.exit(f"Could not read the JUnit report: {error}")
+        if args.kind == "png-only":
+            sys.exit(0 if only_png_checksum_failures(root) else 1)
+        skipped = sum(
+            case.find("skipped") is not None for case in root.iter("testcase")
+        )
+        if args.kind == "stats":
+            print(skipped, "png-only" if only_png_checksum_failures(root) else "other")
+        else:
+            print(skipped)
         return
-    if args.kind == "png-only":
-        sys.exit(0 if only_png_checksum_failures(args.report) else 1)
     junit = args.kind == "junit"
     title = args.title or ("Workflow tests" if junit else "check.sh")
     if not args.report.is_file():

@@ -389,19 +389,23 @@ explicitly skips via `SKIP`. Hooks with no matching files do not count toward th
 total.
 
 Workflow integration tests require Java, Nextflow, and Apptainer (see
-[Dependencies](#dependencies)). Before running them, update the existing `container`
-setting in [nextflow.config](./nextflow.config) to the absolute path of an Apptainer
-image built from the code you want to test. For example:
+[Dependencies](#dependencies)). To run the full suite against a local image on Linux,
+use the [same runner as GitHub Actions](src/run_workflow_tests.sh). It applies a
+temporary Nextflow configuration and runs up to eight workflows in parallel.
+
+```bash
+src/run_workflow_tests.sh /absolute/path/to/precision_toolkit.sif
+```
+
+For the direct pytest commands below, set `container` in
+[nextflow.config](./nextflow.config) to your local image before testing. Restore the
+published image setting before committing.
 
 ```groovy
 container = "file:///absolute/path/to/precision_toolkit.sif"
 ```
 
-Replace the example path with your image's actual location and ensure it is readable on
-the test host. This ensures workflow tests use your development image rather than the
-default published release image.
-
-On a host that supports Apptainer, run all workflow tests with one workflow at a time:
+To run one workflow at a time:
 
 ```bash
 uv run pytest tests/workflow/ --workflow-threads 1 --ga --symlink
