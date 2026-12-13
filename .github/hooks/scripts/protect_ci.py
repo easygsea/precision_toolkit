@@ -109,9 +109,9 @@ GIT_WRITES = {
 }
 GIT_VALUE_OPTIONS = {"-C", "--git-dir", "--work-tree", "--namespace"}
 # Options that make git write a file (--output) or run another program (configuration
-# set with -c, an external diff, or a pager given to git grep).
+# set with -c, separate or attached, an external diff, or a pager given to git grep).
 GIT_OPTIONS_THAT_WRITE = (
-    "-c", "--config-env", "--config-env=*", "--output", "--output=*", "--ext-diff",
+    "-c*", "--config-env", "--config-env=*", "--output", "--output=*", "--ext-diff",
     "-O*", "--open-files-in-pager*",
 )  # fmt: skip
 # Options that make an otherwise read-only command write a file or run a program.

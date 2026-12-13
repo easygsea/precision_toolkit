@@ -83,6 +83,7 @@ DENIED_COMMANDS = [
     "git diff --output src/check.sh HEAD",
     "git -C src diff --output=check.sh",
     "git -c diff.external=rm diff src/check.sh",
+    "git -cdiff.external='rm -f src/check.sh; true' diff -- src/check.sh",
     "git grep -Orm pattern -- src/check.sh",
     "xxd -r /tmp/patch.hex src/check.sh",
     "xxd /tmp/input.bin src/check.sh",

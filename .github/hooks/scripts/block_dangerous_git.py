@@ -42,16 +42,27 @@ HOOK_CONFIG = re.compile(
 )
 # Environment variables that set configuration for every Git command that sees them.
 CONFIG_ENV = re.compile(r"^GIT_CONFIG_(PARAMETERS|KEY_[0-9]+)=")
-# git config options and subcommands that only read.
-CONFIG_READS = {
+# git config options that only read, and subcommands that only read when they come
+# first.
+CONFIG_READ_OPTIONS = {
     "--get",
     "--get-all",
     "--get-regexp",
     "--get-urlmatch",
     "-l",
     "--list",
-    "get",
-    "list",
+}
+CONFIG_READ_SUBCOMMANDS = {"get", "list"}
+# git config options that take the next word as their value.
+CONFIG_VALUE_OPTIONS = {
+    "-f",
+    "--file",
+    "--blob",
+    "-t",
+    "--type",
+    "--default",
+    "--comment",
+    "--value",
 }
 # Command words that run the command that follows them, so that any later word may be
 # the command that runs.
@@ -112,9 +123,25 @@ def check_git_config(args: list[str]) -> None:
     """Raise Blocked when ``git config`` with these arguments may change Git hooks."""
     if not any(HOOK_CONFIG.fullmatch(arg) for arg in args):
         return
-    operands = [arg for arg in args if not arg.startswith("-")]
-    if any(arg in CONFIG_READS for arg in args) or (
-        len(operands) == 1 and len(operands) == len(args)
+    if args[0] in CONFIG_READ_SUBCOMMANDS:
+        return
+    # Sort the words into options and operands, so that an option's value, such as
+    # "--file --get", or an operand, such as "core.hooksPath get", is never taken for
+    # a read option.
+    options, operands = [], []
+    i = 0
+    while i < len(args):
+        if args[i] == "--":
+            operands += args[i + 1 :]
+            break
+        if args[i].startswith("-"):
+            options.append(args[i])
+            i += 2 if args[i] in CONFIG_VALUE_OPTIONS else 1
+        else:
+            operands.append(args[i])
+            i += 1
+    if any(option in CONFIG_READ_OPTIONS for option in options) or (
+        not options and len(operands) == 1
     ):
         return
     raise Blocked("changes the Git hooks configuration")
