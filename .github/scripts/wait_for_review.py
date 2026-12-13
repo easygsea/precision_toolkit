@@ -9,6 +9,8 @@ JOBS = ("lint-and-python-tests", "workflow-tests")
 # The longest a single GitHub CLI request may take.
 REQUEST_SECONDS = 30
 REVIEW_PAGE_SIZE = 100
+# Consecutive failed GitHub CLI polls after which the wait stops as BLOCKED.
+MAX_FAILED_POLLS = 3
 
 
 def assess(pr: dict, sha: str, *, paginate: bool = False) -> str:
@@ -78,6 +80,8 @@ def wait(number: int, sha: str, minutes: int) -> str:
 
     The last poll starts REQUEST_SECONDS before the deadline, so evidence that
     arrives in the final minute is seen and the request still ends within budget.
+    A poll whose request times out or fails is skipped; MAX_FAILED_POLLS failures in
+    a row raise the last error, as does any failure when ``minutes`` is zero.
     """
     start = time.monotonic()
     deadline = start + minutes * 60
@@ -92,6 +96,7 @@ def wait(number: int, sha: str, minutes: int) -> str:
         "--json",
         "state,headRefOid,statusCheckRollup,reviews",
     ]
+    failures = 0
     for offset in offsets or [0]:
         delay = start + offset - time.monotonic()
         if delay > 0:
@@ -111,10 +116,12 @@ def wait(number: int, sha: str, minutes: int) -> str:
                     return "WAITING"
                 pr["reviews"] = all_reviews(number, remaining)
                 status = assess(pr, sha)
-        except subprocess.TimeoutExpired:
-            if minutes and time.monotonic() >= deadline:
-                return "WAITING"
-            raise
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            failures += 1
+            if not minutes or failures >= MAX_FAILED_POLLS:
+                raise
+            continue
+        failures = 0
         if status != "WAITING" or not minutes:
             return status
     return "WAITING"

@@ -158,7 +158,7 @@ def tables(
             if (
                 header
                 and len(cells) == len(header)
-                and bool(RISK_HEADER.match(header[0])) == summary
+                and bool(RISK_HEADER.match(header[0].strip("*_"))) == summary
             ):
                 rows = []
                 found.append((header, rows))

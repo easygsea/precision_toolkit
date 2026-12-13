@@ -148,6 +148,54 @@ def test_late_poll_uses_remaining_budget() -> None:
         assert read.call_args.kwargs["timeout"] == 5
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        subprocess.TimeoutExpired("gh", 30),
+        subprocess.CalledProcessError(1, "gh"),
+    ],
+)
+def test_one_failed_poll_keeps_waiting(error: subprocess.SubprocessError) -> None:
+    """A single slow or failing request is skipped, and the next poll still counts."""
+    with (
+        patch("time.monotonic", return_value=0),
+        patch("time.sleep"),
+        patch(
+            "subprocess.check_output", side_effect=[snapshot(""), error, snapshot()]
+        ) as read,
+    ):
+        assert WATCH["wait"](8, SHA, minutes=10) == "INSPECT"
+        assert read.call_count == 3
+
+
+def test_repeated_failed_polls_raise() -> None:
+    """Failures on consecutive polls end the wait so the caller reports BLOCKED."""
+    error = subprocess.CalledProcessError(1, "gh")
+    with (
+        patch("time.monotonic", return_value=0),
+        patch("time.sleep"),
+        patch(
+            "subprocess.check_output",
+            side_effect=[error, snapshot(""), error, error, error],
+        ) as read,
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        WATCH["wait"](8, SHA, minutes=10)
+    assert read.call_count == 2 + WATCH["MAX_FAILED_POLLS"]
+
+
+def test_zero_minutes_failure_raises() -> None:
+    """With no budget to retry, a failed request is reported at once."""
+    with (
+        patch(
+            "subprocess.check_output",
+            side_effect=subprocess.CalledProcessError(1, "gh"),
+        ),
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        WATCH["wait"](8, SHA, minutes=0)
+
+
 def test_zero_minutes_reads_once() -> None:
     """A zero budget requests one snapshot without sleeping."""
     with (

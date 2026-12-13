@@ -213,6 +213,15 @@ def test_template_risk_columns_pass() -> None:
     assert result.returncode == 0, result.stdout
 
 
+def test_bold_risk_summary_header_passes() -> None:
+    """A summary table whose header cells are bold is still the summary table."""
+    short = next(line for line in GOOD_BODY.splitlines() if line.startswith("| Risk "))
+    cells = [cell.strip() for cell in short.strip("|").split("|")]
+    bold = "| " + " | ".join(f"**{cell}**" for cell in cells) + " |"
+    result = run_check(GOOD_BODY.replace(short, bold))
+    assert result.returncode == 0, result.stdout
+
+
 def test_reordered_risk_axes_fail() -> None:
     """A high risk must not pass as medium when severity and probability swap."""
     body = GOOD_BODY.replace("Severity | Probability", "Probability | Severity")

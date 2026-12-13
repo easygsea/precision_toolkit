@@ -141,6 +141,8 @@ FEEDER_VALUE_OPTIONS = {
 FIND_RUNNERS = {"-exec", "-execdir", "-ok", "-okdir"}
 GIT_VALUE_OPTIONS = {
     "-C",
+    "-c",
+    "--config-env",
     "--git-dir",
     "--work-tree",
     "--namespace",
@@ -342,6 +344,9 @@ class Checker:
         if not cmd:
             return False
         name, args = self.fold(basename(cmd[0])), cmd[1:]
+        if name == "uv":
+            inner = uv_run_command(args)
+            return bool(inner) and self.lists_repo(inner)
         if name == "git":
             i = git_subcommand_index(args)
             if i >= len(args) or args[i] not in GIT_LISTERS:
