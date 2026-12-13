@@ -73,7 +73,7 @@ amd64, arm64v8, ppc64le, s390x
 - RTG Tools 3.12.1
 - samtools 1.21
 - Truvari 5.4.0
-- uv 0.10.7
+- uv 0.13.5
 - witty.er 0.5.2.0
 
 ## Quick Start
@@ -154,7 +154,7 @@ tests, covering workflows and standalone utilities, concurrently provide demos:
 
 [Workflows Tests as Demos](./tests/workflow)
 
-Example: [Variant Benchmark Tests](./tests/workflow/test_variant_benchmark.yml) Demo of
+Example: [Variant Benchmark Tests](./tests/workflow/test_variant_benchmark.yaml) Demo of
 customized benchmarking small variant calls across multiple samples and calculating
 variant concordance, sensitivity, precision, confidence intervals (Jeffreys method, 99%
 CI; default: Wilson method, 95% CI), and F1 score reported to 1 (default: 2) decimal
@@ -349,7 +349,7 @@ The setup is defined by these files:
 | [.pre-commit-config.yaml](./.pre-commit-config.yaml)                                                                                                                                                   | Defines hook versions, stages, file filters, exclusions, and arguments. Checks cover branch names, Python linting and typing, dependency auditing and locking, Dockerfile and shell linting, structured file validation, whitespace, and security scanning. |
 | [.github/hooks/](./.github/hooks/)                                                                                                                                                                     | Defines Copilot pre-tool hooks.                                                                                                                                                                                                                             |
 | [.semgrep/](./.semgrep/), [.pre-commit/](./.pre-commit/), and [commit-message.yaml](./commit-message.yaml)                                                                                             | Enforce custom code-scanning, branch-naming, and commit-message rules.                                                                                                                                                                                      |
-| [Bamboo environment setup](./deployment/bamboo/01-build-setup/04.create_virtual_environment.sh) and [Bamboo linting task](./deployment/bamboo/01-testing_and_linting/01.run_formatters_and_linters.sh) | Install the development environment and run the repository-wide checks in CI.                                                                                                                                                                               |
+| [Bamboo environment setup](./deployment/bamboo/01-build-setup/04.create_virtual_environment.sh) and [Bamboo linting task](./deployment/bamboo/02-testing_and_linting/01.run_formatters_and_linters.sh) | Install the development environment and run the repository-wide checks in CI.                                                                                                                                                                               |
 
 Some hooks modify files. Review the changes, rerun the checks, and restage the updated
 files before committing. If the audit hook reports a vulnerability, review the finding,
@@ -373,7 +373,8 @@ src/check.sh
 
 Use `src/check.sh --quick` to skip the standalone tests. The full check warns when only
 PNG checksums differ outside the release image. Set `PT_STRICT_PLOTS=1` to treat those
-differences as failures.
+differences as failures. Each pytest step reports any skipped tests. The summary counts
+those tests together with explicitly skipped Nextflow lint checks.
 
 Workflow integration tests require Java, Nextflow, and Apptainer (see
 [Dependencies](#dependencies)). Before running them, update the existing `container`
@@ -403,7 +404,7 @@ uv run pytest tests/workflow/test_signal_correlation.yaml --workflow-threads 1 -
 ```
 
 See the
-[Bamboo test task](./deployment/bamboo/02-testing_and_linting/01.run_unit_and_integration_tests.sh)
+[Bamboo test task](./deployment/bamboo/02-testing_and_linting/02.run_unit_and_integration_tests.sh)
 for the CI commands, including workflow tests against the newly built local image.
 
 # Citation

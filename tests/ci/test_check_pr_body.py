@@ -228,6 +228,9 @@ def test_risk_pipe(scope: str, valid: bool) -> None:
         f"``example `{CLOSING_LINK}` here``",
         f"```md\n{CLOSING_LINK}\n```",
         f"~~~~\n{CLOSING_LINK}\n~~~~",
+        f"    {CLOSING_LINK}",
+        f"\t{CLOSING_LINK}",
+        f"Example:\n\n    first line\n    {CLOSING_LINK}",
         f"```\n## Issue\n{CLOSING_LINK}\n```",
     ],
 )

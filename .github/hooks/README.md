@@ -148,6 +148,9 @@ name is built when the line runs, as in `$(echo rm) src/check.sh`, is denied. A 
 brace pattern that may expand to a protected path, such as `.github/work*`,
 `src/chec?.sh` or `AGENTS.{md,txt}`, counts as naming it.
 
+A protected script may take output paths, so the hook also rejects arguments naming
+protected paths, including values in `--option=path` form.
+
 Output can also carry such a path to a command that does not name it, as in
 `ls -d .github/* | xargs rm -rf` or `rm -rf $(ls -d .github)`. So when a shell line
 names a protected path or one of those directories, or pipes on the output of a command

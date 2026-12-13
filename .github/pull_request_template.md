@@ -1,6 +1,6 @@
 ## Issue
 
-<!-- Link the GitHub issue that specifies this change. -->
+<!-- Add the issue number after #. Keep this line unindented and outside code. -->
 
 Closes #
 

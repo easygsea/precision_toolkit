@@ -3,17 +3,18 @@
 ## Version History
 
 ### v1.5.0 - 2026-12-12
-- Improvement: Add a PR Body workflow that checks pull request descriptions against the PR template, which now carries the team's summary, merge danger, and risk scoring format, and requires a linked issue.
+- Improvement: Add a PR Body workflow that checks pull request descriptions against the PR template, which now carries the team's summary, merge danger, and risk scoring format, and requires a closing reference outside code blocks.
 - Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
 - Improvement: Add basic skills under `.agents/skills`, owned by the code owners.
 - Improvement: Add Copilot pre-execution hooks that deny destructive Git operations.
 - Improvement: Describe the Truvari options and `--normalization_method` in `--help`, and remove the unused `query_files` and `debug_mode` parameters.
-- Improvement: Enforce CI protection.
+- Improvement: Enforce CI protection, including checks for protected paths in arguments to trusted scripts.
 - Improvement: Enforce CLI, console script, Nextflow parameter documentation, and logging conventions with tests and a semgrep rule instead of agent instructions.
 - Improvement: Enforce that the package version, container tag, README pull tag, and latest CHANGELOG heading agree.
 - Improvement: Remove the GitHub-to-Bitbucket handoff workflow; development, review, and merges now happen on GitHub. `copilot/<name>` branch names are accepted without a strict mode.
 - Improvement: Remove the scheduled GitHub Actions sync from Bitbucket to GitHub.
 - Improvement: Replace most agent instructions with checks: `AGENTS.md` shrinks to setup and `src/check.sh`, and the root `SKILL.md`, Copilot instructions, and the `pr`, `tdd`, and `release` skills are removed after a blinded ablation showed no benefit.
+- Improvement: Report skipped pytest cases in the `src/check.sh` summary and CI annotations.
 - Improvement: Require a GitHub issue number as the only identifier in branch names and commit subjects; CDI (Jira) tickets are no longer accepted.
 - Improvement: Run the `nextflow-lint` hook in `src/check.sh` even when Nextflow is missing, so the check fails instead of skipping it; skip it on purpose with `SKIP=nextflow-lint`.
 - Improvement: Trim the orchestrator profile after a blinded scenario ablation: drop the stale-SHA wording, the PNG-checksum note, and the closing caveat, which showed no effect; keep the check-reading and revision-count rules, which did.

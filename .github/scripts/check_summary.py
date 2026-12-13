@@ -7,7 +7,9 @@ Usage:
     python .github/scripts/check_summary.py junit REPORT.xml --summary PATH
     python .github/scripts/check_summary.py check-log CHECK.log --summary PATH
     python .github/scripts/check_summary.py png-only REPORT.xml
+    python .github/scripts/check_summary.py skipped REPORT.xml
 
+``skipped`` prints the number of skipped test cases in the JUnit report.
 ``png-only`` exits 0 when a pytest JUnit report failed only on PNG checksum
 mismatches, which are expected outside the release container, and 1 otherwise.
 """
@@ -176,7 +178,7 @@ def check_log_report(path: Path, title: str) -> tuple[str, list[str]]:
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("kind", choices=["junit", "check-log", "png-only"])
+    parser.add_argument("kind", choices=["junit", "check-log", "png-only", "skipped"])
     parser.add_argument("report", type=Path)
     parser.add_argument("--summary", type=Path, help="Markdown file to append to")
     parser.add_argument("--title", help="Summary heading")
@@ -186,6 +188,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     """Write the summary and print annotations."""
     args = parse_args()
+    if args.kind == "skipped":
+        print(parse_junit(args.report).skipped)
+        return
     if args.kind == "png-only":
         sys.exit(0 if only_png_checksum_failures(args.report) else 1)
     if args.kind == "junit":

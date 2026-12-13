@@ -27,11 +27,15 @@ case "$1" in
   python) shift; exec "$FAKE_PYTHON" "$@" ;;
 esac
 echo "$*" >> "$FAKE_LOG_DIR/pytest-calls"
-case "$*" in *tests/ci*) exit 0 ;; esac
-[ -n "${FAKE_JUNIT:-}" ] || exit 0
+case "$*" in *tests/ci*) unset FAKE_JUNIT ;; esac
 for arg; do
-  case "$arg" in --junit-xml=*) cp "$FAKE_JUNIT" "${arg#--junit-xml=}" ;; esac
+  case "$arg" in --junit-xml=*) report="${arg#--junit-xml=}" ;; esac
 done
+if [ -z "${FAKE_JUNIT:-}" ]; then
+  echo '<testsuites><testsuite/></testsuites>' > "$report"
+  exit 0
+fi
+cp "$FAKE_JUNIT" "$report"
 exit "${FAKE_PYTEST_EXIT:-1}"
 """
 
@@ -120,6 +124,19 @@ def test_failing_pre_commit_fails_and_later_steps_still_run(tmp_path: Path) -> N
     assert result.returncode == 1
     assert "FAIL: pre-commit" in result.stdout
     assert len((tmp_path / "pytest-calls").read_text().splitlines()) == 2
+
+
+def test_skipped_tests_are_counted_with_hook_skips(tmp_path: Path) -> None:
+    """Report skipped cases without failing an otherwise successful suite."""
+    skipped = '<testcase name="example"><skipped/></testcase>'
+    result = run_check(
+        tmp_path,
+        failing_report=junit(skipped, skipped, '<testcase name="passed"/>'),
+        env={"FAKE_PYTEST_EXIT": "0", "SKIP": "nextflow-lint"},
+    )
+    assert result.returncode == 0, result.stdout
+    assert "SKIP standalone and unit tests (2 tests skipped)" in result.stdout
+    assert "Summary: 0 failed, 0 warned, 3 skipped" in result.stdout
 
 
 def test_only_png_mismatches_warn(tmp_path: Path) -> None:

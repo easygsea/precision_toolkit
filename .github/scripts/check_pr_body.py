@@ -84,7 +84,8 @@ def mask_fences(body: str) -> str:
 
 
 def has_closing_link(issue: str) -> bool:
-    """Ignore inline code spans delimited by equal-length backtick runs."""
+    """Ignore indented code blocks and inline code spans."""
+    issue = re.sub(r"(?m)^(?: {4}| {0,3}\t).*", "[code]", issue)
     prose = re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", "[code]", issue, flags=re.DOTALL)
     return bool(CLOSING_LINK.search(prose))
 
@@ -92,9 +93,11 @@ def has_closing_link(issue: str) -> bool:
 def section(body: str, name: str) -> str | None:
     """Return the text under the ``## name`` heading, or None when absent."""
     match = re.search(
-        rf"^##\s+{re.escape(name)}\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL
+        rf"^##[ \t]+{re.escape(name)}[ \t]*$(.*?)(?=^##\s|\Z)",
+        body,
+        re.MULTILINE | re.DOTALL,
     )
-    return match.group(1).strip() if match else None
+    return match.group(1).rstrip() if match else None
 
 
 def risk_level(score: int) -> str:

@@ -13,6 +13,7 @@ cd "$(dirname "$0")/.." || exit 1
 FAILED=()
 WARNED=()
 SKIPPED=()
+SKIPPED_TESTS=0
 have() { command -v "$1" >/dev/null 2>&1; }
 TAIL_LINES="${PT_CHECK_TAIL:-60}"
 show_log() {
@@ -49,11 +50,22 @@ only_png_checksum_failures() {
 run_pytest_step() {
   local name="$1"
   shift
-  local log junit status=0
+  local log junit skipped status=0
   log="$(mktemp)"
   junit="$(mktemp)"
   echo "==> ${name}"
   "$@" --junit-xml="${junit}" >"${log}" 2>&1 || status=$?
+  if [[ -s "${junit}" || ${status} -eq 0 ]]; then
+    if skipped=$(uv run --locked python .github/scripts/check_summary.py skipped "${junit}"); then
+      if [[ ${skipped} -gt 0 ]]; then
+        echo "SKIP ${name} (${skipped} tests skipped)"
+        SKIPPED_TESTS=$((SKIPPED_TESTS + skipped))
+      fi
+    else
+      echo "Could not read the JUnit report for ${name}" >&2
+      status=2
+    fi
+  fi
   if [[ ${status} -eq 0 ]]; then
     [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]] && cat "${log}"
     echo "PASS ${name}"
@@ -98,7 +110,7 @@ else
 fi
 run_pytest_step "CI safeguard tests" uv run --locked pytest tests/ci --no-cov -q --tb=short
 echo
-echo "Summary: ${#FAILED[@]} failed, ${#WARNED[@]} warned, ${#SKIPPED[@]} skipped"
+echo "Summary: ${#FAILED[@]} failed, ${#WARNED[@]} warned, $((${#SKIPPED[@]} + SKIPPED_TESTS)) skipped"
 [[ ${#WARNED[@]} -gt 0 ]] && printf 'WARN: %s\n' "${WARNED[@]}"
 [[ ${#SKIPPED[@]} -gt 0 ]] && printf 'SKIP: %s\n' "${SKIPPED[@]}"
 if [[ ${#FAILED[@]} -gt 0 ]]; then

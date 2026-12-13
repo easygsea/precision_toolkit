@@ -452,7 +452,7 @@ class Checker:
     def reads_or_runs(self, cmd: list[str]) -> bool:
         """Return whether a command naming a protected path only reads or runs it."""
         if self.protected.search(cmd[0]) or self.protected.search(self.resolve(cmd[0])):
-            return True
+            return self.safe_script_args(cmd[1:])
         name, args = basename(cmd[0]), cmd[1:]
         if self.fold(name) in READERS:
             return True
@@ -526,16 +526,25 @@ class Checker:
             return False
         return git_subcommand(args) in GIT_READS
 
+    def safe_script_args(self, args: list[str]) -> bool:
+        """Check positional and --option=value paths passed to a trusted script."""
+        for arg in args:
+            value = arg.split("=", 1)[-1] if arg.startswith("-") else arg
+            path = self.resolve(value)
+            if self.names(value) or self.names(path) or self.glob_may_match(path):
+                return False
+        return True
+
     def runs_protected_script(self, args: list[str]) -> bool:
         """Return whether an interpreter's first operand is a protected script."""
-        for arg in args:
+        for index, arg in enumerate(args):
             if arg in ("-", "-c", "-e", "-m"):
                 return False
             if not arg.startswith("-"):
                 return bool(
                     self.protected.search(arg)
                     or self.protected.search(self.resolve(arg))
-                )
+                ) and self.safe_script_args(args[index + 1 :])
         return False
 
     def writes_protected(self, words: list[str]) -> bool:

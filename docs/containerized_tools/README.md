@@ -53,9 +53,9 @@ apptainer exec -B <data_path> </path/to/precision_toolkit_latest.sif> <tool> [ar
   https://github.com/samtools/samtools/blob/1.21/README.md
 - `truvari` (v5.4.0) -- toolkit for structural variant benchmarking, merging, and
   annotation. https://github.com/ACEnglish/truvari/blob/v5.4.0/README.md
-- `uv` (v0.10.7) -- fast Python package and project manager used internally by the
+- `uv` (v0.13.5) -- fast Python package and project manager used internally by the
   toolkit to provision reproducible environments.
-  https://github.com/astral-sh/uv/blob/0.10.7/README.md
+  https://github.com/astral-sh/uv/blob/0.13.5/README.md
 - `witty.er` (v0.5.2) -- structural variant benchmarking tool.
   https://github.com/Illumina/witty.er/blob/v0.5.2/README.md
 

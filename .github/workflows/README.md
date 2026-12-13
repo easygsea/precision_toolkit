@@ -37,8 +37,9 @@ Two jobs run on every pull request and on pushes to `main`:
 
 - `lint-and-python-tests` installs Nextflow, then runs `src/check.sh`: pre-commit on all
   files (including the `nextflow-lint` hook), standalone, unit and CI safeguard tests.
-  It only warns when the standalone tests fail on PNG checksums alone, since plots
-  render differently outside the release image.
+  Each suite reports skipped tests with a `SKIP` line and a warning annotation. PNG
+  checksum differences alone produce a warning because plots can render differently
+  outside the release image.
 - `workflow-tests` builds the base image (cached by the hash of `Dockerfile`,
   `pyproject.toml` and `uv.lock`) and the `apptainer.def` layer the same way Bamboo
   does. It runs the standalone tests inside that image, where a PNG checksum mismatch
@@ -63,7 +64,8 @@ The [PR body checker](../scripts/check_pr_body.py) checks the sections in the
 [PR template](../pull_request_template.md), the issue link, the risk scores and the
 maximum revalidation level. In the Issue section, use a closing keyword such as
 `Closes #7`, `Fixes: #7`, or `Closes org/repo#7` for an issue in another repository.
-Write the reference as plain text outside inline code and fenced code blocks.
+Write the reference as plain text outside inline code, fenced blocks and indented code
+blocks.
 
 Keep the blast radius on the same line as its label. Give each risk a unique number and
 use it once in a heading such as `### Risk 1:` and once in the summary table. Describe
