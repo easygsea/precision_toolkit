@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import subprocess
 import time
 
@@ -19,24 +20,44 @@ def assess(pr: dict, sha: str, *, paginate: bool = False) -> str:
         return "BLOCKED"
     if pr["headRefOid"] != sha:
         return "HEAD_CHANGED"
-    runs: dict[str, list[dict]] = {}
+    runs: dict[int, list[dict]] = {}
     for job in pr["statusCheckRollup"]:
         name = job.get("name")
         if job.get("workflowName") != "Check" or name not in JOBS:
             continue
         if job["status"] in {"WAITING", "ACTION_REQUIRED"}:
             return "BLOCKED"
-        runs.setdefault(name, []).append(job)
-    # A manual or repeated run adds another entry for the same job: wait while any
-    # is unfinished, then use the one that finished last.
-    results = {}
-    for name, jobs in runs.items():
-        if any(job["status"] != "COMPLETED" for job in jobs):
-            results[name] = "PENDING"
-        else:
-            latest = max(jobs, key=lambda job: job.get("completedAt") or "")
-            results[name] = latest["conclusion"]
-    if set(results.values()) - {"SUCCESS", "PENDING", "FAILURE", "TIMED_OUT"}:
+        match = re.search(r"/actions/runs/(\d+)(?:/|$)", job.get("detailsUrl") or "")
+        if not match:
+            return "BLOCKED"
+        runs.setdefault(int(match[1]), []).append(job)
+    active = [
+        key
+        for key, jobs in runs.items()
+        if any(job["status"] != "COMPLETED" for job in jobs)
+    ]
+    if not runs or len(active) > 1:
+        return "WAITING"
+
+    # Manual runs have distinct IDs. A retry of a failed job keeps its run ID.
+    def completed(job: dict) -> str:
+        return job.get("completedAt") or ""
+
+    # A sole active run can already have a failed job worth investigating.
+    last = (
+        active[0]
+        if active
+        else max(runs, key=lambda key: (max(map(completed, runs[key])), key))
+    )
+    results = {
+        job["name"]: job["conclusion"]
+        for job in sorted(runs[last], key=completed)
+        if job["status"] == "COMPLETED"
+    }
+    for job in runs[last]:
+        if job["status"] != "COMPLETED":
+            results.pop(job["name"], None)
+    if set(results.values()) - {"SUCCESS", "FAILURE", "TIMED_OUT"}:
         return "BLOCKED"
     if {"FAILURE", "TIMED_OUT"}.intersection(results.values()):
         return "FINDINGS"

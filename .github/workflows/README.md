@@ -22,9 +22,10 @@ Supporting files:
   [PR watcher](../scripts/wait_for_review.py). The watcher checks both Check jobs and
   the Copilot review for the current PR commit immediately, then once a minute, and once
   more 30 seconds before the budget ends. When a job ran more than once, it waits for
-  every run to finish and uses the one that finished last. After both jobs pass, the
-  watcher fetches all pages if `gh pr view` returns 100 reviews. This lets it find the
-  latest Copilot review for the current head. All GitHub CLI calls in a poll share a
+  every run to finish and uses both jobs from the run that finished last. A retry
+  replaces the earlier result for that job within the same run. After both jobs pass,
+  the watcher fetches all pages if `gh pr view` returns 100 reviews. This lets it find
+  the latest Copilot review for the current head. All GitHub CLI calls in a poll share a
   30-second limit. The default ten-minute budget includes GitHub CLI response time. If
   the budget expires, the agent asks a developer to resume the session. See
   [Waiting for CI and review](../../docs/agent-assisted-development.md#waiting-for-ci-and-review)

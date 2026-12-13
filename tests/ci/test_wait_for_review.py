@@ -31,12 +31,14 @@ def snapshot(result: str = "SUCCESS", review: str = SHA, head: str = SHA) -> str
                 {
                     "workflowName": "Check",
                     "name": "lint-and-python-tests",
+                    "detailsUrl": "https://github.com/org/repo/actions/runs/1/job/10",
                     "status": "COMPLETED",
                     "conclusion": "SUCCESS",
                 },
                 {
                     "workflowName": "Check",
                     "name": "workflow-tests",
+                    "detailsUrl": "https://github.com/org/repo/actions/runs/1/job/11",
                     "status": "COMPLETED" if result else "IN_PROGRESS",
                     "conclusion": result,
                 },
@@ -215,6 +217,7 @@ def with_rerun(first: str, second: str, rerun_status: str = "COMPLETED") -> dict
     jobs.append(
         {
             **jobs[1],
+            "detailsUrl": "https://github.com/org/repo/actions/runs/1/job/12",
             "status": rerun_status,
             "conclusion": second if rerun_status == "COMPLETED" else "",
             "completedAt": "2026-12-12T11:00:00Z",
@@ -234,3 +237,47 @@ def with_rerun(first: str, second: str, rerun_status: str = "COMPLETED") -> dict
 def test_repeated_runs_use_the_latest(pr: dict, expected: str) -> None:
     """A manual or repeated Check run is evidence, not a reason to stop."""
     assert WATCH["assess"](pr, SHA) == expected
+
+
+def test_failure_is_visible_while_other_job_runs() -> None:
+    """Investigate a failed job without waiting for the other job to finish."""
+    pr = json.loads(snapshot(""))
+    pr["statusCheckRollup"][0]["conclusion"] = "FAILURE"
+    assert WATCH["assess"](pr, SHA) == "FINDINGS"
+
+
+def test_overlapping_runs_cannot_combine_successes() -> None:
+    """The last job to finish belongs to a run whose other job failed."""
+    pr = json.loads(snapshot())
+    lint, workflow = pr["statusCheckRollup"]
+    lint.update(completedAt="2026-12-12T10:00:00Z", conclusion="FAILURE")
+    workflow.update(completedAt="2026-12-12T11:00:00Z")
+    pr["statusCheckRollup"].extend(
+        [
+            dict(
+                lint,
+                detailsUrl="/actions/runs/2/job/20",
+                conclusion="SUCCESS",
+                completedAt="2026-12-12T10:15:00Z",
+            ),
+            dict(
+                workflow,
+                detailsUrl="/actions/runs/2/job/21",
+                conclusion="FAILURE",
+                completedAt="2026-12-12T10:45:00Z",
+            ),
+        ]
+    )
+    assert WATCH["assess"](pr, SHA) == "FINDINGS"
+    lint["conclusion"] = "SUCCESS"
+    assert WATCH["assess"](pr, SHA) == "INSPECT"
+
+
+def test_incomplete_run_cannot_borrow_another_runs_result() -> None:
+    """Wait for both job results from the same run."""
+    pr = json.loads(snapshot())
+    job = pr["statusCheckRollup"][1]
+    job.update(detailsUrl="/actions/runs/2/job/21", completedAt="2026-12-12T11:00:00Z")
+    assert WATCH["assess"](pr, SHA) == "WAITING"
+    job.pop("detailsUrl")
+    assert WATCH["assess"](pr, SHA) == "BLOCKED"

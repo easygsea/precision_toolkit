@@ -198,6 +198,9 @@ CODE_RUNNERS = ("python", "python3", "python3.*", "ruby", "node")
 # Commands that change the working directory, and those that return to an earlier one.
 CHANGES_DIRECTORY = {"cd", "pushd", "chdir", "set-location", "sl", "push-location"}
 RETURNS_DIRECTORY = {"popd", "pop-location"}
+# Keep both outcomes of a directory change when control flow may skip it.
+BRANCHING = re.compile(r"&&|\|\||\b(?:if|then|elif|else|while|until|for|do|case)\b")
+MAX_DIRECTORIES = 32
 # A directory the hook cannot work out before the command runs.
 UNKNOWN_DIRECTORY = re.compile(r"^(-|~.*)$|[$`(]")
 # An output redirection, with its target when attached, as in ">out" or "2>>log".
@@ -266,6 +269,7 @@ class Checker:
         # The directory that earlier cd commands on the line moved to, relative to the
         # repository root, or None when the hook cannot tell.
         self.cwd: str | None = start_directory(start)
+        self.alternatives: set[str | None] = set()
 
     def fold(self, text: str) -> str:
         """Return text as compared: in lower case."""
@@ -600,15 +604,34 @@ class Checker:
             )
         ):
             data_flow = True
-        parents: list[str | None] = []
+        directories = {self.cwd}
+        parents: list[set[str | None]] = []
+        branching = bool(BRANCHING.search(line))
+        first = True
         for command in commands:
             while len(parents) < command.depth:
-                parents.append(self.cwd)
+                parents.append(directories)
             flows_in = bool(command.heredoc) and self.names_any(command.heredoc)
-            self.check_segment(command.text, command.writes, data_flow or flows_in)
-            self.follow_cd(command.text)
+            # An initial unconditional cd establishes the starting directory.
+            # Later changes may occur in only one arm of a conditional.
+            optional = branching and (not first or BRANCHING.search(command.text))
+            outcomes = directories.copy() if optional else set()
+            for directory in directories:
+                self.cwd = directory
+                self.alternatives = set()
+                self.check_segment(command.text, command.writes, data_flow or flows_in)
+                self.follow_cd(command.text)
+                outcomes.add(self.cwd)
+                outcomes.update(self.alternatives)
+            if len(outcomes) > MAX_DIRECTORIES:
+                deny(f"BLOCKED: too many possible working directories. {MODIFIES}")
+            directories = outcomes
+            if command.text.strip():
+                first = False
             if command.closes_scope:
-                self.cwd = parents.pop()
+                directories = parents.pop()
+        self.cwd = directories.pop()
+        self.alternatives = directories
 
     def check_nested(self, cmd: list[str], data_flow: bool = False) -> bool:
         """Check shell arguments, retaining directory changes only for eval."""
@@ -619,6 +642,7 @@ class Checker:
         self.check_command(nested, data_flow)
         if basename(cmd[0]) != "eval":
             self.cwd = cwd
+            self.alternatives = set()
         return True
 
     def check_segment(self, body: str, writes: bool, data_flow: bool) -> None:

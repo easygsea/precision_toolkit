@@ -148,7 +148,7 @@ def tables(
     rows: list[list[str]] | None = None
     header: list[str] = []
     for line in text.splitlines():
-        if "|" not in line:
+        if "|" not in line or re.match(r"^(?: {4}| {0,3}\t)", line):
             rows = None
             header = []
             continue

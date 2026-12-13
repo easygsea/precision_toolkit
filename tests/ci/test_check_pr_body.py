@@ -287,6 +287,21 @@ def test_code_examples_do_not_link_issues(example: str) -> None:
     assert result.returncode == 0, result.stdout
 
 
+@pytest.mark.parametrize("indent", ["    ", "\t", "  \t", "   "])
+def test_risk_table_indentation(indent: str) -> None:
+    """Only a rendered Markdown table can satisfy the risk summary requirement."""
+    body = "\n".join(
+        indent + line if line.startswith("|") else line
+        for line in GOOD_BODY.splitlines()
+    )
+    result = run_check(body)
+    if indent == "   ":
+        assert result.returncode == 0, result.stdout
+    else:
+        assert result.returncode == 1
+        assert "add a risk summary table" in result.stdout
+
+
 @pytest.mark.parametrize(
     "heading",
     [

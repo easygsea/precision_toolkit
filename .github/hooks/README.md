@@ -177,6 +177,10 @@ field, or the repository root when there is none. After a `cd` to a directory it
 work out, such as `cd "$DIR"`, every later command on a line that names a protected path
 or one of those directories is treated as naming a protected path.
 
+When a conditional may skip a directory change, the hook checks subsequent commands from
+both the previous and the new directory. It denies commands with more than 32 possible
+working directories.
+
 In Bash, directory changes inside parentheses, command substitutions or a child shell
 such as `bash -c` stay local to that shell. For example, after
 `cd src && (cd .. && pwd)`, the hook still resolves `check.sh` as `src/check.sh`. A `cd`
