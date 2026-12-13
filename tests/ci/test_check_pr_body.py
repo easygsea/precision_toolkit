@@ -177,6 +177,15 @@ def test_unfinished_rows_after_a_valid_row_fail(row: str) -> None:
     assert f"risk row is not filled in: {row}" in result.stdout
 
 
+@pytest.mark.parametrize("width", [2, 7])
+def test_summary_separator_matches_header(width: int) -> None:
+    """A separator with the wrong cell count breaks the Markdown table."""
+    body = GOOD_BODY.replace("| --- " * 6 + "|", "| --- " * width + "|")
+    result = run_check(body)
+    assert result.returncode == 1
+    assert "risk summary table" in result.stdout
+
+
 def test_other_tables_in_the_risk_assessment_are_not_risk_rows() -> None:
     """A per-risk score table is not read as rows of the risk summary."""
     scores = (
@@ -249,6 +258,10 @@ def test_risk_pipe(scope: str, valid: bool) -> None:
         f"``example `{CLOSING_LINK}` here``",
         f"```md\n{CLOSING_LINK}\n```",
         f"~~~~\n{CLOSING_LINK}\n~~~~",
+        f"> ~~~\n> {CLOSING_LINK}\n> ~~~",
+        f"> ```md\n> {CLOSING_LINK}",
+        f"> > ~~~md\n> > {CLOSING_LINK}\n> > ~~~~",
+        f">     {CLOSING_LINK}",
         f"    {CLOSING_LINK}",
         f"\t{CLOSING_LINK}",
         f"Example:\n\n    first line\n    {CLOSING_LINK}",
@@ -300,6 +313,17 @@ def test_duplicate_risk_numbers_fail(
     result = run_check(GOOD_BODY.replace(original, duplicate))
     assert result.returncode == 1
     assert f"risk 1: {message}" in result.stdout
+
+
+@pytest.mark.parametrize("rule", ["---", "  * * *", "____"])
+def test_horizontal_rule_cannot_describe_a_risk(rule: str) -> None:
+    """Markdown dividers alone leave a risk undescribed."""
+    body = GOOD_BODY.replace(
+        "Check the generated file against the expected counts.", rule
+    )
+    result = run_check(body)
+    assert result.returncode == 1
+    assert "risk 2: add a description" in result.stdout
 
 
 @pytest.mark.parametrize("outer", ["|", ""])

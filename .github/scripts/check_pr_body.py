@@ -34,6 +34,8 @@ RISK_LEVELS = ((20, "High Risk"), (8, "Medium Risk"), (2, "Low Risk"))
 AXIS_RANGE = range(1, 5)
 RISK_COLUMNS = 6
 SEPARATOR_CELL = re.compile(r"^:?-+:?$")
+QUOTE_PREFIX = re.compile(r"^(?: {0,3}>[ \t]?)+")
+THEMATIC_BREAK = re.compile(r"([-*_])(?:[ \t]*\1){2,}")
 # The first header cell of the risk summary table; other tables, such as per-risk
 # score tables, are not risk rows.
 RISK_HEADER = re.compile(r"^Risk\s*#", re.IGNORECASE)
@@ -70,13 +72,25 @@ def mask_fences(body: str) -> str:
     """Keep code examples as section content without parsing their Markdown."""
     lines = []
     fence = ""
+    fence_depth = 0
     for line in body.splitlines():
+        quote = QUOTE_PREFIX.match(line)
+        depth = quote[0].count(">") if quote else 0
+        content = line[quote.end() :] if quote else line
+        # A quoted fence ends at the end of its blockquote, even without a closer.
+        if depth < fence_depth:
+            fence = ""
         if fence:
-            marker = line.strip()
-            if marker.startswith(fence) and not marker.strip(fence[0]):
+            marker = content.strip()
+            if (
+                depth == fence_depth
+                and marker.startswith(fence)
+                and not marker.strip(fence[0])
+            ):
                 fence = ""
-        elif match := re.match(r"^ {0,3}(`{3,}|~{3,})", line):
+        elif match := re.match(r"^ {0,3}(`{3,}|~{3,})", content):
             fence = match[1]
+            fence_depth = depth
             lines.append("[code block]")
         else:
             lines.append(line)
@@ -85,6 +99,7 @@ def mask_fences(body: str) -> str:
 
 def has_closing_link(issue: str) -> bool:
     """Ignore indented code blocks and inline code spans."""
+    issue = "\n".join(QUOTE_PREFIX.sub("", line) for line in issue.splitlines())
     issue = re.sub(r"(?m)^(?: {4}| {0,3}\t).*", "[code]", issue)
     prose = re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", "[code]", issue, flags=re.DOTALL)
     return bool(CLOSING_LINK.search(prose))
@@ -135,7 +150,11 @@ def tables(
         cells = table_cells(line)
         if all(SEPARATOR_CELL.match(c) for c in cells):
             rows = None
-            if header and bool(RISK_HEADER.match(header[0])) == summary:
+            if (
+                header
+                and len(cells) == len(header)
+                and bool(RISK_HEADER.match(header[0])) == summary
+            ):
                 rows = []
                 found.append((header, rows))
             continue
@@ -225,8 +244,10 @@ def has_description(detail: str) -> bool:
                 return True
             continue
         if any(
-            line.strip() and not line.lstrip().startswith(("#", "|", "**Maximum"))
-            for line in lines
+            line
+            and not line.startswith(("#", "|", "**Maximum"))
+            and not THEMATIC_BREAK.fullmatch(line)
+            for line in map(str.strip, lines)
         ):
             return True
     return False
