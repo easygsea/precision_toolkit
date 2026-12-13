@@ -13,14 +13,17 @@ unquoted `;`, `&`, `|`, parentheses and newlines, and reads each command substit
 (`$(...)`, backticks, `<(...)`) as commands of its own with their own quoting, also
 inside double quotes and unquoted here-documents, where substitutions still run. It then
 finds each `git` in command position: first on its command, after a wrapper such as
-`sudo`, `env` or `xargs`, by a full path, or inside `sh -c` and `eval`, with global
-options such as `-C` and `-c`. A quoted separator, as in
-`git commit -m 'a; b' --no-verify`, does not split the command, and an argument such as
-the `git` in `echo git push` is not a Git call. A here-document body is data, so
-`cat <<'EOF'` or `git commit -F - <<'EOF'` may contain the text `git push`, unless a
-shell reads it, as in `bash <<'EOF'`, when its lines are checked as commands. When the
-hook cannot find the end of a here-document, as with the `<<` in `let x=1<<2`, it checks
-every line as commands instead. It blocks these operations:
+`sudo`, `env` or `xargs`, by a full path, or inside `sh -c` and `eval`, also after shell
+options such as `bash -o pipefail -c`, with global options such as `-C` and `-c`. A
+quoted separator, as in `git commit -m 'a; b' --no-verify`, does not split the command,
+and an argument such as the `git` in `echo git push` is not a Git call. A here-document
+body is data, so `cat <<'EOF'` or `git commit -F - <<'EOF'` may contain the text
+`git push`, unless a shell reads it, as in `bash <<'EOF'`, when its lines are checked as
+commands. The same holds for a here-string, as in `bash <<< 'git push'`, and for the
+literal text that `echo`, `printf` or a here-document pipes into a shell, as in
+`printf 'git push\n' | bash`. When the hook cannot find the end of a here-document, as
+with the `<<` in `let x=1<<2`, it checks every line as commands instead. It blocks these
+operations:
 
 - `git push`, including forced pushes.
 - `git reset --hard`.

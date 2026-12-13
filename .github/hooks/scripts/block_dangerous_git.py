@@ -15,14 +15,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from shell_words import (
+    REDIRECT,
+    REDIRECT_WITH_TARGET,
     SHELLS,
     basename,
     command_index,
+    decode_ansi_c,
     deny,
+    here_strings,
     nested_command,
     read_payload,
     split_commands,
     tool_name,
+    unwrap,
     words_of,
 )
 
@@ -89,6 +94,10 @@ WRAPPERS = {
     "powershell",
     "powershell.exe",
 }
+
+# Programs that run the commands they read on standard input.
+STDIN_RUNNERS = SHELLS | {"pwsh", "powershell", "powershell.exe"}
+PRINTF_STRING = re.compile(r"%[sb]")
 
 
 class Blocked(Exception):
@@ -253,15 +262,60 @@ def check_words(words: list[str], expand: bool = True) -> None:
                 check_words(words[j:], expand=False)
 
 
+def runs_stdin(words: list[str]) -> bool:
+    """Return whether a command may run what it reads on standard input as commands.
+
+    True for any command that names a shell, as in "sudo bash -s", and for a wrapper
+    whose options leave the command it runs unknown, as in "sudo -s".
+    """
+    if any(basename(word) in STDIN_RUNNERS for word in words):
+        return True
+    at = command_index(words)
+    return at < len(words) and unwrap(words[at:]) is None
+
+
+def printed_text(words: list[str]) -> list[str]:
+    r"""Return text a command may print from its arguments, as echo and printf do.
+
+    Gives the arguments joined and one by one, with escapes such as "\n" decoded, and
+    for printf its format with "%s" and "%b" replaced by the arguments after it.
+    """
+    at = command_index(words)
+    args, i = [], at + 1
+    while i < len(words):
+        if REDIRECT_WITH_TARGET.match(words[i]):
+            i += 2
+            continue
+        if not REDIRECT.match(words[i]):
+            args.append(words[i])
+        i += 1
+    texts = [" ".join(args), *args]
+    if at < len(words) and basename(words[at]) == "printf" and args:
+        values = iter(args[1:])
+        texts.append(PRINTF_STRING.sub(lambda _: next(values, ""), args[0]))
+    return [decode_ansi_c(text) for text in texts]
+
+
 def check_command(line: str) -> None:
-    """Check every simple command of a shell line."""
+    """Check every simple command of a shell line.
+
+    Here-documents, here-strings and output piped on are data, unless a shell reads
+    them and runs them as commands: then their literal text is checked as commands,
+    as in "bash <<< 'git push'" or "printf 'git push' | bash".
+    """
+    upstream: list[str] = []
     for command in split_commands(line):
         words = words_of(command.text)
         if words:
             check_words(words)
-        # A here-document is data, unless a shell reads it and runs it as commands.
-        if command.heredoc and any(basename(word) in SHELLS for word in words):
-            check_command(command.heredoc)
+        stdin = here_strings(words) + ([command.heredoc] if command.heredoc else [])
+        if words and runs_stdin(words):
+            for text in stdin + upstream:
+                check_command(text)
+        if command.flows:
+            upstream += stdin + (printed_text(words) if words else [])
+        else:
+            upstream = []
 
 
 def main() -> None:

@@ -28,8 +28,13 @@ RESERVED_WORDS = {
 # Wrappers that run the word after them when given no options.
 PLAIN_WRAPPERS = {"sudo", "env", "command", "exec", "nohup"}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+# Shell options that take the next word as their value: long ones, and short ones
+# that may end a cluster such as "-euo pipefail".
+SHELL_VALUE_OPTIONS = {"--rcfile", "--init-file"}
+SHELL_VALUE_LETTERS = "oO"
 REDIRECT_WITH_TARGET = re.compile(r"^(?:>|>>|<|<<|<<<|[0-9]>|[0-9]>>|[0-9]<)$")
 REDIRECT = re.compile(r"^[0-9]?[<>]")
+HERE_STRING = re.compile(r"^[0-9]?<<<")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # Characters after which an unquoted "#" starts a comment.
 COMMENT_AFTER = " \t\n;&|("
@@ -336,6 +341,10 @@ class _Splitter:
                 if operator == "<<" and self.heredocs:
                     i = self.read_heredoc_operator(i)
                 else:
+                    # Keep a here-string operator apart from the command word before
+                    # it, so that "bash<<<'git push'" runs bash; "0<<<" keeps its fd.
+                    if operator == "<<<" and self.cur and not self.cur[-1].isdigit():
+                        self.cur.append(" ")
                     self.cur.append(operator)
                     i += len(operator) - 1
             elif ch == ">":
@@ -513,12 +522,35 @@ def nested_command(words: list[str]) -> str | None:
     if name not in SHELLS:
         return None
     c_flag = False
-    for i, arg in enumerate(args):
-        if not arg.startswith("-"):
-            return " ".join(args[i:]) if c_flag else None
-        if not arg.startswith("--") and "c" in arg:
-            c_flag = True
-    return None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("--", "-"):
+            i += 1
+            break
+        if arg in SHELL_VALUE_OPTIONS:
+            i += 2
+        elif arg.startswith("--"):
+            i += 1
+        elif len(arg) > 1 and arg[0] in "-+":
+            # A cluster such as "-euo pipefail" or "+O extglob": each value-taking
+            # letter consumes the next word, which is never the command line.
+            c_flag = c_flag or "c" in arg
+            i += 1 + sum(arg.count(letter) for letter in SHELL_VALUE_LETTERS)
+        else:
+            break
+    return " ".join(args[i:]) if c_flag and i < len(args) else None
+
+
+def here_strings(words: list[str]) -> list[str]:
+    """Return the text of the here-strings, ``<<< text``, among a command's words."""
+    texts = []
+    for i, word in enumerate(words):
+        match = HERE_STRING.match(word)
+        if match:
+            rest = word[match.end() :]
+            texts.append(rest or (words[i + 1] if i + 1 < len(words) else ""))
+    return texts
 
 
 def deny(reason: str) -> NoReturn:

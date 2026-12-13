@@ -113,6 +113,21 @@ BLOCKED = [
     "g$'it' push",
     "echo $'it\\'s'; git push",
     "sudo -u root git push",
+    "bash <<< 'git push'",
+    "bash<<<'git push'",
+    'sudo bash 0<<<"git reset --hard"',
+    "printf 'git push\\n' | bash",
+    "echo git push | sh",
+    "printf 'git %s\\n' push | bash",
+    "cat <<< 'git push' | bash",
+    "cat <<END | bash\ngit push\nEND",
+    "echo git push | cat | sudo -s",
+    'bash -o pipefail -c "git push"',
+    'bash -o pipefail -c "git reset --hard"',
+    "bash -euo pipefail -c 'git push'",
+    "bash +O extglob -c 'git push'",
+    "bash --rcfile x -c 'git push'",
+    "bash -c -- 'git push'",
 ]
 
 ALLOWED = [
@@ -158,6 +173,13 @@ ALLOWED = [
     'echo "a ) ; git push"',
     'echo "$(date) git push"',
     'git log --format="%h $(echo x)"',
+    'bash -o pipefail -c "git status"',
+    "echo git push | grep push",
+    "printf '%s\\n' git reset --hard",
+    "cat <<<'git push'",
+    "bash -o pipefail script.sh",
+    "echo hello | bash",
+    "printf 'git push' > notes.txt; bash script.sh",
 ]
 
 
