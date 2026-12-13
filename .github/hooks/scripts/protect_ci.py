@@ -8,6 +8,7 @@ Python cannot run this script.
 
 from __future__ import annotations
 
+import posixpath
 import re
 import sys
 from collections.abc import Sequence
@@ -129,6 +130,11 @@ STDIN_RUNNERS = (
 )  # fmt: skip
 INTERPRETERS = ("python", "python3", "python3.*", "bash", "sh", "zsh", "dash")
 CODE_RUNNERS = ("python", "python3", "python3.*", "ruby", "node")
+# Commands that change the working directory, and those that return to an earlier one.
+CHANGES_DIRECTORY = {"cd", "pushd", "chdir", "set-location", "sl", "push-location"}
+RETURNS_DIRECTORY = {"popd", "pop-location"}
+# A directory the hook cannot work out before the command runs.
+UNKNOWN_DIRECTORY = re.compile(r"^(-|~.*)$|[$`(]")
 
 WRITES = "command writes to protected CI files. CI changes must be made by a human."
 MODIFIES = (
@@ -152,22 +158,79 @@ DATA_FLOW = (
 
 
 class Checker:
-    """Checks one request; PowerShell requests match case-insensitively."""
+    """Checks one request.
+
+    Paths and command names match in any letter case: the default file systems of
+    macOS and Windows, and PowerShell, resolve every case to the same file.
+    """
 
     def __init__(self, tool: str) -> None:
         """Set up matching for ``tool``."""
         self.powershell = tool == "powershell"
-        flags = re.DOTALL | (re.IGNORECASE if self.powershell else 0)
+        flags = re.DOTALL | re.IGNORECASE
         self.protected = re.compile(PROTECTED_PATTERN, flags)
         self.ancestor = re.compile(ANCESTOR_PATTERN, flags)
         # Once a PowerShell line names a protected path or a directory that holds one,
         # every command in it, piped ones included, must only read or run: the hook
         # has no list of destructive cmdlets.
         self.powershell_near = False
+        # Whether the whole request names a protected path or a directory holding one.
+        self.line_near = False
+        # The directory that earlier cd commands on the line moved to, relative to the
+        # starting one, or None when the hook cannot tell.
+        self.cwd: str | None = "."
 
     def fold(self, text: str) -> str:
-        """Return text as compared: lower case for PowerShell."""
-        return text.lower() if self.powershell else text
+        """Return text as compared: in lower case."""
+        return text.lower()
+
+    def resolve(self, word: str) -> str:
+        """Return a path operand as seen from the starting directory.
+
+        A relative path is joined to the directory earlier cd commands moved to.
+        """
+        word = re.sub(r"^[0-9]?[<>]+&?", "", word)
+        if self.cwd in (None, ".") or not word or word.startswith("-"):
+            return word
+        return posixpath.normpath(posixpath.join(self.cwd, word))
+
+    def names_from_cwd(self, words: list[str]) -> tuple[bool, bool]:
+        """Return whether words, seen from the starting directory, name protected paths.
+
+        Returns:
+            Whether a word names a protected path, and whether one names a directory
+            that holds one. After a cd to a directory the hook cannot work out, any
+            word may name a protected path when the request names one anywhere.
+        """
+        if self.cwd is None:
+            return self.line_near, self.line_near
+        if self.cwd == ".":
+            return False, False
+        paths = [self.resolve(word) for word in words if not word.startswith("-")]
+        strict = any(self.names(path) or self.glob_may_match(path) for path in paths)
+        near = any(self.names(path, ancestor=True) for path in paths)
+        return strict, near
+
+    def follow_cd(self, body: str) -> None:
+        """Track the working directory through a cd, pushd or popd command."""
+        words = words_of(body)
+        at = command_index(words)
+        cmd = unwrap(words[at:]) if at < len(words) else []
+        if not cmd:
+            return
+        name = self.fold(basename(cmd[0]))
+        if name in RETURNS_DIRECTORY:
+            self.cwd = None
+        if name not in CHANGES_DIRECTORY:
+            return
+        operands = [word for word in cmd[1:] if not word.startswith("-")]
+        target = operands[-1] if operands else "~"
+        if UNKNOWN_DIRECTORY.search(target):
+            self.cwd = None
+        elif posixpath.isabs(target):
+            self.cwd = posixpath.normpath(target)
+        elif self.cwd is not None:
+            self.cwd = posixpath.normpath(posixpath.join(self.cwd, target))
 
     def matches(self, text: str, *patterns: str) -> bool:
         """Return whether text matches any of the shell patterns."""
@@ -237,7 +300,7 @@ class Checker:
 
     def reads_or_runs(self, cmd: list[str]) -> bool:
         """Return whether a command naming a protected path only reads or runs it."""
-        if self.protected.search(cmd[0]):
+        if self.protected.search(cmd[0]) or self.protected.search(self.resolve(cmd[0])):
             return True
         name, args = basename(cmd[0]), cmd[1:]
         if self.fold(name) in READERS:
@@ -311,7 +374,10 @@ class Checker:
             if arg in ("-", "-c", "-e", "-m"):
                 return False
             if not arg.startswith("-"):
-                return bool(self.protected.search(arg))
+                return bool(
+                    self.protected.search(arg)
+                    or self.protected.search(self.resolve(arg))
+                )
         return False
 
     def check_command(self, line: str, data_flow: bool = False) -> None:
@@ -329,17 +395,19 @@ class Checker:
         for command in commands:
             flows_in = bool(command.heredoc) and self.names_any(command.heredoc)
             self.check_segment(command.text, command.writes, data_flow or flows_in)
+            self.follow_cd(command.text)
 
     def check_segment(self, body: str, writes: bool, data_flow: bool) -> None:
         """Check one simple command."""
-        names = self.names(body) or self.names_glob(body)
-        near = self.names(body, ancestor=True)
+        words = words_of(body)
+        strict_from_cwd, near_from_cwd = self.names_from_cwd(words)
+        names = self.names(body) or self.names_glob(body) or strict_from_cwd
+        near = self.names(body, ancestor=True) or near_from_cwd
         strict = names or self.powershell_near
         if not (strict or near or data_flow):
             return
         if strict and writes:
             deny(f"BLOCKED: {WRITES}")
-        words = words_of(body)
         at = command_index(words)
         if at >= len(words):
             return
@@ -457,6 +525,7 @@ def main() -> None:
         target = target.replace("\\", "/")
     target = normalize(target)
     if tool in ("bash", "Bash"):
+        checker.line_near = checker.names_any(target)
         checker.check_command(target)
     elif checker.powershell:
         checker.powershell_near = checker.names_any(target)

@@ -9,6 +9,7 @@ skip Git hooks. Prints nothing to allow the command. Run through
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -45,8 +46,26 @@ PATHSPEC_ALL = {".", "./", ":/", "*", ":"}
 HOOK_CONFIG = re.compile(
     r"core\.hookspath|include\.path|includeif\..*\.path", re.IGNORECASE
 )
+# Configuration that defines an alias, which runs any command under another name.
+ALIAS_CONFIG = re.compile(r"alias\..*", re.IGNORECASE)
+ALIAS_IN_TEXT = re.compile(r"(?<![\w.-])alias\.", re.IGNORECASE)
 # Environment variables that set configuration for every Git command that sees them.
 CONFIG_ENV = re.compile(r"^GIT_CONFIG_(PARAMETERS|KEY_[0-9]+)=")
+# Environment variables that make pre-commit skip some or all of its hooks.
+SKIP_ENV = re.compile(r"^(SKIP|PRE_COMMIT_ALLOW_NO_CONFIG)=\S")
+# Wrappers that add arguments of their own, read from standard input or given after
+# ":::", to the command they run.
+ARG_FEEDERS = {"xargs", "parallel"}
+# Git subcommands that stay harmless whatever arguments are added to them.
+FED_SAFE = {
+    "add", "annotate", "blame", "cat-file", "check-attr", "check-ignore", "diff",
+    "grep", "hash-object", "log", "ls-files", "mv", "rev-parse", "rm", "shortlog",
+    "show", "status",
+}  # fmt: skip
+# Commands that set environment variables for later commands.
+EXPORTERS = {"export", "declare", "typeset", "local", "readonly", "setenv"}
+ALIAS_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
+MAX_ALIAS_DEPTH = 10
 # git config options that only read, and subcommands that only read when they come
 # first.
 CONFIG_READ_OPTIONS = {
@@ -122,15 +141,36 @@ def short_flags_include(token: str, flag: str, stop: str = "") -> bool:
     return False
 
 
+def is_option(token: str, option: str) -> bool:
+    """Return whether ``token`` is the long ``option`` or a prefix Git accepts for it.
+
+    Git takes any unambiguous prefix of a long option, so "--har" means "--hard".
+    """
+    name = token.split("=", 1)[0]
+    return name not in ("-", "--") and name.startswith("--") and option.startswith(name)
+
+
+def guarded_config(key: str) -> str | None:
+    """Return what a configuration key controls when the hook guards it, else None."""
+    key = key.strip()
+    if HOOK_CONFIG.fullmatch(key):
+        return "the Git hooks configuration"
+    if ALIAS_CONFIG.fullmatch(key):
+        return "a Git alias"
+    return None
+
+
 def check_config(entry: str) -> None:
-    """Raise Blocked when a ``-c`` or ``--config-env`` entry may change Git hooks."""
-    if HOOK_CONFIG.fullmatch(entry.split("=", 1)[0].strip()):
-        raise Blocked("overrides the Git hooks configuration")
+    """Raise Blocked when a ``-c`` or ``--config-env`` entry sets guarded config."""
+    what = guarded_config(entry.split("=", 1)[0])
+    if what:
+        raise Blocked(f"overrides {what}")
 
 
 def check_git_config(args: list[str]) -> None:
-    """Raise Blocked when ``git config`` with these arguments may change Git hooks."""
-    if not any(HOOK_CONFIG.fullmatch(arg) for arg in args):
+    """Raise Blocked when ``git config`` with these arguments may set guarded config."""
+    what = next((w for w in map(guarded_config, args) if w), None)
+    if what is None:
         return
     if args[0] in CONFIG_READ_SUBCOMMANDS:
         return
@@ -153,11 +193,15 @@ def check_git_config(args: list[str]) -> None:
         not options and len(operands) == 1
     ):
         return
-    raise Blocked("changes the Git hooks configuration")
+    raise Blocked(f"changes {what}")
 
 
-def check_git(args: list[str]) -> None:
-    """Raise Blocked when ``git`` with these arguments is destructive."""
+def git_subcommand_index(args: list[str]) -> int:
+    """Return the index of git's subcommand after its global options.
+
+    Checks each ``-c`` and ``--config-env`` entry on the way. Returns ``len(args)``
+    when there is no subcommand.
+    """
     i = 0
     while i < len(args):
         if args[i] in ("-c", "--config-env"):
@@ -175,33 +219,99 @@ def check_git(args: list[str]) -> None:
             i += 1
         else:
             break
+    return min(i, len(args))
+
+
+def git_alias(global_args: list[str], name: str) -> str | None:
+    """Return what the Git alias ``name`` expands to, or None when Git runs no alias.
+
+    Git runs a built-in or installed command of that name in preference to an alias,
+    so an alias that shares such a name is ignored here as well.
+    """
+    if not ALIAS_NAME.fullmatch(name):
+        return None
+    repo: list[str] = []
+    for k, arg in enumerate(global_args):
+        if arg in ("-C", "--git-dir", "--work-tree") and k + 1 < len(global_args):
+            repo += [arg, global_args[k + 1]]
+    try:
+        found = subprocess.run(
+            ["git", *repo, "config", "--get", f"alias.{name}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if found.returncode != 0 or not found.stdout.strip():
+            return None
+        commands = subprocess.run(
+            ["git", *repo, "--list-cmds=main,others"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except OSError:
+        return None
+    if name in commands.stdout.split():
+        return None
+    return found.stdout.strip()
+
+
+def check_fed_git(args: list[str]) -> None:
+    """Raise Blocked when xargs or parallel may add destructive arguments to git.
+
+    Their input is not known, so git must name, as written, a subcommand that stays
+    harmless whatever is added to it, with no configuration given before it.
+    """
+    i = git_subcommand_index(args)
+    configures = any(arg.startswith(("-c", "--config-env")) for arg in args[:i])
+    if i >= len(args) or configures or args[i] not in FED_SAFE:
+        raise Blocked("runs Git with arguments read from its input")
+
+
+def check_git(args: list[str], depth: int = 0) -> None:
+    """Raise Blocked when ``git`` with these arguments is destructive."""
+    i = git_subcommand_index(args)
     if i >= len(args):
         return
     sub, rest = args[i], args[i + 1 :]
     if sub == "config":
         check_git_config(rest)
+    alias = git_alias(args[:i], sub)
+    if alias is not None:
+        if depth >= MAX_ALIAS_DEPTH:
+            raise Blocked("runs a Git alias the hook cannot expand")
+        if alias.startswith("!"):
+            check_command(" ".join([alias[1:], *rest]))
+        else:
+            check_git([*args[:i], *words_of(alias), *rest], depth + 1)
+        return
 
     staged = worktree = all_paths = delete = force = hard = skip_next = False
     for token in rest:
         if skip_next:
             skip_next = False
             continue
-        if token == "--no-verify":
+        if is_option(token, "--no-verify"):
             raise Blocked("skips Git hooks with --no-verify")
-        if token in ("--staged", "-S"):
+        if token == "-S" or is_option(token, "--staged"):
             staged = True
-        elif token in ("--worktree", "-W"):
+        elif token == "-W" or is_option(token, "--worktree"):
             worktree = True
-        elif token == "--delete":
+        elif is_option(token, "--delete"):
             delete = True
-        elif token == "--force":
+        elif is_option(token, "--force") or is_option(token, "--discard-changes"):
             force = True
-        elif token == "--hard":
+        elif is_option(token, "--hard"):
             hard = True
         elif token == "-m":
             # For restore and checkout, -m means --merge and takes no value.
             skip_next = sub not in ("restore", "checkout")
-        elif token in ("-F", "--message", "--file"):
+        elif token == "-F" or (
+            "=" not in token
+            and (is_option(token, "--message") or is_option(token, "--file"))
+        ):
             skip_next = True
         all_paths = all_paths or token in PATHSPEC_ALL
         if sub == "commit" and short_flags_include(token, "n", "mFCct"):
@@ -220,6 +330,8 @@ def check_git(args: list[str]) -> None:
     if sub == "branch" and delete and force:
         raise Blocked("force-deletes a branch")
     if sub == "checkout" and (all_paths or force):
+        raise Blocked("discards working-tree changes")
+    if sub == "switch" and force:
         raise Blocked("discards working-tree changes")
     if sub == "restore" and all_paths and not (staged and not worktree):
         raise Blocked("discards working-tree changes")
@@ -244,9 +356,20 @@ def check_words(words: list[str], expand: bool = True) -> None:
     blanks as a command line, unless ``expand`` is false.
     """
     for word in words:
-        if CONFIG_ENV.match(word) and HOOK_CONFIG.search(word.split("=", 1)[1]):
-            raise Blocked("overrides the Git hooks configuration")
+        if CONFIG_ENV.match(word):
+            value = word.split("=", 1)[1]
+            if HOOK_CONFIG.search(value):
+                raise Blocked("overrides the Git hooks configuration")
+            if ALIAS_IN_TEXT.search(value):
+                raise Blocked("overrides a Git alias")
     at = command_index(words)
+    # Assignments before the command word, or made by export and its kin, reach Git.
+    assignments = words[:at]
+    if at < len(words) and basename(words[at]) in EXPORTERS:
+        assignments = words
+    for word in assignments:
+        if SKIP_ENV.match(word):
+            raise Blocked(f"skips pre-commit hooks with {word.split('=', 1)[0]}")
     if at >= len(words):
         return
     nested = nested_command(words[at:])
@@ -255,7 +378,10 @@ def check_words(words: list[str], expand: bool = True) -> None:
     elif nested is not None:
         check_command(nested)
     elif expand and basename(words[at]) in WRAPPERS:
+        feeds = basename(words[at]) in ARG_FEEDERS
         for j in range(at + 1, len(words)):
+            if feeds and is_git(words[j]):
+                check_fed_git(words[j + 1 :])
             if any(char.isspace() for char in words[j]):
                 check_command(words[j])
             else:

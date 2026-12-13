@@ -37,7 +37,9 @@ CLOSING_LINK = re.compile(
     r"(?:#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)",
     re.IGNORECASE,
 )
-MAXIMUM = re.compile(r"\*\*Maximum revalidation/reverification required:\*\*\s*(.+)")
+MAXIMUM = re.compile(
+    r"\*\*Maximum revalidation/reverification required:\*\*[ \t]*(\S.*)"
+)
 
 
 @dataclass(frozen=True)
@@ -175,12 +177,17 @@ def check_body(body: str) -> list[str]:
         problems.append(
             "Risk Assessment: state the maximum revalidation/reverification"
         )
-    elif rows:
+    else:
         levels = [r.revalidation.split(":")[0].strip() for r in rows]
         known = [lvl for lvl in levels if lvl in REVALIDATION_LEVELS]
         highest = max(known, key=REVALIDATION_LEVELS.index, default=None)
         stated = maximum.group(1).split(":")[0].strip()
-        if highest and stated != highest:
+        if stated not in REVALIDATION_LEVELS:
+            problems.append(
+                "Risk Assessment: the maximum revalidation must be one of "
+                + ", ".join(REVALIDATION_LEVELS)
+            )
+        elif highest and stated != highest:
             problems.append(
                 f"Risk Assessment: the maximum revalidation is {highest}, not {stated}"
             )

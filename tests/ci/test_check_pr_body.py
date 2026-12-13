@@ -92,6 +92,14 @@ def test_unfilled_template_fails() -> None:
             ("required:** Informal Functional Testing", "required:** None"),
             "maximum revalidation is Informal Functional Testing, not None",
         ),
+        (
+            ("required:** Informal Functional Testing", "required:**\n\nNotes"),
+            "state the maximum revalidation/reverification",
+        ),
+        (
+            ("required:** Informal Functional Testing", "required:** Whatever"),
+            "the maximum revalidation must be one of",
+        ),
     ],
 )
 def test_departures_from_the_template_are_reported(

@@ -1,6 +1,7 @@
 """Tests for the Copilot hook that blocks destructive Git commands."""
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -128,6 +129,35 @@ BLOCKED = [
     "bash +O extglob -c 'git push'",
     "bash --rcfile x -c 'git push'",
     "bash -c -- 'git push'",
+    "git reset --har HEAD~3",
+    "git reset --ha",
+    "git commit --no-verif -m '#7 fix x'",
+    "git clean --forc",
+    "git branch --del --forc old",
+    "git -c alias.p=push p",
+    "git -c ALIAS.p=push p",
+    "git config alias.yolo 'push --force'",
+    "git config --global alias.p push",
+    "git config set alias.p push",
+    "GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p",
+    "export GIT_CONFIG_PARAMETERS=\"'alias.p'='push'\"",
+    "echo push | xargs git",
+    "printf 'push --force origin main' | xargs git",
+    "cat commands.txt | xargs git",
+    "echo --no-verify | xargs git commit -m x",
+    "ls | xargs git checkout --",
+    "xargs -I{} git {} < commands.txt",
+    "xargs git -c core.pager=x add < files.txt",
+    "parallel git ::: push",
+    "parallel git {} ::: push",
+    "git switch --discard-changes main",
+    "git switch --discard main",
+    "git switch -f main",
+    "git switch --force main",
+    "SKIP=semgrep,ruff-check git commit -m '#7 fix x'",
+    "env SKIP=semgrep git commit -m x",
+    "export SKIP=semgrep; git commit -m x",
+    "PRE_COMMIT_ALLOW_NO_CONFIG=1 git commit -m x",
 ]
 
 ALLOWED = [
@@ -180,6 +210,17 @@ ALLOWED = [
     "bash -o pipefail script.sh",
     "echo hello | bash",
     "printf 'git push' > notes.txt; bash script.sh",
+    "git commit -m 'SKIP=semgrep is documented'",
+    "git commit --message=--no-verify",
+    "echo SKIP=semgrep",
+    "SKIP= git commit -m x",
+    "git ls-files -z | xargs -0 git add",
+    "git diff --name-only | xargs git log --oneline --",
+    "git switch main",
+    "git switch -c feature",
+    "git config alias.st",
+    "git config --get alias.st",
+    "git branch --delete merged",
 ]
 
 
@@ -282,6 +323,39 @@ def test_powershell_git_spellings_are_denied(command: str) -> None:
 def test_powershell_safe_git_commands_are_allowed(command: str) -> None:
     """Safe Git commands run from PowerShell are allowed."""
     assert_copilot_allowed(run_hook(powershell_payload(command)))
+
+
+ALIASES = """[alias]
+\tyolo = push --force
+\tnested = yolo
+\tshout = !git push
+\tst = status
+\tstatus = push
+"""
+
+
+@pytest.mark.parametrize(
+    ("command", "blocked"),
+    [
+        ("git yolo origin main", True),
+        ("git nested", True),
+        ("git shout", True),
+        ("git st --short", False),
+        ("git status", False),
+    ],
+)
+def test_existing_aliases_are_expanded(
+    tmp_path: Path, command: str, blocked: bool
+) -> None:
+    """A Git alias is checked as the command it runs; built-ins shadow aliases."""
+    config = tmp_path / "gitconfig"
+    config.write_text(ALIASES, encoding="utf-8")
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": str(config)}
+    result = run_hook(copilot_payload(command), env=env)
+    if blocked:
+        copilot_decision(result)
+    else:
+        assert_copilot_allowed(result)
 
 
 def test_copilot_reason_escapes_quotes_and_newlines() -> None:

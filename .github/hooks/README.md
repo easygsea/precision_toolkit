@@ -22,20 +22,30 @@ body is data, so `cat <<'EOF'` or `git commit -F - <<'EOF'` may contain the text
 commands. The same holds for a here-string, as in `bash <<< 'git push'`, and for the
 literal text that `echo`, `printf` or a here-document pipes into a shell, as in
 `printf 'git push\n' | bash`. When the hook cannot find the end of a here-document, as
-with the `<<` in `let x=1<<2`, it checks every line as commands instead. It blocks these
-operations:
+with the `<<` in `let x=1<<2`, it checks every line as commands instead. Git accepts any
+unambiguous prefix of a long option, so the hook reads `--har` as `--hard` and
+`--no-verif` as `--no-verify`. A Git alias already defined in the configuration is
+checked as the command it runs. It blocks these operations:
 
 - `git push`, including forced pushes.
 - `git reset --hard`.
 - `git clean` with `-f` or `--force`, in any flag order.
 - `git branch` force-deletes: `-D`, or `-d`/`--delete` with `-f`/`--force`.
 - `git checkout` of `.`, `:/` or `*`, and `git checkout -f`.
+- `git switch` with `-f`, `--force` or `--discard-changes`.
 - `git restore` of `.`, `:/` or `*`, unless it only unstages (`--staged`).
 - `--no-verify` on any Git command, and `git commit -n`.
+- Skipping pre-commit hooks with the `SKIP` or `PRE_COMMIT_ALLOW_NO_CONFIG` environment
+  variables, set before the command or with `export`.
 - Configuration that can disable or replace Git hooks: `core.hooksPath`, `include.path`
   or `includeIf.<condition>.path`, set with `git -c` (attached or not), `--config-env`,
   `git config` (reading it is allowed), or the `GIT_CONFIG_PARAMETERS` and
   `GIT_CONFIG_KEY_<n>` environment variables.
+- Defining a Git alias (`alias.<name>`) in any of those ways, since an alias can run any
+  command under another name.
+- Git run by `xargs` or `parallel`, whose input may add any argument, unless it names a
+  subcommand that stays harmless whatever is added, such as `git add` or `git log`, with
+  no `-c` before it.
 - `git stash clear` and `git stash drop`.
 
 Normal inspection commands such as `git status`, `git diff`, and `git log`, as well as
@@ -99,12 +109,18 @@ one of those directories is checked the same way, as input to the command that r
 `cat > notes.md <<'EOF'` may mention `rm src/check.sh`, but `bash <<'EOF'`,
 `python3 - <<'EOF'` or `git apply <<'EOF'` with such a body is denied.
 
-PowerShell commands are matched case-insensitively, with `\` read as `/`. Because the
-hook has no list of destructive cmdlets, once a PowerShell command line names a
-protected path or one of those directories, every command in it, piped ones included,
-must be a read (`Get-Content`, `Get-ChildItem`, `Select-String`, `git diff` and similar)
-or run a protected script. Like the Git safety hook, this is a guardrail: paths reached
-through `cd`, variables or other run-time expansion are not detected. A malformed
-payload or a missing `python3` is denied.
+Paths and command names are matched in any letter case, since the default macOS and
+Windows file systems resolve `agents.md` to `AGENTS.md`. The hook follows `cd`, `pushd`
+and `Set-Location` along a shell line, so after `cd .github` the operand `workflows`
+counts as `.github/workflows`. After a `cd` to a directory it cannot work out, such as
+`cd "$DIR"`, every later command on a line that names a protected path or one of those
+directories is treated as naming a protected path.
+
+PowerShell reads `\` as `/`. Because the hook has no list of destructive cmdlets, once a
+PowerShell command line names a protected path or one of those directories, every
+command in it, piped ones included, must be a read (`Get-Content`, `Get-ChildItem`,
+`Select-String`, `git diff` and similar) or run a protected script. Like the Git safety
+hook, this is a guardrail: paths reached through variables or other run-time expansion
+are not detected. A malformed payload or a missing `python3` is denied.
 [`tests/ci/test_protect_ci_hook.py`](../../tests/ci/test_protect_ci_hook.py) covers the
 policy.

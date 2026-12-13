@@ -27,6 +27,13 @@ PROTECTED = [
     "src/run_workflow_tests.sh",
 ]
 
+CASE_VARIANTS = [
+    "agents.md",
+    "Src/check.sh",
+    ".GitHub/workflows/check.yml",
+    "/repo/.github/HOOKS/protect-ci.sh",
+]
+
 UNPROTECTED = [
     "src/precision_toolkit/__init__.py",
     "docs/README.md",
@@ -69,6 +76,18 @@ DENIED_COMMANDS = [
     "cp /tmp/check.sh src/check.sh",
     "git checkout -- src/check.sh",
     "cd /repo && rm -f commit-message.yaml",
+    "cd .github && rm -rf workflows hooks",
+    "cd .github; rm -rf workflows",
+    "cd src && rm check.sh",
+    "cd src && rm -rf .",
+    "cd .github/workflows && echo x > check.yml",
+    "cd .github && echo x > workflows/check.yml",
+    "pushd .github && rm -rf hooks",
+    "cd -- src && mv check.sh old.sh",
+    "D=.github; cd $D && echo x > workflows/check.yml",
+    "rm agents.md",
+    "rm Src/check.sh",
+    "RM -rf .GitHub/workflows",
     "FOO=1 rm .semgrep/rules.yml",
     "sudo rm AGENTS.md",
     "python3 -c \"from pathlib import Path; Path('src/check.sh').write_text('')\"",
@@ -199,6 +218,12 @@ ALLOWED_COMMANDS = [
     'echo "$(cat src/check.sh)"',
     "cat <<'EOF'\nrm -rf .github\nEOF",
     "cat > docs/notes.md <<'EOF'\nNever run rm src/check.sh or rm -rf .github.\nEOF",
+    "cd src && ./check.sh",
+    "cd src && bash check.sh",
+    "cd .github && ls workflows",
+    "cd build && rm -rf out",
+    'cd "$(mktemp -d)" && rm -rf out',
+    "cd src/precision_toolkit && rm -rf __pycache__",
 ]
 
 DENIED_POWERSHELL = [
@@ -282,6 +307,12 @@ def test_edits_to_protected_paths_are_denied(path: str) -> None:
 def test_shell_writes_to_protected_paths_are_denied(path: str) -> None:
     """Deny shell commands that write to a protected path."""
     assert_denied(run_hook(bash_payload(f"echo x > {path}")))
+
+
+@pytest.mark.parametrize("path", CASE_VARIANTS)
+def test_edits_to_case_variants_of_protected_paths_are_denied(path: str) -> None:
+    """Another letter case of a protected path is the same file on macOS and Windows."""
+    assert_denied(run_hook(edit_payload(path)))
 
 
 @pytest.mark.parametrize("path", UNPROTECTED)
