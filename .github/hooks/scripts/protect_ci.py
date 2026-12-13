@@ -24,6 +24,7 @@ from shell_words import (
     built_at_run_time,
     command_index,
     deny,
+    git_pathspec_path,
     nested_command,
     read_payload,
     split_commands,
@@ -672,6 +673,11 @@ class Checker:
         if name == "git":
             sub = git_subcommand(args)
             rest = args[git_subcommand_index(args) + 1 :]
+            if sub in ("restore", "checkout") and self.destructive(cmd):
+                for word in rest:
+                    path = git_pathspec_path(word)
+                    if path == "." or self.names_any(path):
+                        deny(f"BLOCKED: {MODIFIES}")
             if sub == "apply":
                 return "--apply" in rest or not GIT_APPLY_REPORTS.intersection(rest)
             if sub == "am":

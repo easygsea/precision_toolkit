@@ -7,6 +7,7 @@ more. The hooks run under the system ``python3``, so this module supports Python
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import shlex
 import sys
@@ -480,6 +481,27 @@ def words_of(text: str) -> list[str]:
         return shlex.split(text)
     except ValueError:
         return re.sub("[\"']", "", text).split()
+
+
+def git_pathspec_path(token: str) -> str:
+    """Strip Git pathspec magic and normalize whole-tree selections to a dot.
+
+    An exclusion without a positive pathspec starts from the whole tree. Treat
+    exclusions conservatively because a checkout operand may be a revision.
+    """
+    if token.startswith(":("):
+        magic, separator, path = token[2:].partition(")")
+        if not separator or {"exclude", "!", "^"}.intersection(magic.split(",")):
+            return "."
+    elif token.startswith(":"):
+        path = token[1:].lstrip("/")
+        if path.startswith(("!", "^")):
+            return "."
+        path = path.removeprefix(":")
+    else:
+        path = token
+    path = posixpath.normpath(path)
+    return "." if re.fullmatch(r"\*+(?:/\*+)*", path) else path
 
 
 def unstages_only(args: list[str]) -> bool:

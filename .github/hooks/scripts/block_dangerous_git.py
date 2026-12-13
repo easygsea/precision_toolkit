@@ -25,6 +25,7 @@ from shell_words import (
     command_index,
     decode_ansi_c,
     deny,
+    git_pathspec_path,
     here_strings,
     nested_command,
     read_payload,
@@ -55,7 +56,6 @@ GIT_ATTACHED_OPTIONS = (
     "--git-dir=", "--work-tree=", "--namespace=", "--exec-path=", "--attr-source=",
     "--super-prefix=", "--list-cmds=",
 )  # fmt: skip
-PATHSPEC_ALL = {".", "./", ":/", "*", ":"}
 # Configuration that can point Git at other hooks, or none: core.hooksPath, or a file
 # included with include.path or includeIf.<condition>.path that may set it.
 HOOK_CONFIG = re.compile(
@@ -499,7 +499,8 @@ def check_git(args: list[str], depth: int = 0) -> None:
             and (is_option(token, "--message") or is_option(token, "--file"))
         ):
             skip_next = True
-        all_paths = all_paths or token in PATHSPEC_ALL
+        if sub in ("checkout", "restore", "checkout-index"):
+            all_paths = all_paths or git_pathspec_path(token) == "."
         if sub == "checkout-index":
             all_paths = all_paths or (
                 is_option(token, "--all")

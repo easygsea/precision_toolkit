@@ -51,11 +51,13 @@ It blocks these operations:
 - `git reset --hard`.
 - `git clean` with `-f` or `--force`, in any flag order.
 - `git branch` force-deletes: `-D`, or `-d`/`--delete` with `-f`/`--force`.
-- `git checkout` of `.`, `:/` or `*`, and `git checkout -f`.
+- `git checkout` of the whole tree and `git checkout -f`.
 - `git switch` with `-f`, `--force` or `--discard-changes`.
-- `git restore` of `.`, `:/` or `*`, unless it updates only the index. Both hooks
-  account for combined and negated flags. For example, `git restore -qS .` only unstages
-  changes, while `git restore --staged -qW .` also overwrites working files.
+- `git restore` of the whole tree, unless it updates only the index. Both hooks
+  recognize pathspecs such as `.`, `:/`, `*`, `:(top)*` and `:(top,glob)**` for restore
+  and checkout. They treat exclusions conservatively because an exclusion by itself
+  selects everything else. For example, `git restore -qS .` only unstages changes, while
+  `git restore --staged -qW .` also overwrites working files.
 - `--no-verify` on any Git command, and `git commit -n`.
 - Skipping pre-commit hooks with the `SKIP` or `PRE_COMMIT_ALLOW_NO_CONFIG` environment
   variables, set before the command or with `export`. The one exception is

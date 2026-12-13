@@ -79,9 +79,10 @@ controls below the heading in prose or a populated table.
 
 Keep the risk summary columns in template order (Risk #, Severity, Probability,
 Detectability, Risk Level, Revalidation). The checker rejects reordered columns because
-swapping Severity and Probability can change the score. Escape a literal pipe as `\|` to
-keep it inside a cell. For example, `Informal Functional Testing: A \| B` fits in one
-revalidation cell.
+swapping Severity and Probability can change the score. For every revalidation level
+except `None`, include a colon and the scope in the risk row. The maximum only needs the
+level. Escape a literal pipe as `\|` to keep it inside a cell. For example,
+`Informal Functional Testing: A \| B` fits in one revalidation cell.
 
 To check a draft saved as `BODY.md`, run
 `uv run python .github/scripts/check_pr_body.py BODY.md` from the repository root.

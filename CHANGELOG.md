@@ -2,7 +2,7 @@
 
 ## Version History
 
-### v1.5.0 - 2026-12-12
+### v1.5.0 - 2026-12-13
 - Improvement: Add a PR Body workflow that checks the summary, merge danger, and risk scores. It requires a closing issue reference outside code blocks and a summary row for each numbered risk, including those with bold or nested headings.
 - Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
 - Improvement: Add basic skills under `.agents/skills`, owned by the code owners.

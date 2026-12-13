@@ -58,6 +58,11 @@ EQUIVALENT_SPELLINGS = [
 
 DENIED_COMMANDS = [
     "git restore .",
+    "git restore -- ':(top)*'",
+    "git checkout HEAD -- ':(top,glob)**'",
+    "git restore -- ':/*'",
+    "git restore -- ':(exclude)README.md'",
+    "git restore -- ':(top)src/chec?.sh'",
     "printf '[core]\\n\\thooksPath = /dev/null\\n' >> .git/config",
     "sed -i '' 's/x/y/' .git/config",
     "git restore --staged -qW .",
@@ -312,6 +317,8 @@ ALLOWED_COMMANDS = [
     "find . -name '*.pyc' -print",
     "rm -rf ../other-repo/build",
     "git restore --staged .",
+    "git restore --staged -- ':(top)*'",
+    "git restore -- ':(top)docs/README.md'",
     "git restore -qS .",
     "git restore -W --no-worktree -S .",
     "git add .",

@@ -221,11 +221,15 @@ def check_row(row: RiskRow) -> list[str]:
         problems.append(
             f"risk {row.number}: a score of {expected} is {risk_level(expected)}"
         )
-    if row.revalidation.split(":")[0].strip() not in REVALIDATION_LEVELS:
+    level, _, scope = row.revalidation.partition(":")
+    level = level.strip()
+    if level not in REVALIDATION_LEVELS:
         problems.append(
             f"risk {row.number}: revalidation must start with one of "
             + ", ".join(REVALIDATION_LEVELS)
         )
+    elif level != "None" and not scope.strip():
+        problems.append(f"risk {row.number}: add a revalidation scope after '{level}:'")
     return problems
 
 
