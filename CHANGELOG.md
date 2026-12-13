@@ -17,6 +17,7 @@
 - Improvement: Require a GitHub issue number as the only identifier in branch names and commit subjects; CDI (Jira) tickets are no longer accepted.
 - Improvement: Run the `nextflow-lint` hook in `src/check.sh` even when Nextflow is missing, so the check fails instead of skipping it; skip it on purpose with `SKIP=nextflow-lint`.
 - Improvement: Trim the orchestrator profile after a blinded scenario ablation: drop the stale-SHA wording, the PNG-checksum note, and the closing caveat, which showed no effect; keep the check-reading and revision-count rules, which did.
+- Improvement: Upgrade pysam to 0.24.1, fixing the container build of pysam 0.23.0 that broke with Cython 3.1 and later.
 - Improvement: Wrap Markdown prose at 88 characters and auto-format Markdown with an `mdformat` pre-commit hook (CHANGELOG.md excluded).
 - Bugfix: Correct the `--include_all_data_csv` flag name in the variant benchmark manual.
 

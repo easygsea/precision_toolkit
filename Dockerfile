@@ -133,7 +133,7 @@ RUN apt-get update && apt-get upgrade -y && \
     ./configure --enable-optimizations && \
     make -j "$(nproc)" && \
     make install && cd .. && rm -rf "Python-${PYTHON_VERSION}" "Python-${PYTHON_VERSION}.tgz" && \
-    python3 -m pip wheel pysam==0.23.0 --no-binary pysam -w /wheels/ && \
+    python3 -m pip wheel pysam==0.24.1 --no-binary pysam -w /wheels/ && \
     apt-get remove --purge -y wget apt-transport-https software-properties-common build-essential && \
     apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*
 
