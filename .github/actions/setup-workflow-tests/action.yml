@@ -1,7 +1,7 @@
 name: Set up workflow tests
 description: >
-  Install Java and Nextflow, free runner disk space, and load the precision_toolkit
-  base Docker image from the Actions cache, building it on a cache miss.
+  Load the precision_toolkit base Docker image from the Actions cache,
+  building it on a cache miss.
 
 outputs:
   base-tag:
@@ -11,15 +11,13 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Set up Nextflow
-      uses: ./.github/actions/setup-nextflow
-
-    # The base image, its saved tarball and the SIF images do not fit in the
-    # default free space of a hosted runner.
-    - name: Free disk space
+    # Leave room for Docker, the saved tarball and both SIF images.
+    - name: Free disk space on smaller runners
       shell: bash
       run: |
-        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+        if (( $(df -Pk / | awk 'NR==2 {print $4}') < 40 * 1024 * 1024 )); then
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+        fi
         df -h /
 
     - name: Resolve base image tag

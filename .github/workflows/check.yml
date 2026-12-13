@@ -2,7 +2,7 @@ name: Check
 
 on:
   pull_request:
-  # Runs on main keep the base-image cache warm; PR branches can restore
+  # Runs on main keep the image caches warm; PR branches can restore
   # caches saved from main.
   push:
     branches: [main]
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 # A new push to a pull request cancels its superseded runs, which can take two hours;
-# runs on main always finish so the base-image cache stays warm.
+# runs on main always finish so the image caches stay warm.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -31,6 +31,11 @@ jobs:
       - run: uv sync --locked --group dev
       - name: Set up Nextflow for the nextflow-lint hook
         uses: ./.github/actions/setup-nextflow
+      - name: Cache pre-commit environments
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.pre-commit-config.yaml', '.venv/pyvenv.cfg') }}
       - name: Run check.sh
         shell: bash
         env:
@@ -42,9 +47,7 @@ jobs:
           python3 .github/scripts/check_summary.py check-log "$RUNNER_TEMP/check.log"
           --title "check.sh" --summary "$GITHUB_STEP_SUMMARY"
 
-  # Same image build and test command as Bamboo: Docker base cached by the hash
-  # of Dockerfile, pyproject.toml and uv.lock, apptainer.def layer for src/,
-  # then pytest-workflow under Apptainer.
+  # Reuse the image across runs, but always rerun both suites.
   workflow-tests:
     name: workflow-tests
     runs-on: ubuntu-latest
@@ -59,8 +62,8 @@ jobs:
           version: "0.13.5"
           python-version: "3.13"
       - run: uv sync --locked --group dev
-      - name: Set up Nextflow and the base image
-        uses: ./.github/actions/setup-workflow-tests
+      - name: Set up Nextflow
+        uses: ./.github/actions/setup-nextflow
       # The setuid starter mounts the SIF with the kernel, as on Bamboo. Without it,
       # every task mounts the image through FUSE or extracts it to a sandbox. Neither
       # Ubuntu nor the Apptainer PPA ships apptainer-suid for the runner's release, so
@@ -85,20 +88,47 @@ jobs:
             "./apptainer-suid_${APPTAINER_VERSION}-trixie+_amd64.deb"
           rm -f apptainer*.deb
           test -u "$(apptainer buildcfg LIBEXECDIR)/apptainer/bin/starter-suid"
+      # Git tree IDs include renames, executable bits and symlink targets.
+      - name: Identify test image inputs
+        id: inputs
+        run: |
+          digest=$(git ls-tree HEAD -- Dockerfile pyproject.toml uv.lock apptainer.def README.md src \
+            .github/actions/setup-workflow-tests .github/workflows/check.yml | sha256sum)
+          echo "key=sif-${{ runner.arch }}-${digest%% *}" >> "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Restore test image
+        id: sif
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/precision_toolkit.sif
+          key: ${{ steps.inputs.outputs.key }}
+      - name: Set up the base image
+        if: steps.sif.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup-workflow-tests
       - name: Build the test image
-        id: image
+        if: steps.sif.outputs.cache-hit != 'true'
         run: src/test_image.sh sif "$RUNNER_TEMP/precision_toolkit.sif"
-      - name: Free Docker storage
-        run: docker system prune -af
+      - name: Verify test image
+        id: image
+        run: apptainer inspect "$RUNNER_TEMP/precision_toolkit.sif" > /dev/null
+      - name: Save test image
+        if: steps.sif.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/precision_toolkit.sif
+          key: ${{ steps.inputs.outputs.key }}
       # check.sh only warns on PNG checksum mismatches, which are expected outside the
       # release image. Here, inside it, any mismatch fails.
       - name: Run standalone tests in the image
         run: >
           apptainer exec --cleanenv --bind "$PWD" --pwd "$PWD"
           "$RUNNER_TEMP/precision_toolkit.sif"
-          python3.13 -m pytest tests/standalone --no-cov -p no:cacheprovider
+          python3.13 -m pytest tests/standalone -n 2 --dist worksteal --no-cov -p no:cacheprovider
           --junit-xml="$RUNNER_TEMP/test_results_standalone.xml"
       - name: Run workflow tests
+        # Each short Nextflow invocation starts a fresh JVM.
+        env:
+          NXF_OPTS: -XX:TieredStopAtLevel=1
         if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         run: >
           src/run_workflow_tests.sh "$RUNNER_TEMP/precision_toolkit.sif"

@@ -44,10 +44,9 @@ start; agents must report missing prerequisites and must not treat unrun checks 
 passing.
 
 The agent does not run workflow tests in its session. The `workflow-tests` job in the
-**Check** workflow runs them on every PR: it builds the base image (cached by the hash
-of `Dockerfile`, `pyproject.toml` and `uv.lock`) and the `apptainer.def` layer the same
-way as Bamboo, then runs `tests/workflow` under Apptainer. A PR should not be merged
-until it passes.
+**Check** workflow runs them on every PR. It reuses the finished Apptainer image when
+the [image inputs](../.github/workflows/README.md#check) match. On a miss it builds the
+image the same way as Bamboo. A PR should not be merged until the tests pass.
 
 The [Orchestrator](../.github/agents/orchestrator.agent.md) delegates planning and
 implementation to specialist agents. GitHub's built-in Copilot reviewer reviews the

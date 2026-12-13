@@ -14,10 +14,10 @@ Supporting files:
 - [`../actions/setup-nextflow/`](../actions/setup-nextflow/action.yml): composite action
   that installs Java and the pinned Nextflow version; used by the
   `lint-and-python-tests` check (for the `nextflow-lint` hook), Copilot Setup Steps and
-  `setup-workflow-tests`.
+  `workflow-tests`.
 - [`../actions/setup-workflow-tests/`](../actions/setup-workflow-tests/action.yml):
-  composite action that sets up Nextflow, frees runner disk space, and loads the base
-  Docker image from the Actions cache, building it on a miss.
+  composite action that frees disk space when less than 40 GiB is available and loads
+  the base Docker image from the Actions cache, building it on a miss.
 - The Orchestrator saves a checkpoint before starting the
   [PR watcher](../scripts/wait_for_review.py). The watcher checks both Check jobs and
   the Copilot review for the current PR commit immediately, then once a minute, and once
@@ -38,28 +38,30 @@ The end-to-end process these workflows support is described in
 
 Two jobs run on every pull request and on pushes to `main`:
 
-- `lint-and-python-tests` installs Nextflow, then runs `src/check.sh`: pre-commit on all
-  files (including the `nextflow-lint` hook), standalone, unit and CI safeguard tests.
-  The summary counts skipped pytest cases and hooks explicitly skipped via `SKIP`. Hooks
-  with no matching files are excluded. Each affected suite and each explicitly skipped
-  hook produces a `SKIP` line for the warning annotations. PNG checksum differences
-  alone produce a warning because plots can render differently outside the release
-  image.
-- `workflow-tests` builds the base image (cached by the hash of `Dockerfile`,
-  `pyproject.toml` and `uv.lock`) and the `apptainer.def` layer the same way Bamboo
-  does. It runs the standalone tests inside that image, where a PNG checksum mismatch
-  fails the job, then runs `src/run_workflow_tests.sh` under Apptainer. The JUnit
-  reports are uploaded as the `workflow-test-results` artifact.
+- `lint-and-python-tests` installs Nextflow and caches pre-commit environments.
+  `src/check.sh` runs pre-commit on all files, including the `nextflow-lint` hook,
+  followed by standalone, unit and CI safeguard tests. The summary counts skipped pytest
+  cases and hooks explicitly skipped via `SKIP`. Hooks with no matching files are
+  excluded. Each affected suite and each explicitly skipped hook produces a `SKIP` line
+  for the warning annotations. PNG checksum differences alone produce a warning because
+  plots can render differently outside the release image.
+- `workflow-tests` restores the finished Apptainer image for the runner architecture and
+  the exact Git versions of `src/`, `README.md`, `Dockerfile`, `pyproject.toml`,
+  `uv.lock`, `apptainer.def`, the setup action and `check.yml`. On a miss it uses the
+  Docker base cache and builds the image as Bamboo does. Every run checks the image,
+  runs standalone tests inside it with two workers and strict PNG checks, then runs
+  `src/run_workflow_tests.sh` under Apptainer. The JUnit reports are uploaded as the
+  `workflow-test-results` artifact.
 
 Each job ends with a step that runs even after a failure and calls
 [`../scripts/check_summary.py`](../scripts/check_summary.py). It writes a short job
 summary (the `check.sh` status and failed-test lines, or the JUnit totals and failed
 tests) and emits up to ten annotations per step. `gh run view <run-id>` lists those
 annotations, so agents and reviewers can see what failed without downloading logs. A
-missing JUnit report is reported as an error. `tests/ci/test_check_summary.py` covers
-the script.
+missing JUnit report or check log fails the summary step.
+`tests/ci/test_check_summary.py` covers the script.
 
-Pushes to `main` keep the base-image cache warm, since pull request branches can restore
+Pushes to `main` populate the image caches, since pull request branches can restore
 caches saved from `main`. Branch rulesets and agent instructions refer to
 `lint-and-python-tests` and `workflow-tests` by name, so keep both job names unchanged.
 
