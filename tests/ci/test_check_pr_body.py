@@ -317,9 +317,11 @@ def test_duplicate_risk_numbers_fail(
     assert f"risk 1: {message}" in result.stdout
 
 
-@pytest.mark.parametrize("rule", ["---", "  * * *", "____"])
-def test_horizontal_rule_cannot_describe_a_risk(rule: str) -> None:
-    """Markdown dividers alone leave a risk undescribed."""
+@pytest.mark.parametrize(
+    "rule", ["---", "  * * *", "____", "-", "*", "+", ">", "> -", "1.", "2)", "- [ ]"]
+)
+def test_markdown_marker_cannot_describe_a_risk(rule: str) -> None:
+    """Empty Markdown markers alone leave a risk undescribed."""
     body = GOOD_BODY.replace(
         "Check the generated file against the expected counts.", rule
     )

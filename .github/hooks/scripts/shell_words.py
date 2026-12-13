@@ -504,6 +504,17 @@ def git_pathspec_path(token: str) -> str:
     return "." if re.fullmatch(r"\*+(?:/\*+)*", path) else path
 
 
+def reads_pathspec_file(args: list[str]) -> bool:
+    """Recognize --pathspec-from-file and its abbreviations before the path list."""
+    for token in args:
+        if token == "--":
+            break
+        name = token.partition("=")[0]
+        if name.startswith("--pat") and "--pathspec-from-file".startswith(name):
+            return True
+    return False
+
+
 def unstages_only(args: list[str]) -> bool:
     """Check git restore destinations, given only arguments after the subcommand."""
     staged = worktree = False

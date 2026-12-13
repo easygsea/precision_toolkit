@@ -36,6 +36,9 @@ RISK_COLUMNS = 6
 SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 QUOTE_PREFIX = re.compile(r"^(?: {0,3}>[ \t]?)+")
 THEMATIC_BREAK = re.compile(r"([-*_])(?:[ \t]*\1){2,}")
+LIST_PREFIX = re.compile(
+    r"^(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\](?:[ \t]+|$))?"
+)
 # The first header cell of the risk summary table; other tables, such as per-risk
 # score tables, are not risk rows.
 RISK_HEADER = re.compile(r"^Risk\s*#", re.IGNORECASE)
@@ -233,6 +236,17 @@ def check_row(row: RiskRow) -> list[str]:
     return problems
 
 
+def description_text(line: str) -> str:
+    """Remove nested blockquote, list and task markers before checking for prose."""
+    line = line.strip()
+    while line:
+        content = LIST_PREFIX.sub("", QUOTE_PREFIX.sub("", line)).lstrip()
+        if content == line:
+            break
+        line = content
+    return line
+
+
 def has_description(detail: str) -> bool:
     """Accept prose or populated detail rows, excluding the risk summary."""
     for pipes, group in groupby(detail.splitlines(), key=lambda line: "|" in line):
@@ -251,7 +265,7 @@ def has_description(detail: str) -> bool:
             line
             and not line.startswith(("#", "|", "**Maximum"))
             and not THEMATIC_BREAK.fullmatch(line)
-            for line in map(str.strip, lines)
+            for line in map(description_text, lines)
         ):
             return True
     return False

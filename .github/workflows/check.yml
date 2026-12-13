@@ -33,6 +33,8 @@ jobs:
         uses: ./.github/actions/setup-nextflow
       - name: Run check.sh
         shell: bash
+        env:
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: src/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
       - name: Summarize check.sh
         if: always()

@@ -29,6 +29,7 @@ from shell_words import (
     here_strings,
     nested_command,
     read_payload,
+    reads_pathspec_file,
     split_commands,
     tool_name,
     unstages_only,
@@ -476,7 +477,8 @@ def check_git(args: list[str], depth: int = 0) -> None:
             check_git([*args[:i], *words_of(alias), *rest], depth + 1)
         return
 
-    all_paths = delete = force = hard = reset = skip_next = update = False
+    all_paths = sub in ("checkout", "restore") and reads_pathspec_file(rest)
+    delete = force = hard = reset = skip_next = update = False
     for token in rest:
         if skip_next:
             skip_next = False

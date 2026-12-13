@@ -57,7 +57,9 @@ It blocks these operations:
   recognize pathspecs such as `.`, `:/`, `*`, `:(top)*` and `:(top,glob)**` for restore
   and checkout. They treat exclusions conservatively because an exclusion by itself
   selects everything else. For example, `git restore -qS .` only unstages changes, while
-  `git restore --staged -qW .` also overwrites working files.
+  `git restore --staged -qW .` also overwrites working files. Both hooks deny checkout
+  and working-tree restores with `--pathspec-from-file` because the selected paths come
+  from a file or standard input. Index-only restores remain allowed.
 - `--no-verify` on any Git command, and `git commit -n`.
 - Skipping pre-commit hooks with the `SKIP` or `PRE_COMMIT_ALLOW_NO_CONFIG` environment
   variables, set before the command or with `export`. The one exception is

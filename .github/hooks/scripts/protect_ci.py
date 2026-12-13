@@ -27,6 +27,7 @@ from shell_words import (
     git_pathspec_path,
     nested_command,
     read_payload,
+    reads_pathspec_file,
     split_commands,
     tool_name,
     unstages_only,
@@ -674,6 +675,8 @@ class Checker:
             sub = git_subcommand(args)
             rest = args[git_subcommand_index(args) + 1 :]
             if sub in ("restore", "checkout") and self.destructive(cmd):
+                if reads_pathspec_file(rest):
+                    deny(f"BLOCKED: {MODIFIES}")
                 for word in rest:
                     path = git_pathspec_path(word)
                     if path == "." or self.names_any(path):

@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BRANCH_VALIDATOR = REPO_ROOT / ".pre-commit/validate_branch_name.sh"
@@ -53,3 +54,16 @@ def test_branch_validator(branch: str, allowed: bool) -> None:
 def test_branch_validator_rejects_arguments() -> None:
     """An unexpected argument is a usage error rather than a silent pass."""
     assert validate_branch("feature/1.x", "--strict").returncode == 2
+
+
+def test_workflow_passes_branch_to_check() -> None:
+    """Validate the PR source branch even when checkout leaves HEAD detached."""
+    workflow = REPO_ROOT / ".github/workflows/check.yml"
+    steps = yaml.safe_load(workflow.read_text())["jobs"]["lint-and-python-tests"][
+        "steps"
+    ]
+    check = next(step for step in steps if "src/check.sh" in step.get("run", ""))
+    assert (
+        check.get("env", {}).get("BRANCH_NAME")
+        == "${{ github.head_ref || github.ref_name }}"
+    )

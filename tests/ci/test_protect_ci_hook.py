@@ -58,6 +58,9 @@ EQUIVALENT_SPELLINGS = [
 
 DENIED_COMMANDS = [
     "git restore .",
+    "git restore --pathspec-from-file=paths.txt",
+    "git checkout HEAD --pathspec-from-file -",
+    "git restore -SW --pathspec-fr=paths.txt",
     "git restore -- ':(top)*'",
     "git checkout HEAD -- ':(top,glob)**'",
     "git restore -- ':/*'",
@@ -317,6 +320,8 @@ ALLOWED_COMMANDS = [
     "find . -name '*.pyc' -print",
     "rm -rf ../other-repo/build",
     "git restore --staged .",
+    "git restore --staged --pathspec-from-file=paths.txt",
+    "git restore -- --pathspec-from-file=literal",
     "git restore --staged -- ':(top)*'",
     "git restore -- ':(top)docs/README.md'",
     "git restore -qS .",
