@@ -1,5 +1,6 @@
 """Tests for the Copilot hook that keeps agents from editing CI files."""
 
+import ast
 import json
 import shutil
 import subprocess
@@ -11,7 +12,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK = REPO_ROOT / ".github/hooks/scripts/protect-ci.sh"
 
 pytestmark = pytest.mark.skipif(
-    shutil.which("jq") is None, reason="jq is required by the CI protection hook"
+    shutil.which("python3") is None,
+    reason="python3 is required by the CI protection hook",
 )
 
 PROTECTED = [
@@ -110,6 +112,24 @@ DENIED_COMMANDS = [
     'echo x > src/"."/check.sh',
     'rm -rf ".git"hub',
     "cp /tmp/x A\\GENTS.md",
+    "rm -rf .github/work*",
+    "rm src/chec?.sh",
+    "rm src/[c]heck.sh",
+    "rm -rf .git*",
+    "rm -rf */check.sh",
+    "rm -rf ./src/*.sh",
+    "rm -rf /repo/.github/w*",
+    "rm -rf .github/**/x",
+    "rm AGENTS.{md,txt}",
+    "echo x > src/chec?.sh",
+    "mv AGENTS.* /tmp",
+    "ls -d .git* | xargs rm -rf",
+    "rm -rf build && rg 'foo|bar' .github | xargs rm",
+    'rm -rf "$(echo .github)"',
+    'bash -c "ls -d .github/* | xargs rm -rf"',
+    "eval 'ls -d .github/* | xargs rm -rf'",
+    'echo "$(rm src/check.sh)"',
+    "2>/dev/null rm src/check.sh",
 ]
 
 ALLOWED_COMMANDS = [
@@ -142,6 +162,14 @@ ALLOWED_COMMANDS = [
     "rm -rf build && ls .github",
     'cat src/"check.sh"',
     'echo x > src/"checks.sh"',
+    "rm -rf build && rg 'foo|bar' .github",
+    'rm -rf build && grep -E "a|b" src/check.sh',
+    "rm -rf build || ls .github",
+    "rm -rf build/*",
+    "rm -f *.pyc",
+    "rm -rf src/precision_toolkit/*/__pycache__",
+    "cat src/chec?.sh",
+    "ls .git*",
 ]
 
 DENIED_POWERSHELL = [
@@ -269,10 +297,24 @@ def test_malformed_payloads_are_denied(payload: str) -> None:
     assert_denied(run_hook(payload))
 
 
-def test_denies_without_jq(tmp_path: Path) -> None:
-    """Emit a valid JSON denial even when ``jq`` is not on ``PATH``."""
+def test_denies_without_python(tmp_path: Path) -> None:
+    """Emit a valid JSON denial even when ``python3`` is not on ``PATH``."""
     (tmp_path / "cat").symlink_to(shutil.which("cat") or "/bin/cat")
     assert_denied(run_hook(edit_payload("README.md"), env={"PATH": str(tmp_path)}))
+
+
+def test_denies_without_the_python_script(tmp_path: Path) -> None:
+    """Fail closed when the Python script is not beside the shim."""
+    hook = tmp_path / HOOK.name
+    shutil.copy(HOOK, hook)
+    result = subprocess.run(
+        [shutil.which("bash") or "/bin/bash", str(hook)],
+        input=bash_payload("ls"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert_denied(result)
 
 
 def codeowned_paths() -> list[str]:
@@ -286,3 +328,11 @@ def codeowned_paths() -> list[str]:
 def test_every_code_owned_path_is_protected(path: str) -> None:
     """Keep the hook's protected paths in step with CODEOWNERS."""
     assert_denied(run_hook(edit_payload(path)))
+
+
+@pytest.mark.parametrize(
+    "script", sorted((REPO_ROOT / ".github/hooks/scripts").glob("*.py")), ids=str
+)
+def test_hook_scripts_parse_on_python_3_9(script: Path) -> None:
+    """Keep the hooks runnable by the system ``python3`` on macOS, Python 3.9."""
+    ast.parse(script.read_text(encoding="utf-8"), feature_version=(3, 9))

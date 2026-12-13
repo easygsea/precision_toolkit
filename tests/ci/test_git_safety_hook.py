@@ -12,7 +12,7 @@ HOOK = REPO_ROOT / ".github/hooks/scripts/block-dangerous-git.sh"
 COPILOT_HOOKS = REPO_ROOT / ".github/hooks/git-safety.json"
 
 pytestmark = pytest.mark.skipif(
-    shutil.which("jq") is None, reason="jq is required by the Git safety hook"
+    shutil.which("python3") is None, reason="python3 is required by the Git safety hook"
 )
 
 BLOCKED = [
@@ -60,6 +60,18 @@ BLOCKED = [
     "git stash clear",
     "git stash drop",
     "git push 'unbalanced",
+    "git commit -m 'hello; world' --no-verify",
+    'git commit -m "a | b && c" --no-verify',
+    "git commit -m 'a (b)' -n",
+    'echo "$(git push)"',
+    'echo "`git push`"',
+    "sudo -u root git push",
+    "env FOO=1 git push",
+    "find . -exec git push \\;",
+    "if git push; then true; fi",
+    "{ git push; }",
+    "2>/dev/null git push",
+    "eval 'git push'",
 ]
 
 ALLOWED = [
@@ -83,6 +95,11 @@ ALLOWED = [
     "git",
     "uv run pytest -q",
     "rg -n 'git push' docs",
+    "echo git push",
+    "printf '%s\\n' git reset --hard",
+    "grep -rn 'git clean -f' .",
+    "echo 'a; git push'",
+    "git commit -m 'never; git push'",
 ]
 
 
@@ -217,12 +234,26 @@ def test_copilot_denies_unexpected_arguments() -> None:
     copilot_decision(run_hook(copilot_payload("git status"), "--vscode"))
 
 
-def test_copilot_denies_without_jq(tmp_path: Path) -> None:
-    """Emit a valid JSON denial even when ``jq`` is not on ``PATH``."""
+def test_copilot_denies_without_python(tmp_path: Path) -> None:
+    """Emit a valid JSON denial even when ``python3`` is not on ``PATH``."""
     (tmp_path / "cat").symlink_to(shutil.which("cat") or "/bin/cat")
 
     result = run_hook(copilot_payload("git status"), env={"PATH": str(tmp_path)})
 
+    copilot_decision(result)
+
+
+def test_denies_without_the_python_script(tmp_path: Path) -> None:
+    """Fail closed when the Python script is not beside the shim."""
+    hook = tmp_path / HOOK.name
+    shutil.copy(HOOK, hook)
+    result = subprocess.run(
+        [shutil.which("bash") or "/bin/bash", str(hook)],
+        input=copilot_payload("git status"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     copilot_decision(result)
 
 

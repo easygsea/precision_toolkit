@@ -1,0 +1,476 @@
+"""Copilot hook that keeps agents from changing protected CI files.
+
+Reads a ``preToolUse`` or ``PreToolUse`` payload on standard input and prints a JSON
+denial when an edit targets a protected path, or a shell command may modify one.
+Prints nothing to allow the request. Run through ``protect-ci.sh``, which denies when
+Python cannot run this script.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from collections.abc import Sequence
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from shell_words import (
+    basename,
+    command_index,
+    deny,
+    nested_command,
+    read_payload,
+    split_commands,
+    tool_name,
+    words_of,
+)
+
+# Protected paths (the CODEOWNERS entries), matched as whole path components so a
+# directory is protected with or without a trailing slash.
+PROTECTED_PATHS = (
+    ".github/workflows",
+    ".github/hooks",
+    ".github/agents",
+    ".github/actions",
+    ".github/scripts",
+    ".github/CODEOWNERS",
+    ".github/copilot-instructions.md",
+    "AGENTS.md",
+    "deployment/bamboo",
+    ".pre-commit",
+    ".pre-commit-config.yaml",
+    ".semgrep",
+    "commit-message.yaml",
+    "src/check.sh",
+    "src/test_image.sh",
+    "src/run_workflow_tests.sh",
+)
+PROTECTED_PATTERN = (
+    r"(^|[^A-Za-z0-9_.-])("
+    + "|".join(re.escape(path) for path in PROTECTED_PATHS)
+    + r")($|[^A-Za-z0-9_.-])"
+)
+# Directories that contain protected paths, named themselves or by a glob.
+ANCESTOR_PATTERN = (
+    r"(^|[^A-Za-z0-9_.-])(\.github|src|deployment)/?\*?($|[^A-Za-z0-9_./*-])"
+)
+# Removes the last "dir/../", so the path that follows it is checked as written.
+DOTDOT = re.compile(
+    r"(.*[^A-Za-z0-9_.-]|)([A-Za-z0-9_-][A-Za-z0-9_.-]*|\.[A-Za-z0-9_-][A-Za-z0-9_.-]*)"
+    r"/\.\./(.*)$",
+    re.DOTALL,
+)
+GLOB_CHARS = re.compile(r"[*?\[]")
+BRACE = re.compile(r"\{[^}]*,[^}]*\}")
+ANSI_C_STRING = re.compile(r"\$'([^']*)'")
+ANSI_C_ESCAPE = re.compile(r"\\([xX][0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.DOTALL)
+ANSI_C_ESCAPES = {
+    "a": "\a", "b": "\b", "e": "\x1b", "f": "\f", "n": "\n", "r": "\r",
+    "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"',
+}  # fmt: skip
+
+READERS = {
+    "cat", "head", "tail", "more", "grep", "egrep", "fgrep", "wc", "diff", "cmp",
+    "ls", "stat", "file", "nl", "od", "hexdump", "md5", "md5sum", "shasum",
+    "sha1sum", "sha256sum", "readlink", "realpath", "basename", "dirname", "test",
+    "[", "[[", "]]", "}", "fi", "done", "true", "false", "echo", "printf", "cd",
+    "pwd", "which", "type", "shellcheck", "actionlint", "yamllint", "jq", "cut",
+    "column",
+    # PowerShell cmdlets that only read; the tool's commands match case-insensitively.
+    "get-content", "gc", "select-string", "sls", "get-childitem", "gci", "dir",
+    "get-item", "gi", "test-path", "resolve-path", "get-filehash", "measure-object",
+    "select-object", "where-object", "sort-object", "format-list", "format-table",
+    "out-string", "write-output", "write-host", "get-location", "set-location",
+}  # fmt: skip
+DESTRUCTIVE = {
+    "rm", "rmdir", "unlink", "mv", "cp", "rsync", "find", "chmod", "chown", "chgrp",
+    "ln", "truncate", "shred", "install", "dd", "tar", "unzip", "patch", "tee",
+    "touch", "sed", "awk", "perl", "xargs", "parallel", "pwsh", "powershell",
+    "powershell.exe",
+}  # fmt: skip
+GIT_READS = {
+    "status", "diff", "log", "show", "blame", "grep", "ls-files", "ls-tree",
+    "cat-file", "rev-parse", "shortlog", "describe",
+}  # fmt: skip
+GIT_WRITES = {
+    "rm",
+    "mv",
+    "checkout",
+    "restore",
+    "clean",
+    "reset",
+    "stash",
+    "apply",
+    "am",
+}
+GIT_VALUE_OPTIONS = {"-C", "--git-dir", "--work-tree", "--namespace"}
+# Options that make git write a file (--output) or run another program (configuration
+# set with -c, an external diff, or a pager given to git grep).
+GIT_OPTIONS_THAT_WRITE = (
+    "-c", "--config-env", "--config-env=*", "--output", "--output=*", "--ext-diff",
+    "-O*", "--open-files-in-pager*",
+)  # fmt: skip
+# Options that make an otherwise read-only command write a file or run a program.
+READER_OPTIONS_THAT_WRITE = (
+    "tree:-o*", "tree:-[!-]*o*", "less:-[oO]*", "less:-[!-]*[oO]*",
+    "less:--log-file*", "less:--LOG-FILE*", "rg:--pre", "rg:--pre=*",
+)  # fmt: skip
+XXD_VALUE_OPTIONS = {
+    "-c", "-cols", "-g", "-groupsize", "-l", "-len", "-n", "-name", "-o", "-offset",
+    "-s", "-seek",
+}  # fmt: skip
+UV_RUN_VALUE_OPTIONS = {
+    "--with", "--with-editable", "--with-requirements", "--group", "--only-group",
+    "--no-group", "--extra", "--package", "--python", "-p", "--directory",
+    "--project", "--env-file", "--index",
+}  # fmt: skip
+STDIN_RUNNERS = (
+    "bash", "sh", "zsh", "dash", "ksh", "python", "python3", "python3.*", "ruby",
+    "node", "source", ".",
+)  # fmt: skip
+INTERPRETERS = ("python", "python3", "python3.*", "bash", "sh", "zsh", "dash")
+CODE_RUNNERS = ("python", "python3", "python3.*", "ruby", "node")
+
+WRITES = "command writes to protected CI files. CI changes must be made by a human."
+MODIFIES = (
+    "command may modify protected CI files. Only reading or running them is allowed;"
+    " CI changes must be made by a human."
+)
+MODIFIES_ANCESTOR = (
+    "command may modify a directory that holds protected CI files. CI changes must"
+    " be made by a human."
+)
+DATA_FLOW = (
+    "command receives protected CI paths through a pipe or command substitution and"
+    " may modify them. Run it without the pipe or substitution; CI changes must be"
+    " made by a human."
+)
+
+
+class Checker:
+    """Checks one request; PowerShell requests match case-insensitively."""
+
+    def __init__(self, tool: str) -> None:
+        """Set up matching for ``tool``."""
+        self.powershell = tool == "powershell"
+        flags = re.DOTALL | (re.IGNORECASE if self.powershell else 0)
+        self.protected = re.compile(PROTECTED_PATTERN, flags)
+        self.ancestor = re.compile(ANCESTOR_PATTERN, flags)
+        # Once a PowerShell line names a protected path or a directory that holds one,
+        # every command in it, piped ones included, must only read or run: the hook
+        # has no list of destructive cmdlets.
+        self.powershell_near = False
+
+    def fold(self, text: str) -> str:
+        """Return text as compared: lower case for PowerShell."""
+        return text.lower() if self.powershell else text
+
+    def matches(self, text: str, *patterns: str) -> bool:
+        """Return whether text matches any of the shell patterns."""
+        return any(fnmatchcase(self.fold(text), self.fold(p)) for p in patterns)
+
+    def shell_text(self, text: str) -> str:
+        """Return the words of a shell line as the shell reads them.
+
+        Quotes and backslash escapes are removed and ANSI-C $'...' strings decoded,
+        then the result normalized, so that a quoted or escaped spelling of a
+        protected path is recognized. PowerShell escapes with a backtick instead.
+        """
+        if self.powershell:
+            text = text.replace("`", "")
+        text = ANSI_C_STRING.sub(lambda m: f"'{decode_ansi_c(m.group(1))}'", text)
+        text = text.replace('$"', '"')
+        return normalize(" ".join(words_of(text)))
+
+    def names(self, text: str, ancestor: bool = False) -> bool:
+        """Return whether text names a protected path, as written or as read.
+
+        With ``ancestor``, looks for a directory that holds one instead.
+        """
+        regex = self.ancestor if ancestor else self.protected
+        return bool(regex.search(text) or regex.search(self.shell_text(text)))
+
+    def glob_may_match(self, pattern: str) -> bool:
+        """Return whether a glob or brace pattern may expand to a protected path.
+
+        Also matches a directory that holds one or a file inside one. Each component
+        of the pattern is matched against the components of every protected path,
+        starting at the first component or at any later one written without a
+        wildcard, so "*/check.sh", ".github/work*" and "/repo/.git*" match but
+        "build/*" does not.
+        """
+        if not (GLOB_CHARS.search(pattern) or BRACE.search(pattern)):
+            return False
+        while BRACE.search(pattern):
+            pattern = BRACE.sub("*", pattern)
+        parts = [part for part in pattern.split("/") if part not in ("", ".")]
+        for path in PROTECTED_PATHS:
+            protected = path.split("/")
+            for start in range(len(parts)):
+                if start and GLOB_CHARS.search(parts[start]):
+                    continue
+                if self._parts_match(parts[start:], protected):
+                    return True
+        return False
+
+    def _parts_match(self, parts: Sequence[str], protected: Sequence[str]) -> bool:
+        """Return whether pattern components match a protected path's leading ones."""
+        for k in range(min(len(parts), len(protected))):
+            if "**" in parts[k]:
+                return True
+            if not self.matches(protected[k], parts[k]):
+                return False
+        return True
+
+    def names_glob(self, text: str) -> bool:
+        """Return whether any word of a shell line is a glob for a protected path."""
+        words = words_of(re.sub(r"[;&|()<>`=]", " ", text))
+        return any(self.glob_may_match(word) for word in words)
+
+    def names_any(self, text: str) -> bool:
+        """Return whether text names a protected path or a directory holding one."""
+        return (
+            self.names(text) or self.names(text, ancestor=True) or self.names_glob(text)
+        )
+
+    def reads_or_runs(self, cmd: list[str]) -> bool:
+        """Return whether a command naming a protected path only reads or runs it."""
+        if self.protected.search(cmd[0]):
+            return True
+        name, args = basename(cmd[0]), cmd[1:]
+        if self.fold(name) in READERS:
+            return True
+        if self.matches(name, "less", "rg", "tree"):
+            return not any(
+                self.matches(f"{name}:{arg}", *READER_OPTIONS_THAT_WRITE)
+                for arg in args
+            )
+        if self.matches(name, "xxd"):
+            return xxd_reads(args)
+        if self.matches(name, "git"):
+            return self.git_reads(args)
+        if self.matches(name, *INTERPRETERS):
+            return self.runs_protected_script(args)
+        if self.matches(name, "uv"):
+            inner = uv_run_command(args)
+            return bool(inner) and self.reads_or_runs(inner)
+        return False
+
+    def destructive(self, cmd: list[str]) -> bool:
+        """Return whether a command can delete, move, overwrite or rewrite operands."""
+        name, args = basename(cmd[0]), cmd[1:]
+        # pytest empties its --basetemp directory before a run.
+        if any(self.matches(arg, "--basetemp", "--basetemp=*") for arg in args):
+            return True
+        if self.fold(name) in DESTRUCTIVE:
+            return True
+        if self.matches(name, "git"):
+            if self.git_option_writes(args):
+                return True
+            sub = git_subcommand(args)
+            return sub is None or sub in GIT_WRITES
+        if self.matches(name, *CODE_RUNNERS):
+            return any(arg in ("-c", "-e", "-") for arg in args)
+        if self.matches(name, "uv"):
+            inner = uv_run_command(args)
+            return bool(inner) and self.destructive(inner)
+        return False
+
+    def runs_stdin(self, cmd: list[str]) -> bool:
+        """Return whether a shell or interpreter runs code read from standard input."""
+        if not self.matches(basename(cmd[0]), *STDIN_RUNNERS):
+            return False
+        for arg in cmd[1:]:
+            if arg in ("-", "-s", "/dev/stdin"):
+                return True
+            if not arg.startswith("-"):
+                return False
+        return True
+
+    def git_option_writes(self, args: list[str]) -> bool:
+        """Return whether a git option writes a file or runs another program."""
+        return any(self.matches(arg, *GIT_OPTIONS_THAT_WRITE) for arg in args)
+
+    def git_reads(self, args: list[str]) -> bool:
+        """Return whether git runs a subcommand that only reads the repository."""
+        if self.git_option_writes(args):
+            return False
+        return git_subcommand(args) in GIT_READS
+
+    def runs_protected_script(self, args: list[str]) -> bool:
+        """Return whether an interpreter's first operand is a protected script."""
+        for arg in args:
+            if arg in ("-", "-c", "-e", "-m"):
+                return False
+            if not arg.startswith("-"):
+                return bool(self.protected.search(arg))
+        return False
+
+    def check_command(self, line: str, data_flow: bool = False) -> None:
+        """Check each simple command of a shell line.
+
+        Output can carry a path named anywhere on the line to a command that does not
+        name it, as in "ls -d .github/* | xargs rm", so a line that names one and
+        passes output on is checked as a data flow in all its commands.
+        """
+        commands = split_commands(line)
+        if not data_flow and any(c.flows for c in commands) and self.names_any(line):
+            data_flow = True
+        for command in commands:
+            self.check_segment(command.text, command.writes, data_flow)
+
+    def check_segment(self, body: str, writes: bool, data_flow: bool) -> None:
+        """Check one simple command."""
+        names = self.names(body) or self.names_glob(body)
+        near = self.names(body, ancestor=True)
+        strict = names or self.powershell_near
+        if not (strict or near or data_flow):
+            return
+        if strict and writes:
+            deny(f"BLOCKED: {WRITES}")
+        words = words_of(body)
+        at = command_index(words)
+        if at >= len(words):
+            return
+        cmd = words[at:]
+        nested = nested_command(cmd)
+        if nested is not None:
+            self.check_command(nested, data_flow)
+            return
+        # Paths named elsewhere on the line can reach this command through a pipe or a
+        # command substitution, so it must neither change files nor run code from
+        # stdin. tee is let through: it writes only the files it names, checked here.
+        if (
+            data_flow
+            and basename(cmd[0]) != "tee"
+            and (self.destructive(cmd) or self.runs_stdin(cmd))
+        ):
+            deny(f"BLOCKED: {DATA_FLOW}")
+        if strict:
+            if not self.reads_or_runs(cmd):
+                deny(f"BLOCKED: {MODIFIES}")
+        elif near and self.destructive(cmd):
+            deny(f"BLOCKED: {MODIFIES_ANCESTOR}")
+
+
+def normalize(text: str) -> str:
+    """Return text with equivalent spellings of a path made the same.
+
+    Joins backslash-newline continuations and collapses "/./", "//" and "dir/../".
+    """
+    text = text.replace("\\\n", "")
+    old = None
+    while text != old:
+        old = text
+        text = text.replace("/./", "/").replace("//", "/")
+        match = DOTDOT.match(text)
+        if match:
+            text = match.group(1) + match.group(3)
+    return text
+
+
+def decode_ansi_c(text: str) -> str:
+    """Decode the backslash escapes of an ANSI-C $'...' string, as printf %b does."""
+
+    def replace(match: re.Match[str]) -> str:
+        escape = match.group(1)
+        if escape[0] in "xX":
+            return chr(int(escape[1:], 16))
+        if escape[0] in "01234567":
+            return chr(int(escape, 8))
+        return ANSI_C_ESCAPES.get(escape, "\\" + escape)
+
+    return ANSI_C_ESCAPE.sub(replace, text)
+
+
+def git_subcommand(args: list[str]) -> str | None:
+    """Return git's subcommand after its global options.
+
+    Returns:
+        The subcommand, an empty string when there is none, or None when a global
+        option is missing its value.
+    """
+    i = 0
+    while i < len(args):
+        if args[i] in GIT_VALUE_OPTIONS:
+            if i + 1 >= len(args):
+                return None
+            i += 2
+        elif args[i].startswith("-"):
+            i += 1
+        else:
+            return args[i]
+    return ""
+
+
+def xxd_reads(args: list[str]) -> bool:
+    """Return whether xxd has at most an input file, so it writes no output file."""
+    operands, i = 0, 0
+    while i < len(args):
+        if args[i] in XXD_VALUE_OPTIONS:
+            if i + 1 >= len(args):
+                return False
+            i += 2
+        else:
+            if args[i] == "-" or not args[i].startswith("-"):
+                operands += 1
+            i += 1
+    return operands <= 1
+
+
+def uv_run_command(args: list[str]) -> list[str]:
+    """Return the command that ``uv run`` runs, or an empty list."""
+    if args[:1] != ["run"]:
+        return []
+    i = 1
+    while i < len(args):
+        if args[i] in UV_RUN_VALUE_OPTIONS:
+            i += 2
+        elif args[i] == "--":
+            return args[i + 1 :]
+        elif args[i].startswith("-"):
+            i += 1
+        else:
+            return args[i:]
+    return []
+
+
+def main() -> None:
+    """Deny the payload's request when it may change a protected CI file."""
+    try:
+        payload, args = read_payload()
+    except (ValueError, TypeError):
+        deny("BLOCKED: CI protection hook received an invalid payload.")
+    target = next(
+        (
+            args[key]
+            for key in ("command", "path", "file_path", "filePath")
+            if args.get(key)
+        ),
+        "",
+    )
+    target = str(target)
+    tool = tool_name(payload)
+    checker = Checker(tool)
+    if checker.powershell:
+        target = target.replace("\\", "/")
+    target = normalize(target)
+    if tool in ("bash", "Bash"):
+        checker.check_command(target)
+    elif checker.powershell:
+        checker.powershell_near = checker.names_any(target)
+        checker.check_command(target)
+    elif checker.protected.search(target):
+        deny(
+            f"BLOCKED: '{target}' is a protected CI file. CI changes must be made by a "
+            "human."
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:  # noqa: BLE001 - any failure must deny, never allow
+        deny("BLOCKED: CI protection hook could not evaluate this request.")

@@ -6,10 +6,15 @@ alias on `Bash`, which receives snake_case fields such as `tool_input`. Both cal
 [`block-dangerous-git.sh`](./scripts/block-dangerous-git.sh) before shell commands
 execute, and both use the same response.
 
-The script joins backslash-newline continuations, splits the command into tokens, finds
-each `git` invocation (after `&&`, `;`, `|`, `$(...)`, `sudo`, a full path, global
-options such as `-C` and `-c`, or inside `sh -c` and `eval`), and blocks these
-operations:
+Each hook is a bash shim that runs a Python script beside it, and both scripts parse
+shell commands with the shared [`shell_words.py`](./scripts/shell_words.py). The script
+joins backslash-newline continuations, splits the command into simple commands on
+unquoted `;`, `&`, `|`, parentheses, backticks and newlines (and on `$(...)` inside
+double quotes, where it still runs), and finds each `git` in command position: first on
+its command, after a wrapper such as `sudo`, `env` or `xargs`, by a full path, or inside
+`sh -c` and `eval`, with global options such as `-C` and `-c`. A quoted separator, as in
+`git commit -m 'a; b' --no-verify`, does not split the command, and an argument such as
+the `git` in `echo git push` is not a Git call. It blocks these operations:
 
 - `git push`, including forced pushes.
 - `git reset --hard`.
@@ -23,16 +28,17 @@ operations:
 Normal inspection commands such as `git status`, `git diff`, and `git log`, as well as
 non-destructive Git workflows, continue through the agent's normal permission flow. The
 hook is a guardrail, not a sandbox: commands built at run time, such as variables that
-expand to `git push`, are not detected. It requires `jq`; without it every shell command
-is denied. [`tests/ci/test_git_safety_hook.py`](../../tests/ci/test_git_safety_hook.py)
-covers the policy.
+expand to `git push`, are not detected. It requires `python3`, Python 3.9 or later;
+without it every shell command is denied.
+[`tests/ci/test_git_safety_hook.py`](../../tests/ci/test_git_safety_hook.py) covers the
+policy.
 
 A blocked command produces
 `{"permissionDecision":"deny","permissionDecisionReason":"BLOCKED: ..."}` on standard
 output with exit status 0; Copilot treats a nonzero exit as a hook error, not a denial.
 An allowed command produces no output and exits 0. A malformed payload, unexpected
-arguments, or a missing `jq` are denied the same way rather than continuing without the
-policy check.
+arguments, or a missing `python3` are denied the same way rather than continuing without
+the policy check.
 
 To test the policy without running a blocked command:
 
@@ -64,15 +70,17 @@ code such as `python3 -c`, is denied. Reader options that write a file or run a 
 are denied too: `git --output`, `git -c`, `xxd` with an output file, `tree -o`,
 `less -o` and `rg --pre`. A command that deletes, moves or rewrites `.github`, `src` or
 `deployment` themselves, or a glob of their contents, is denied too, as is
-`pytest --basetemp` aimed at them.
+`pytest --basetemp` aimed at them. A glob or brace pattern that may expand to a
+protected path, such as `.github/work*`, `src/chec?.sh` or `AGENTS.{md,txt}`, counts as
+naming it.
 
 Output can also carry such a path to a command that does not name it, as in
 `ls -d .github/* | xargs rm -rf` or `rm -rf $(ls -d .github)`. So when a shell line
-names a protected path or one of those directories and also has a pipe or a command
-substitution, every command on it that may change files (`xargs`, `rm`, `sed`, `awk` and
-the others above, except `tee`, which writes only the files it names) or that runs code
-from standard input (`sh`, `python3` with no script) is denied. Run such a command on
-its own line instead.
+names a protected path or one of those directories and also has an unquoted pipe or a
+command substitution, every command on it that may change files (`xargs`, `rm`, `sed`,
+`awk` and the others above, except `tee`, which writes only the files it names) or that
+runs code from standard input (`sh`, `python3` with no script) is denied. Run such a
+command on its own line instead.
 
 PowerShell commands are matched case-insensitively, with `\` read as `/`. Because the
 hook has no list of destructive cmdlets, once a PowerShell command line names a
@@ -80,6 +88,6 @@ protected path or one of those directories, every command in it, piped ones incl
 must be a read (`Get-Content`, `Get-ChildItem`, `Select-String`, `git diff` and similar)
 or run a protected script. Like the Git safety hook, this is a guardrail: paths reached
 through `cd`, variables or other run-time expansion are not detected. A malformed
-payload or a missing `jq` is denied.
+payload or a missing `python3` is denied.
 [`tests/ci/test_protect_ci_hook.py`](../../tests/ci/test_protect_ci_hook.py) covers the
 policy.

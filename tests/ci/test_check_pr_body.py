@@ -117,6 +117,23 @@ def test_issue_accepts_github_closing_keywords(link: str) -> None:
     assert result.returncode == 0, result.stdout
 
 
+@pytest.mark.parametrize(
+    "row",
+    [
+        "| ? | ? | ? | ? | ? (?) | ? |",
+        "| 3 | ? | ? | ? | ? (?) | ? |",
+        "| three | 1 | 1 | 1 | 2 (Low Risk) | None |",
+        "| 3 | 1 | 1 | 1 | 2 (Low Risk) |",
+    ],
+)
+def test_unfinished_rows_after_a_valid_row_fail(row: str) -> None:
+    """A row with a missing or nonnumeric cell fails even beside valid rows."""
+    last = "utility outputs |"
+    result = run_check(GOOD_BODY.replace(last, f"{last}\n{row}", 1))
+    assert result.returncode == 1
+    assert f"risk row is not filled in: {row}" in result.stdout
+
+
 def test_reads_body_from_a_file(tmp_path: Path) -> None:
     """The body can come from a file as well as standard input."""
     body = tmp_path / "body.md"

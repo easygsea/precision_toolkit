@@ -29,7 +29,8 @@ REVALIDATION_LEVELS = (
 RISK_LEVELS = ((20, "High Risk"), (8, "Medium Risk"), (2, "Low Risk"))
 AXIS_RANGE = range(1, 5)
 RISK_COLUMNS = 6
-ROW = re.compile(r"^\|\s*(\d+)\s*\|(.*)\|\s*$")
+ROW = re.compile(r"^\|(.*)\|$")
+SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 SCORE_CELL = re.compile(r"^(\d+)\s*\(([^)]+)\)$")
 CLOSING_LINK = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+"
@@ -70,30 +71,48 @@ def risk_level(score: int) -> str:
     return next(name for floor, name in RISK_LEVELS if score >= floor)
 
 
+def table_rows(text: str) -> list[list[str]]:
+    """Return the cells of each body row of the Markdown tables in ``text``.
+
+    A table's header is the row just above its separator row; both are skipped.
+    """
+    lines = [line.strip() for line in text.splitlines()]
+    rows = []
+    for index, line in enumerate(lines):
+        match = ROW.match(line)
+        if not match:
+            continue
+        cells = [c.strip() for c in match.group(1).split("|")]
+        if all(SEPARATOR_CELL.match(c) for c in cells):
+            continue
+        following = ROW.match(lines[index + 1]) if index + 1 < len(lines) else None
+        if following and all(
+            SEPARATOR_CELL.match(c.strip()) for c in following.group(1).split("|")
+        ):
+            continue
+        rows.append(cells)
+    return rows
+
+
 def parse_rows(risks: str) -> tuple[list[RiskRow], list[str]]:
     """Return the risk summary rows and any rows that could not be parsed."""
     rows, problems = [], []
-    for line in risks.splitlines():
-        match = ROW.match(line.strip())
-        if not match:
+    for cells in table_rows(risks):
+        line = "| " + " | ".join(cells) + " |"
+        score = SCORE_CELL.match(cells[4]) if len(cells) == RISK_COLUMNS else None
+        if not score or not all(c.isdigit() for c in cells[:4]):
+            problems.append(f"risk row is not filled in: {line}")
             continue
-        cells = [c.strip() for c in match.group(2).split("|")]
-        score = SCORE_CELL.match(cells[3]) if len(cells) == RISK_COLUMNS - 1 else None
-        if not score or not all(c.isdigit() for c in cells[:3]):
-            problems.append(
-                f"risk row {match.group(1)} is not filled in: {line.strip()}"
-            )
-            continue
-        severity, probability, detectability = (int(c) for c in cells[:3])
+        number, severity, probability, detectability = (int(c) for c in cells[:4])
         rows.append(
             RiskRow(
-                int(match.group(1)),
+                number,
                 severity,
                 probability,
                 detectability,
                 int(score.group(1)),
                 score.group(2).strip(),
-                cells[4],
+                cells[5],
             )
         )
     return rows, problems
