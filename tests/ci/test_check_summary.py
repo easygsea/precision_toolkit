@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / ".github/scripts/check_summary.py"
@@ -144,11 +145,20 @@ def test_check_log_keeps_status_lines_only(tmp_path: Path, summary: Path) -> Non
 
 
 def test_check_workflow_publishes_summaries_even_on_failure() -> None:
-    """The script summarizes each Check test step in an always() step.
-
-    The steps are check.sh, the standalone tests in the image and the workflow tests.
-    """
-    workflow = WORKFLOW.read_text()
-
-    assert workflow.count(".github/scripts/check_summary.py") == 3
-    assert workflow.count("if: always()") >= 4
+    """Each runner must publish evidence even after a failed test command."""
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    for job, mode in (("lint-and-python-tests", "check-log"), ("suite", "junit")):
+        steps = jobs[job]["steps"]
+        assert any(
+            step.get("if") == "always()"
+            and f"check_summary.py {mode}" in step.get("run", "")
+            for step in steps
+        )
+    assert any(
+        step.get("if") == "always()" and "upload-artifact" in step.get("uses", "")
+        for step in jobs["suite"]["steps"]
+    )
+    assert jobs["suite"]["strategy"]["fail-fast"] is False
+    gate = jobs["workflow-tests"]
+    assert gate["if"] == "always()"
+    assert set(gate["needs"]) == {"image", "suite"}

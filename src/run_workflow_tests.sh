@@ -1,27 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 cd "$(dirname "$0")/.."
-
-SIF="${1:?usage: $0 PATH_TO_SIF [pytest args...]}"
+sif=${1:?usage: $0 PATH_TO_SIF [pytest args...]}
 shift
-[[ -f "${SIF}" ]] || {
-  echo "SIF image ${SIF} not found; build it with src/test_image.sh sif PATH." >&2
+die() {
+  echo "$1" >&2
   exit 1
 }
-SIF="$(cd "$(dirname "${SIF}")" && pwd)/$(basename "${SIF}")"
-
-REAL_NEXTFLOW="$(command -v nextflow)" || {
-  echo "nextflow is required." >&2
-  exit 1
-}
-
-SHIM="$(mktemp -d)"
-trap 'rm -rf "${SHIM}"' EXIT
-
-cat >"${SHIM}/override.config" <<EOF
-process.container = 'file://${SIF}'
+[[ -f "$sif" ]] || die "SIF image $sif not found."
+export PT_TEST_SIF
+PT_TEST_SIF=$(realpath "$sif")
+nextflow=$(command -v nextflow) || die "nextflow is required."
+shim=$(mktemp -d)
+trap 'rm -rf "$shim"' EXIT
+cat >"$shim/override.config" <<EOF_CONFIG
 process {
+    container = 'file://' + System.getenv('PT_TEST_SIF')
     cpus = 1
     memory = '2 GB'
     withLabel: dynamic_resource {
@@ -29,17 +23,9 @@ process {
         memory = '2 GB'
     }
 }
-EOF
-
-cat >"${SHIM}/nextflow" <<EOF
-#!/usr/bin/env bash
-exec "${REAL_NEXTFLOW}" -c "${SHIM}/override.config" "\$@"
-EOF
-chmod +x "${SHIM}/nextflow"
-export PATH="${SHIM}:${PATH}"
-
-THREADS=$(nproc)
-((THREADS > 8)) && THREADS=8
-((THREADS < 1)) && THREADS=1
-
-uv run --locked pytest tests/workflow --workflow-threads "${THREADS}" --ga --symlink --no-cov --durations=0 "$@"
+EOF_CONFIG
+printf '#!/usr/bin/env bash\nexec %q -c %q "$@"\n' "$nextflow" "$shim/override.config" >"$shim/nextflow"
+chmod +x "$shim/nextflow"
+threads=$(nproc)
+PATH="$shim:$PATH" uv run --locked pytest "${PT_WORKFLOW_TESTS:-tests/workflow}" \
+  --workflow-threads "$((threads > 8 ? 8 : threads))" --ga --symlink --no-cov --durations=0 "$@"

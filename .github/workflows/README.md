@@ -12,7 +12,7 @@ and prepare the Copilot coding agent.
 Supporting files:
 
 - [Set up CI](../actions/setup-ci/action.yml) installs uv, the locked development
-  dependencies, Java and Nextflow for both Check jobs and Copilot Setup Steps.
+  dependencies, Java and Nextflow for lint and workflow tests and Copilot Setup Steps.
 - The Orchestrator saves a checkpoint before starting the
   [PR watcher](../scripts/wait_for_review.py). The watcher checks both Check jobs and
   the Copilot review for the current PR commit immediately, then once a minute, and once
@@ -31,7 +31,7 @@ The end-to-end process these workflows support is described in
 
 ## Check
 
-Two jobs run on every pull request and on pushes to `main`:
+Two required checks run on every pull request and on pushes to `main`:
 
 - `lint-and-python-tests` installs Nextflow and caches pre-commit environments.
   `src/check.sh` runs pre-commit on all files, including the `nextflow-lint` hook,
@@ -40,23 +40,25 @@ Two jobs run on every pull request and on pushes to `main`:
   excluded. Each affected suite and each explicitly skipped hook produces a `SKIP` line
   for the warning annotations. PNG checksum differences alone produce a warning because
   plots can render differently outside the release image.
-- `workflow-tests` restores the finished Apptainer image for the runner architecture and
-  the exact Git versions of `src/`, `README.md`, `Dockerfile`, `pyproject.toml`,
-  `uv.lock`, `apptainer.def` and `check.yml`. On a miss it frees disk space if less than
-  40 GiB is available, then restores or builds the Docker base image and builds the
-  Apptainer image as Bamboo does. Every run checks the image, runs standalone tests
-  inside it with two workers and strict PNG checks, then runs
-  `src/run_workflow_tests.sh` under Apptainer. The JUnit reports are uploaded as the
-  `workflow-test-results` artifact.
+- `image` caches the final Apptainer image by architecture, tracked source, README,
+  Dockerfile, dependency files, Apptainer definition and build scripts. On a miss,
+  `src/test_image.sh` runs the Bamboo builder in an isolated checkout. A cached base SIF
+  skips both Docker and the conversion to Apptainer. The job shares the final image with
+  the test runners as a one-day artifact.
+- `suite` runs standalone tests in the image with two workers and strict PNG checks,
+  alongside a separate runner for each workflow test file. Each runner uploads
+  `results.xml` as `workflow-test-results-<index>`, even if another suite fails.
+- `workflow-tests` requires a successful image job and all suite results. The local
+  `src/run_workflow_tests.sh` still runs the full directory by default.
 
 The [summary script](../scripts/check_summary.py) reads each local pytest report once in
 `stats` mode to count skips and identify PNG-only failures. A missing or malformed
-report fails the check. Both Check jobs also run summary steps after failures. These
-steps write a short job summary (the `check.sh` status and failed-test lines, or the
-JUnit totals and failed tests) and emit up to ten annotations per step.
-`gh run view <run-id>` lists those annotations, so agents and reviewers can see what
-failed without downloading logs. A missing JUnit report or check log fails the summary
-step. `tests/ci/test_check_summary.py` covers the script.
+report fails the check. Test runners also run summary steps after failures. These steps
+write a short job summary (the `check.sh` status and failed-test lines, or the JUnit
+totals and failed tests) and emit up to ten annotations per step. `gh run view <run-id>`
+lists those annotations, so agents and reviewers can see what failed without downloading
+logs. A missing JUnit report or check log fails the summary step.
+`tests/ci/test_check_summary.py` covers the script.
 
 Pushes to `main` populate the image caches, since pull request branches can restore
 caches saved from `main`. Branch rulesets and agent instructions refer to
