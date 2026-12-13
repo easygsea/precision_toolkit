@@ -1,76 +1,172 @@
-# Bitbucket to GitHub Synchronization
+# GitHub Actions Workflows
 
-This documentation provides instructions to set up automatic synchronization from a Bitbucket repository to a GitHub repository using GitHub Actions.
+Development, review, and merges happen on GitHub. These workflows check pull requests
+and prepare the Copilot coding agent.
 
-## Overview
+| Workflow                                       | Trigger                                                   | Purpose                                         |
+| ---------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
+| [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests |
+| [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
+| [Copilot Setup Steps](copilot-setup-steps.yml) | Copilot session, workflow or setup action changes, manual | Install the toolchain the agent needs           |
+| [Issue interview](interview.yml)               | New issues and reporter replies                           | Interview the reporter with Copilot             |
 
-Synchronization methods supported:
-- Scheduled sync: Runs on a schedule via GitHub Actions
-- Manual sync: Triggered on demand from the GitHub Actions UI
+Supporting files:
 
-> **Note:** This setup syncs the `main` branch and tags from Bitbucket to GitHub. It can be adapted as needed.
+- [Set up CI](../actions/setup-ci/action.yml) installs uv, the locked development
+  dependencies, Java and Nextflow for lint and workflow tests and Copilot Setup Steps.
+- The Orchestrator saves a checkpoint before starting the
+  [PR watcher](../scripts/wait_for_review.py). The watcher checks both Check jobs and
+  the Copilot review for the current PR commit immediately, then once a minute, and once
+  more 30 seconds before the budget ends. When a job ran more than once, it waits for
+  every run to finish and uses both jobs from the run that finished last. A retry
+  replaces the earlier result for that job within the same run. After both jobs pass,
+  the watcher fetches all pages if `gh pr view` returns 100 reviews. This lets it find
+  the latest Copilot review for the current head. All GitHub CLI calls in a poll share a
+  30-second limit. The default ten-minute budget includes GitHub CLI response time. If
+  the budget expires, the agent asks a developer to resume the session. See
+  [Waiting for CI and review](../../docs/agent-assisted-development.md#waiting-for-ci-and-review)
+  for timeout options and how to resume.
 
-## Prerequisites
+The end-to-end process these workflows support is described in
+[Agent-assisted development](../../docs/agent-assisted-development.md).
 
-- You have Admin access on both Bitbucket and GitHub repositories.
-- Bitbucket username and App Password with appropriate permissions.
-- GitHub repository with Actions enabled.
+## Issue interview
 
-## Setup Steps
+The [interview workflow](interview.yml) runs from the default branch. It creates
+`interview` and `needs maintainer review` as needed and preserves existing label colors
+and descriptions. No manual label setup is required. Allow GitHub Actions to run the
+pinned GitHub Agentic Workflows actions. The caller grants the generated workflow read
+access to actions, checks, contents and pull requests, issue write access and OIDC token
+issuance. Each generated job receives a subset of those grants.
 
-### 1. Create Bitbucket App Password
+Confirm that the organization providing the seat permits Copilot CLI automation for this
+repository. On the account with the seat, create a
+[fine-grained personal access token](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli)
+with your personal account as resource owner, public repositories only and the **Copilot
+Requests** account permission. Grant no additional repository permissions. Save it as
+the Actions repository secret `INTERVIEW_COPILOT_TOKEN` and rotate it before expiry. The
+workflow uses its separate built-in token for issue updates. Anyone who can file issues
+can consume the token owner's Copilot usage across multiple reports. Review budgets and
+data sharing before rollout.
 
-1. In Bitbucket, navigate to Manage account → HTTP access tokens → Create token.
-   - Token name: `GitHub Sync`
-   - Project permissions: `Project read`
-   - Repository permissions: `Repository read`
-3. Copy the generated app password.
+Plan for delays if several reports arrive together. The outer workflow queues turns per
+issue, but all issues share one Copilot agent queue (`gh-aw-copilot-interview`). Only
+one agent job runs at a time. A stalled job can delay replies on other issues until it
+reaches its 60-minute timeout.
 
-### 2. Configure GitHub Repository Secrets
+The assistant automatically starts an interview on new human-authored issues, including
+those opened without the form. Existing threads without an interview stay untouched. If
+Copilot is unavailable, the workflow posts a fallback reply and routes the report to a
+maintainer.
 
-In GitHub, go to your repo → Settings → Secrets and variables → Actions:
+The [script](../scripts/interview.mjs) handles confirmation, stop requests and duplicate
+events without calling Copilot. For other turns it prepares the context for the
+[agentic workflow](interview.md). GitHub Agentic Workflows manages the Copilot CLI and
+threat detection. Copilot receives the issue number, title, body, reporter comments,
+previous assistant content, grill-me skill and README overview. The opening turn only
+asks questions. Subsequent prompts include the
+[specification template](../../.agents/skills/grill-me/agent-work.json), which defines
+the draft fields, order and allowed options. The agent has no GitHub tools. After threat
+detection, a custom safe output job validates one proposed reply before posting it. A
+new reporter comment or interview reply supersedes the pending turn. Title and body
+edits reach Copilot on the next turn. The fallback job checks for an unanswered turn and
+routes it to manual review. No model output can assign work or approve it. Invalid
+drafts, a missing token, eight model turns without confirmation, 100 comments or input
+over 32,000 characters route the report to `needs maintainer review`. Check Actions logs
+for GitHub API failures.
 
-Define these secrets:
+Removing `interview` pauses an unfinished interview. Re-add it to resume on the
+reporter's next comment. Label changes alone do not trigger a reply.
 
-- `BITBUCKET_REPO_URL`
-  The Bitbucket HTTPS URL, without username/password.
-  Example:
-  ```
-  bitbucket.org/yourworkspace/yourrepo.git
-  ```
+Draft confirmation or a manual handoff ends the automated interview for that issue. If
+you replace `needs maintainer review` with `interview` after either outcome, the
+reporter's next comment restores `needs maintainer review` and removes `interview`
+without a bot reply. Continue the discussion manually on the issue.
 
-- `BITBUCKET_USER`
-  Your Bitbucket username.
-  Example:
-  ```
-  your.bitbucket.user
-  ```
+Edit `interview.md` and regenerate [interview.lock.yml](interview.lock.yml) with `gh aw`
+v1.4.8 and the corresponding pinned `github/gh-aw-actions` commit. Commit both files
+together.
 
-- `BITBUCKET_TOKEN`
-  The Bitbucket App Password created above.
+```sh
+gh aw compile interview --action-mode action --action-tag 77d9990c6365a3aec005be071518ac236abafce5
+```
 
-> **Tip:** For even more secure setups, rotate your app password frequently.
+Run `node --test tests/ci/interview.test.mjs` for offline tests. After rollout, open an
+issue with fictional data, answer a question, request a correction and reply with
+`/confirm` to the draft. Verify the final comment links that draft, the review label
+replaces the interview label and no agent is assigned.
 
-### 3. Review and (Optionally) Edit the Workflow
+## Check
 
-The main workflow is in: `.github/workflows/sync-from-bitbucket.yml`.
+Two required checks run on every pull request and on pushes to `main`:
 
-**Key workflow logic:**
-- Runs on a schedule
-- Also runs on manual trigger (from Actions tab)
-- Checks out the current GitHub branch
-- Adds Bitbucket remote using the secrets (`BITBUCKET_USER` and `BITBUCKET_TOKEN`)
-- Fetches Bitbucket `main` branch and tags
-- Pushes updates and tags to GitHub, with force for safety
+- `lint-and-python-tests` installs Nextflow and caches pre-commit environments.
+  `src/check.sh` runs pre-commit on all files, including the `nextflow-lint` hook,
+  followed by standalone, unit and CI safeguard tests. The summary counts skipped pytest
+  cases and hooks explicitly skipped via `SKIP`. Hooks with no matching files are
+  excluded. Each affected suite and each explicitly skipped hook produces a `SKIP` line
+  for the warning annotations. PNG checksum differences alone produce a warning because
+  plots can render differently outside the release image.
+- `image` checks the final Apptainer image cache first. A hit skips the entire build.
+  Both cache keys include the runner architecture, `Dockerfile`, `pyproject.toml`,
+  `uv.lock` and the
+  [Bamboo builder](../../deployment/bamboo/01-build-setup/05.build_apptainer_image.sh).
+  The final image key also includes `src/`, `README.md` and `apptainer.def`. When only
+  those files change, `src/test_image.sh` can reuse the cached base SIF and rebuild just
+  the final image. Only a miss on both caches triggers the disk space check, Docker
+  build and conversion to a base SIF. The job shares the final image with the test
+  runners as a one-day artifact.
+- `suite` runs standalone tests in the image with two workers and strict PNG checks,
+  alongside a separate runner for each workflow test file. Each runner uploads
+  `results.xml` as `workflow-test-results-<index>`, even if another suite fails.
+- `workflow-tests` requires a successful image job and all suite results. The local
+  `src/run_workflow_tests.sh` still runs the full directory by default.
 
----
+The [summary script](../scripts/check_summary.py) reads each local pytest report once in
+`stats` mode to count skips and identify PNG-only failures. A missing or malformed
+report fails the check. Test runners also run summary steps after failures. These steps
+write a short job summary (the `check.sh` status and failed-test lines, or the JUnit
+totals and failed tests) and emit up to ten annotations per step. `gh run view <run-id>`
+lists those annotations, so agents and reviewers can see what failed without downloading
+logs. A missing JUnit report or check log fails the summary step.
+`tests/ci/test_check_summary.py` covers the script.
 
-## Test Manual Sync
+Pushes to `main` populate the image caches, since pull request branches can restore
+caches saved from `main`. Branch rulesets and agent instructions refer to
+`lint-and-python-tests` and `workflow-tests` by name, so keep both job names unchanged.
 
-1. Go to GitHub → Actions → "Sync Bitbucket to GitHub"
-2. Click "Run workflow"
-3. Observe logs; you should see fetch and push operations.
+## PR Body
 
----
+The [PR body checker](../scripts/check_pr_body.py) checks the sections in the
+[PR template](../pull_request_template.md), the issue link, the risk scores and the
+maximum revalidation level. In the Issue section, use a closing keyword such as
+`Closes #7`, `Fixes: #7`, or `Closes org/repo#7` for an issue in another repository.
+Write the reference as plain text outside inline code, fenced blocks and indented code
+blocks.
 
-See [GitHub Actions documentation](https://docs.github.com/en/actions) for more help.
+Use exactly `**Door:** one-way` or `**Door:** two-way` on its own line. Keep the blast
+radius on the same line as its label. Give each risk a unique number and use it once in
+a heading such as `### Risk 1:` and once in the summary table. The checker also
+recognizes `### Risk #1:`, `### **Risk** 1:`, `### __Risk 1__`, `### **Risk 1:**` and
+deeper headings such as `#### Risk 1:`. Describe the risk and its controls below the
+heading in prose or a separate table. The risk summary table alone does not count as a
+description.
+
+Keep the template's column names and order. The checker also accepts the shorter
+headings `Risk Level` and `Revalidation`. It rejects reordered columns because swapping
+Severity and Probability can change the score. For every revalidation level except
+`None`, include a colon and the scope in the risk row. The maximum only needs the level.
+Escape a literal pipe as `\|` to keep it inside a cell. For example,
+`Informal Functional Testing: A \| B` fits in one revalidation cell.
+
+To check a draft saved as `BODY.md`, run
+`uv run python .github/scripts/check_pr_body.py BODY.md` from the repository root.
+
+## Copilot Setup Steps
+
+GitHub runs the `copilot-setup-steps` job before the Copilot coding agent starts,
+provided the workflow is on the default branch. It installs `uv`, the project
+dependencies, the pinned `ty`, `bandit` and `semgrep` versions, Java and Nextflow,
+`shellcheck` and `shfmt`, and the `pre-commit` hooks. Pushes and pull requests that
+change this workflow or the [shared setup action](../actions/setup-ci/action.yml) also
+run the setup job.

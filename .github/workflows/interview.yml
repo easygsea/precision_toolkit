@@ -1,0 +1,32 @@
+name: Issue interview
+on: {issues: {types: [opened]}, issue_comment: {types: [created]}}
+concurrency: {group: "interview-${{ github.event.issue.number }}", queue: max}
+jobs:
+  prepare:
+    permissions: &writer {contents: read, issues: write}
+    if: >-
+      !github.event.issue.pull_request && github.event.issue.state == 'open' && github.event.issue.user.type == 'User' &&
+      (github.event_name == 'issues' || (github.event.comment.user.id == github.event.issue.user.id &&
+      contains(github.event.issue.labels.*.name, 'interview')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {conversation: "${{ steps.turn.outputs.conversation }}", guide: "${{ steps.turn.outputs.guide }}"}
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false, sparse-checkout: ".github/scripts\n.agents/skills/grill-me"}
+      - {id: turn, run: node .github/scripts/interview.mjs, env: {GH_TOKEN: "${{ github.token }}"}}
+  copilot:
+    needs: prepare
+    if: needs.prepare.outputs.conversation != ''
+    permissions: {actions: read, checks: read, contents: read, id-token: write, issues: write, pull-requests: read}
+    uses: ./.github/workflows/interview.lock.yml
+    with: {conversation: "${{ needs.prepare.outputs.conversation }}", guide: "${{ needs.prepare.outputs.guide }}"}
+    secrets: {COPILOT_GITHUB_TOKEN: "${{ secrets.INTERVIEW_COPILOT_TOKEN }}"}
+  fallback:
+    permissions: *writer
+    needs: [prepare, copilot]
+    if: "!cancelled() && needs.prepare.outputs.conversation != ''"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {EXPECTED: "${{ needs.prepare.outputs.conversation }}"}
+    steps: *steps

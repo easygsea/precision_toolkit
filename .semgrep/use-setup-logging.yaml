@@ -1,0 +1,10 @@
+rules:
+  - id: use-setup-logging
+    languages:
+      - python
+    message: "Configure logging with precision_toolkit.core.logging_setup.setup_logging(), not logging.basicConfig()."
+    pattern: logging.basicConfig(...)
+    paths:
+      exclude:
+        - "src/precision_toolkit/core/logging_setup.py"
+    severity: ERROR

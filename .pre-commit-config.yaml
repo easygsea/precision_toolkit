@@ -27,9 +27,16 @@ repos:
         language: system
         files: '\.(nf|config)$'
         pass_filenames: false
+      - id: comment-char
+        name: check Git keeps '#<issue>' commit subjects
+        entry: .pre-commit/check_comment_char.sh
+        language: script
+        always_run: true
+        pass_filenames: false
+        stages: [commit-msg]
       - id: uv-audit
-        name: uv audit (auto-upgrade on findings)
-        entry: .pre-commit/uv_audit_fix.sh
+        name: uv audit
+        entry: .pre-commit/uv_audit.sh
         language: script
         pass_filenames: false
       - id: no-python-shebangs
@@ -93,12 +100,22 @@ repos:
         stages: [commit-msg]
       - id: semgrep
         args: ["--config", ".semgrep", "--error", "--quiet"]
-        files: "^src/|^tests/"
+        files: '^(src/|tests/|\.github/.*\.py$)'
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.11.0.1-1
     hooks:
       - id: shellcheck
+
+  - repo: https://github.com/hukkin/mdformat
+    rev: 1.0.0
+    hooks:
+      - id: mdformat
+        args: ["--wrap", "88", "--number"]
+        additional_dependencies:
+          - mdformat-gfm==1.0.0
+          - mdformat-frontmatter==2.2.0
+        exclude: ^CHANGELOG\.md$
 
   - repo: https://github.com/scop/pre-commit-shfmt
     rev: v3.14.1-1

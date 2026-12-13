@@ -1,18 +1,32 @@
 # Summarizing DRAGEN QC metrics with `compile-dragen-metrics` and `plot-dragen-metrics`
 
-DRAGEN outputs several QC reports for each sample, uniquely identified by its `RGSM`, which contains detailed metrics for each activated module of the pipeline. The specific reports generated depends on the modules that are enabled, but common reports include `cnv_metrics.csv`, `coverage_metrics.csv`, `mapping_metrics.csv`, and `umi_metrics.csv`.
+DRAGEN outputs several QC reports for each sample, uniquely identified by its `RGSM`,
+which contains detailed metrics for each activated module of the pipeline. The specific
+reports generated depends on the modules that are enabled, but common reports include
+`cnv_metrics.csv`, `coverage_metrics.csv`, `mapping_metrics.csv`, and `umi_metrics.csv`.
 
-While these reports are comprehensive, it can be tedious to locate specific metrics of interest across multiple files. The `compile-dragen-metrics` Python script can be used to extract selected metrics for a given `RGSM` (`--rgsm`) and consolidate them into a single report, `<RGSM>_MetricsOutput.tsv`, based on a user-provided JSON configuration file (`--metric-config-json`).
+While these reports are comprehensive, it can be tedious to locate specific metrics of
+interest across multiple files. The `compile-dragen-metrics` Python script can be used
+to extract selected metrics for a given `RGSM` (`--rgsm`) and consolidate them into a
+single report, `<RGSM>_MetricsOutput.tsv`, based on a user-provided JSON configuration
+file (`--metric-config-json`).
 
-After combining each sample's `<RGSM>_MetricsOutput.tsv` into an aggregated report, `plot-dragen-metrics` can be used to generate summary plots of each QC metric, facilitating comparison across samples. The same JSON configuration file can be supplied to `plot-dragen-metrics`, which also specifies threshold values used to annotate the plots.
+After combining each sample's `<RGSM>_MetricsOutput.tsv` into an aggregated report,
+`plot-dragen-metrics` can be used to generate summary plots of each QC metric,
+facilitating comparison across samples. The same JSON configuration file can be supplied
+to `plot-dragen-metrics`, which also specifies threshold values used to annotate the
+plots.
 
 ## Preparing the JSON-formatted configuration file (`--metrics-json-config`)
 
-This file indicates which QC metrics should be extracted from DRAGEN's QC reports. It's primarily used to:
+This file indicates which QC metrics should be extracted from DRAGEN's QC reports. It's
+primarily used to:
 
-- Specify the source file of each metric (e.g. `mapping_metrics.csv`, `umi_metrics.csv`, etc.) and the field to extract the value from
+- Specify the source file of each metric (e.g. `mapping_metrics.csv`, `umi_metrics.csv`,
+  etc.) and the field to extract the value from
 - Define the output metric name and formatting attributes
-- Set failure thresholds and suggested limits for fail/pass classification and plot annotation
+- Set failure thresholds and suggested limits for fail/pass classification and plot
+  annotation
 
 ### DRAGEN QC report structure
 
@@ -49,7 +63,8 @@ MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Mapped reads,51138
 ...
 ```
 
-There are also a few modules that will output metrics in JSON format. An example is shown below of the `contamination.json` contents output by the TSO500 pipeline:
+There are also a few modules that will output metrics in JSON format. An example is
+shown below of the `contamination.json` contents output by the TSO500 pipeline:
 
 ```json
 {
@@ -72,7 +87,9 @@ There are also a few modules that will output metrics in JSON format. An example
 
 ### Configuration file template
 
-Templates for both CSV and JSON data sources are included. The two are identical except for the `Mappings` section - columns and row indices are specified for CSV source files, whereas JSON path expressions are specified for JSON source files.
+Templates for both CSV and JSON data sources are included. The two are identical except
+for the `Mappings` section - columns and row indices are specified for CSV source files,
+whereas JSON path expressions are specified for JSON source files.
 
 ```json
 {
@@ -124,7 +141,8 @@ Templates for both CSV and JSON data sources are included. The two are identical
 }
 ```
 
-For example, the section for `mapping_metrics.csv` in the configuration file may look something like this:
+For example, the section for `mapping_metrics.csv` in the configuration file may look
+something like this:
 
 ```json
 {
@@ -191,7 +209,11 @@ For example, the section for `mapping_metrics.csv` in the configuration file may
 
 #### Note about the configuration file for `plot-dragen-metrics`
 
-Some pipelines already output an aggregated QC summary report, `MetricsOutput.tsv`, such as DRAGEN's TSO500 pipeline. As this report includes the QC metrics and the associated guideline-suggested LSL/USL values, mappings of QC metrics to their corresponding source files and definition of `LSL`/`USL` attributes aren't necessary; thus, a simplified configuration file can be supplied. An example of this is shown below:
+Some pipelines already output an aggregated QC summary report, `MetricsOutput.tsv`, such
+as DRAGEN's TSO500 pipeline. As this report includes the QC metrics and the associated
+guideline-suggested LSL/USL values, mappings of QC metrics to their corresponding source
+files and definition of `LSL`/`USL` attributes aren't necessary; thus, a simplified
+configuration file can be supplied. An example of this is shown below:
 
 ```json
 {
@@ -284,7 +306,8 @@ Some pipelines already output an aggregated QC summary report, `MetricsOutput.ts
 
 ### 1. Compile specified metrics for each sample
 
-Run `compile-dragen-metrics` for each RGSM to extract metrics from DRAGEN QC reports, resulting in a `<RGSM>_MetricsOutput.tsv`.
+Run `compile-dragen-metrics` for each RGSM to extract metrics from DRAGEN QC reports,
+resulting in a `<RGSM>_MetricsOutput.tsv`.
 
 ```bash
 compile-dragen-metrics --metrics-json-config <json_config> --analysis-dir <dragen_backbone_analysis_dir> --rgsm <rgsm> --output-folder <output_folder>
@@ -292,7 +315,10 @@ compile-dragen-metrics --metrics-json-config <json_config> --analysis-dir <drage
 
 ### 2. Aggregate all samples' metrics into a single report
 
-Before plotting, metrics from each sample need to be combined into a single file. The script below can be used to recursively find all `<RGSM>_MetricsOutput.tsv` files, extract metric values, and create an aggregated `MetricsOutput.tsv`. This can be adapted as a Nextflow process or implemented within other workflow orchestration frameworks.
+Before plotting, metrics from each sample need to be combined into a single file. The
+script below can be used to recursively find all `<RGSM>_MetricsOutput.tsv` files,
+extract metric values, and create an aggregated `MetricsOutput.tsv`. This can be adapted
+as a Nextflow process or implemented within other workflow orchestration frameworks.
 
 ```bash
 #!/bin/bash

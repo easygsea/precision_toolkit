@@ -1,0 +1,17 @@
+/.agents/ @easygsea
+/.github/CODEOWNERS @easygsea
+/.github/actions/ @easygsea
+/.github/agents/ @easygsea
+/.github/copilot-instructions.md @easygsea
+/.github/hooks/ @easygsea
+/.github/scripts/ @easygsea
+/.github/workflows/ @easygsea
+/.pre-commit-config.yaml @easygsea
+/.pre-commit/ @easygsea
+/.semgrep/ @easygsea
+/AGENTS.md @easygsea
+/commit-message.yaml @easygsea
+/deployment/bamboo/ @easygsea
+/src/check.sh @easygsea
+/src/run_workflow_tests.sh @easygsea
+/src/test_image.sh @easygsea

@@ -1,0 +1,115 @@
+name: Check
+on:
+  pull_request:
+  push: {branches: [main]}
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  lint-and-python-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - &checkout {uses: actions/checkout@v7, with: {persist-credentials: false}}
+      - run: node --test tests/ci/interview.test.mjs
+      - uses: ./.github/actions/setup-ci
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.pre-commit-config.yaml', '.venv/pyvenv.cfg') }}
+      - run: src/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
+        shell: bash
+        env: {BRANCH_NAME: "${{ github.head_ref || github.ref_name }}"}
+      - if: always()
+        run: python3 .github/scripts/check_summary.py check-log "$RUNNER_TEMP/check.log" --summary "$GITHUB_STEP_SUMMARY"
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      suites: ${{ steps.inputs.outputs.suites }}
+    steps:
+      - *checkout
+      - id: inputs
+        shell: bash
+        run: |
+          suites=$(git ls-files -z tests/workflow | jq -Rsec '
+            split("\u0000") | map(select(test("/(test[^/]*\\.ya?ml|test_.*\\.py|.*_test\\.py)$")))
+            | select(length > 0) | ["standalone"] + .')
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+          digest=$(git ls-tree HEAD -- Dockerfile pyproject.toml uv.lock apptainer.def README.md src deployment/bamboo/01-build-setup/05.build_apptainer_image.sh | sha256sum)
+          echo "key=sif-$RUNNER_ARCH-${digest%% *}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: sif
+        with: {path: "${{ runner.temp }}/toolkit.sif", key: "${{ steps.inputs.outputs.key }}"}
+      - if: &build steps.sif.outputs.cache-hit != 'true'
+        run: &install |
+          cd "$RUNNER_TEMP"
+          version=1.5.5
+          base="https://github.com/apptainer/apptainer/releases/download/v$version"
+          curl -fsSL "$base/apptainer_${version}-trixie+_amd64.deb" -o core.deb
+          curl -fsSL "$base/apptainer-suid_${version}-trixie+_amd64.deb" -o suid.deb
+          sha256sum -c - <<EOF
+          82a6e5ead21d3e19de522a9e0bbeb59958323e316dc9d019a128b0cc8e99d863  core.deb
+          5b7bac9b2ff93f74e7423b9ba8afd2f99d044968e1f030e4776cdcf7af61a16b  suid.deb
+          EOF
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ./core.deb ./suid.deb
+          rm core.deb suid.deb
+          test -u "$(apptainer buildcfg LIBEXECDIR)/apptainer/bin/starter-suid"
+      - uses: actions/cache@v6
+        id: base
+        if: *build
+        with:
+          path: ${{ runner.temp }}/base
+          key: base-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'pyproject.toml', 'uv.lock', 'deployment/bamboo/01-build-setup/05.build_apptainer_image.sh') }}
+      - name: Free disk space for Docker on a base image miss
+        if: steps.sif.outputs.cache-hit != 'true' && steps.base.outputs.cache-hit != 'true'
+        run: |
+          if (( $(df -Pk / | awk 'NR==2 {print $4}') < 40 * 1024 * 1024 )); then
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          fi
+      - if: *build
+        run: |
+          src/test_image.sh
+          apptainer inspect "$RUNNER_TEMP/toolkit.sif" >/dev/null
+      - uses: actions/upload-artifact@v7
+        with: {name: toolkit, path: "${{ runner.temp }}/toolkit.sif", compression-level: 0, retention-days: 1, if-no-files-found: error, overwrite: true}
+  suite:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: {test: "${{ fromJSON(needs.image.outputs.suites) }}"}
+    env:
+      PT_WORKFLOW_TESTS: ${{ matrix.test }}
+      NXF_OPTS: -XX:TieredStopAtLevel=1
+    steps:
+      - *checkout
+      - if: matrix.test != 'standalone'
+        uses: ./.github/actions/setup-ci
+      - run: *install
+      - uses: actions/download-artifact@v5
+        with: {name: toolkit, path: "${{ runner.temp }}"}
+      - run: |
+          sif="$RUNNER_TEMP/toolkit.sif"
+          report="$RUNNER_TEMP/results.xml"
+          if [[ "$PT_WORKFLOW_TESTS" == standalone ]]; then
+            apptainer exec --cleanenv --bind "$PWD" --pwd "$PWD" "$sif" python3.13 -m pytest tests/standalone \
+              -n 2 --dist worksteal --no-cov -p no:cacheprovider --junit-xml="$report"
+          else
+            src/run_workflow_tests.sh "$sif" --junit-xml="$report"
+          fi
+      - if: always()
+        run: python3 .github/scripts/check_summary.py junit "$RUNNER_TEMP/results.xml" --title "$PT_WORKFLOW_TESTS" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: "workflow-test-results-${{ strategy.job-index }}", path: "${{ runner.temp }}/results.xml", if-no-files-found: error, overwrite: true}
+  workflow-tests:
+    needs: [image, suite]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.image.result }}" = success && test "${{ needs.suite.result }}" = success

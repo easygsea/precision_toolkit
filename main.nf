@@ -50,6 +50,9 @@ def helpMessage() {
             --happy_engine           hap.py engine to use (default: vcfeval) Options: vcfeval, xcmp, scmp-distance, scmp-somatic. Note: vcfeval mode only evaluates PASS variants.
             --happy_options          Additional hap.py options (default: '--write-vcf --write-counts'). Must quote the string and use = to assign the value.
             --sompy_options          Additional som.py options (default: '--include-nonpass'). Must quote the string and use = to assign the value.
+            --truvari_bench_options  Additional Truvari bench options (default: '--refdist 5000 --chunksize 10000 --sizemax -1'). Must quote the string and use = to assign the value.
+            --enable_refine          Run Truvari refine after Truvari bench (flag)
+            --truvari_refine_options Additional Truvari refine options (default: '--use-original-vcfs'). Must quote the string and use = to assign the value.
             --wittyer_options        Additional witty.er options (default: auto-generated from parameters below). Must quote the string and use = to assign the value.
             --evaluationMode         witty.er parameter: Evaluation mode (default: CrossTypeAndSimpleCounting) Options: CrossTypeAndSimpleCounting, SimpleCounting, GenotypeMatching
             --includedFilters        witty.er parameter: Comma separated list. Only variants contain these filters will be considered. Empty string ('') will include all filters (default: '')
@@ -95,6 +98,7 @@ def helpMessage() {
             --target_evaluation_subdir      Subdirectory for target evaluation results (default: target_evaluation)
             --output_raw_mpileup            Flag to output raw/un-parsed mpileup file (note that this file is large)
             --normalize_coverage            If set, coverage across the targets bed for every sample is normalized and scaled to center on this value
+            --normalization_method          Center each sample's 'mean' or 'median' coverage on --normalize_coverage (default: mean)
             --genome_ref                    Reference genome for CRAM files. CRAM files skipped if not provided
             --visualize                     Flag to generate per-target plots for all input files per stat
             --separate_plots                Flag to separate plots for metrics when generating visualizations for regions failing to meet threshold

@@ -1,0 +1,19 @@
+name: Copilot Setup Steps
+on:
+  workflow_dispatch:
+  push: &setup
+    paths: [.github/workflows/copilot-setup-steps.yml, .github/actions/setup-ci/action.yml]
+  pull_request: *setup
+permissions: {contents: read}
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-ci
+      - run: |
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck shfmt
+          uv run pre-commit install --install-hooks
+          git config core.commentChar ';'

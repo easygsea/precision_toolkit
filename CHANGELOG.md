@@ -2,6 +2,28 @@
 
 ## Version History
 
+### v1.5.0 - 2026-12-13
+- Improvement: Add a Copilot pre-execution hook that denies destructive Git operations and changes to protected CI files, as a guardrail against agent mistakes; CODEOWNERS and branch protection enforce the boundary.
+- Improvement: Add a PR Body workflow that checks the summary, door value, blast radius, risk table headers, and scores. It requires a closing issue reference outside code blocks and a separate description and summary row for each numbered risk.
+- Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
+- Improvement: Add basic skills under `.agents/skills`, owned by the code owners.
+- Improvement: Describe the Truvari options and `--normalization_method` in `--help`, and remove the unused `query_files` and `debug_mode` parameters.
+- Improvement: Enforce CLI, console script, Nextflow parameter documentation, and logging conventions with tests and a semgrep rule instead of agent instructions.
+- Improvement: Enforce that the package version, container tag, README pull tag, and latest CHANGELOG heading agree.
+- Improvement: Remove the GitHub-to-Bitbucket handoff workflow; development, review, and merges now happen on GitHub. `copilot/<name>` branch names are accepted without a strict mode.
+- Improvement: Remove the scheduled GitHub Actions sync from Bitbucket to GitHub.
+- Improvement: Replace most agent instructions with checks: `AGENTS.md` shrinks to setup and `src/check.sh`, and the root `SKILL.md`, Copilot instructions, and the `pr`, `tdd`, and `release` skills are removed after a blinded ablation showed no benefit.
+- Improvement: Report skipped pytest cases and explicitly skipped pre-commit hooks in the `src/check.sh` summary and CI annotations.
+- Improvement: Require a GitHub issue number as the only identifier in branch names and commit subjects; CDI (Jira) tickets are no longer accepted.
+- Improvement: Run the `nextflow-lint` hook in `src/check.sh` even when Nextflow is missing, so the check fails instead of skipping it; skip it on purpose with `SKIP=nextflow-lint`.
+- Improvement: Trim the orchestrator profile after a blinded scenario ablation: drop the stale-SHA wording, the PNG-checksum note, and the closing caveat, which showed no effect; keep the check-reading and revision-count rules, which did.
+- Improvement: Upgrade pysam to 0.24.1, fixing the container build of pysam 0.23.0 that broke with Cython 3.1 and later.
+- Improvement: Watch for Copilot reviews on the current PR commit even when the review history spans multiple pages.
+- Improvement: Wrap Markdown prose at 88 characters and auto-format Markdown with an `mdformat` pre-commit hook (CHANGELOG.md excluded).
+- Bugfix: Correct the `--include_all_data_csv` flag name in the variant benchmark manual.
+
+---
+
 ### v1.4.3 - 2026-11-26
 - Improvement: Avoid redundant path separators and use explicit publishDir arguments.
 - Improvement: Replace deprecated Nextflow channel factory syntax and implicit closure parameters.

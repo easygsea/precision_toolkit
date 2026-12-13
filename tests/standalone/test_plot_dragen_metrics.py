@@ -22,6 +22,21 @@ def expected_checksums(test_data_dir: Path) -> dict:
         return json.load(f)
 
 
+def _md5(path: Path) -> str:
+    """Compute the MD5 checksum of a file."""
+    return hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest()
+
+
+def assert_checksums(folder: Path, expected: dict[str, str]) -> None:
+    """Assert every expected file matches, naming all mismatches in the message."""
+    mismatched = sorted(
+        filename
+        for filename, expected_md5 in expected.items()
+        if _md5(folder / filename) != expected_md5
+    )
+    assert not mismatched, f"checksum mismatch: {', '.join(mismatched)}"
+
+
 @pytest.fixture
 def modified_metrics_file(test_data_dir: Path, tmp_path: Path) -> Path:
     """Create a copy of PanHeme_MetricsOutput.tsv with IX13680 replaced with IX13681."""
@@ -99,11 +114,7 @@ def test_plot_dragen_metrics_single(
             check=True,
         )
 
-        for filename, expected_md5 in expected_checksums[checksum_json_key].items():
-            generated_md5 = hashlib.md5(
-                (expected_output_folder / filename).read_bytes(), usedforsecurity=False
-            ).hexdigest()
-            assert generated_md5 == expected_md5
+        assert_checksums(expected_output_folder, expected_checksums[checksum_json_key])
 
 
 def test_plot_dragen_metrics_multiple(
@@ -130,13 +141,7 @@ def test_plot_dragen_metrics_multiple(
             check=True,
         )
 
-        for filename, expected_md5 in expected_checksums[
-            "panheme_multiple_default"
-        ].items():
-            generated_md5 = hashlib.md5(
-                (output_folder / filename).read_bytes(), usedforsecurity=False
-            ).hexdigest()
-            assert generated_md5 == expected_md5
+        assert_checksums(output_folder, expected_checksums["panheme_multiple_default"])
 
 
 def test_plot_dragen_metrics_group_by_without_fastq_list(test_data_dir: Path) -> None:

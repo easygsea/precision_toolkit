@@ -1,6 +1,6 @@
 [project]
 name = "precision-toolkit"
-version = "1.4.3"
+version = "1.5.0"
 description = "An integrated toolset to support clinical validation"
 readme = "README.md"
 requires-python = ">=3.11,<4"
@@ -9,7 +9,7 @@ authors = [
 ]
 dependencies = [
     "matplotlib==3.10.1",
-    "pysam==0.23.0",
+    "pysam==0.24.1",
     "python-docx==1.1.2",
     "pandas==2.2.3",
     "requests==2.33.0",
@@ -50,6 +50,7 @@ summarize-diagnostic-metrics = "precision_toolkit.cli.summarize_diagnostic_metri
 [tool.pytest.ini_options]
 testpaths = [
     "tests/unit",
+    "tests/ci",
     "tests/standalone",
     "tests/workflow",
 ]
@@ -85,6 +86,7 @@ extend-select = [
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
+".github/hooks/scripts/guard.py" = ["BLE001"]
 "tests/**/*.py" = ["PLR2004"]
 
 [tool.ty.analysis]
@@ -101,7 +103,7 @@ preview-features = ["malware-check", "audit-command"]
 malware-check = true
 
 [build-system]
-requires = ["uv_build>=0.10.7,<0.11.0"]
+requires = ["uv_build>=0.10.7,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]

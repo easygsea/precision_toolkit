@@ -1,0 +1,20 @@
+name: Set up CI
+description: Install locked Python dependencies, Java and Nextflow.
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v10.4.0
+      with: {enable-cache: true, version: "0.13.5", python-version: "3.13"}
+    - {run: uv sync --locked --group dev, shell: bash}
+    - uses: actions/setup-java@v6
+      with: {distribution: temurin, java-version: "17"}
+    - shell: bash
+      env: {NXF_VER: "26.10.7"}
+      run: |
+        bin="$HOME/.local/bin"
+        mkdir -p "$bin"
+        curl -fsSL -o "$bin/nextflow" "https://github.com/nextflow-io/nextflow/releases/download/v$NXF_VER/nextflow-$NXF_VER-dist"
+        chmod +x "$bin/nextflow"
+        "$bin/nextflow" -version | grep -F "version $NXF_VER build"
+        echo "$bin" >> "$GITHUB_PATH"
+        echo "NXF_VER=$NXF_VER" >> "$GITHUB_ENV"
