@@ -24,29 +24,15 @@ conversation. Do not implement the change during this process.
    small documentation change needs fewer questions than a change affecting clinical
    results. Use an existing GitHub issue as the identifier; never invent one.
 
-4. Summarize the proposed specification using the form's fields, aligned with the PR
-   template's sections:
+4. Summarize the proposal using [the specification template](agent-work.json). Follow
+   its labels, order, descriptions and options. The GitHub interview workflow supplies
+   the issue number and marks test boundaries unconfirmed. In a maintainer session,
+   record only explicitly confirmed boundaries.
 
-   - **Summary:** problem, intended behavior, and decisions.
-   - **Acceptance criteria:** observable outcomes.
-   - **Evidence - validation plan:** planned checks, independent expected results, and
-     required clinical validation. Distinguish existing evidence from planned evidence;
-     actual results belong in the PR.
-   - **Test seams - confirmed:** for behavior changes, the test boundaries the user
-     confirmed, with what each catches and misses. Leave proposals the user has not
-     confirmed out of this field and list them as open questions.
-   - **Scope and constraints:** affected behavior, exclusions, dependencies, and known
-     files or modules.
-   - **Potential impact:** the appropriate issue-form category, or unknown.
-   - **Merge danger - preliminary:** expected reversibility and blast radius.
-   - **Risk assessment - preliminary:** anticipated failure modes, controls, and
-     possible revalidation or reverification needs.
-   - **Identifier:** the GitHub issue number.
-
-   Record unresolved questions as such. Reassess merge danger and risks for the actual
-   change in the PR; the PR template remains authoritative for PR content. For
-   test-first work, confirm the test boundaries with the user before writing tests. Do
-   not include patient identifiers, credentials, or other sensitive data.
+   Reassess merge danger and risks for the actual change in the PR; the PR template
+   remains authoritative for PR content. For test-first work, confirm the test
+   boundaries with the user before writing tests. Do not include patient identifiers,
+   credentials, or other sensitive data.
 
 5. Ask the user to confirm the summary. If the user requests changes, resolve them and
    ask again. Only after confirmation, prepare an update to the existing issue. Publish

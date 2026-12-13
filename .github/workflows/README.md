@@ -8,6 +8,7 @@ and prepare the Copilot coding agent.
 | [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests |
 | [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
 | [Copilot Setup Steps](copilot-setup-steps.yml) | Copilot session, workflow or setup action changes, manual | Install the toolchain the agent needs           |
+| [Issue interview](interview.yml)               | New issues and reporter replies                           | Interview the reporter with Copilot             |
 
 Supporting files:
 
@@ -28,6 +29,72 @@ Supporting files:
 
 The end-to-end process these workflows support is described in
 [Agent-assisted development](../../docs/agent-assisted-development.md).
+
+## Issue interview
+
+The [interview workflow](interview.yml) runs from the default branch. It creates
+`interview` and `needs maintainer review` as needed and preserves existing label colors
+and descriptions. No manual label setup is required. Allow GitHub Actions to run the
+pinned GitHub Agentic Workflows actions. The caller grants the generated workflow read
+access to actions, checks, contents and pull requests, issue write access and OIDC token
+issuance. Each generated job receives a subset of those grants.
+
+Confirm that the organization providing the seat permits Copilot CLI automation for this
+repository. On the account with the seat, create a
+[fine-grained personal access token](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli)
+with your personal account as resource owner, public repositories only and the **Copilot
+Requests** account permission. Grant no additional repository permissions. Save it as
+the Actions repository secret `INTERVIEW_COPILOT_TOKEN` and rotate it before expiry. The
+workflow uses its separate built-in token for issue updates. Anyone who can file issues
+can consume the token owner's Copilot usage across multiple reports. Review budgets and
+data sharing before rollout.
+
+Plan for delays if several reports arrive together. The outer workflow queues turns per
+issue, but all issues share one Copilot agent queue (`gh-aw-copilot-interview`). Only
+one agent job runs at a time. A stalled job can delay replies on other issues until it
+reaches its 60-minute timeout.
+
+The assistant automatically starts an interview on new human-authored issues, including
+those opened without the form. Existing threads without an interview stay untouched. If
+Copilot is unavailable, the workflow posts a fallback reply and routes the report to a
+maintainer.
+
+The [script](../scripts/interview.mjs) handles confirmation, stop requests and duplicate
+events without calling Copilot. For other turns it prepares the context for the
+[agentic workflow](interview.md). GitHub Agentic Workflows manages the Copilot CLI and
+threat detection. Copilot receives the issue number, title, body, reporter comments,
+previous assistant content, grill-me skill and README overview. The opening turn only
+asks questions. Subsequent prompts include the
+[specification template](../../.agents/skills/grill-me/agent-work.json), which defines
+the draft fields, order and allowed options. The agent has no GitHub tools. After threat
+detection, a custom safe output job validates one proposed reply before posting it. A
+new reporter comment or interview reply supersedes the pending turn. Title and body
+edits reach Copilot on the next turn. The fallback job checks for an unanswered turn and
+routes it to manual review. No model output can assign work or approve it. Invalid
+drafts, a missing token, eight model turns without confirmation, 100 comments or input
+over 32,000 characters route the report to `needs maintainer review`. Check Actions logs
+for GitHub API failures.
+
+Removing `interview` pauses an unfinished interview. Re-add it to resume on the
+reporter's next comment. Label changes alone do not trigger a reply.
+
+Draft confirmation or a manual handoff ends the automated interview for that issue. If
+you replace `needs maintainer review` with `interview` after either outcome, the
+reporter's next comment restores `needs maintainer review` and removes `interview`
+without a bot reply. Continue the discussion manually on the issue.
+
+Edit `interview.md` and regenerate [interview.lock.yml](interview.lock.yml) with `gh aw`
+v1.4.8 and the corresponding pinned `github/gh-aw-actions` commit. Commit both files
+together.
+
+```sh
+gh aw compile interview --action-mode action --action-tag 77d9990c6365a3aec005be071518ac236abafce5
+```
+
+Run `node --test tests/ci/interview.test.mjs` for offline tests. After rollout, open an
+issue with fictional data, answer a question, request a correction and reply with
+`/confirm` to the draft. Verify the final comment links that draft, the review label
+replaces the interview label and no agent is assigned.
 
 ## Check
 

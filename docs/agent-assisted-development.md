@@ -6,18 +6,52 @@ decisions.
 
 ## 1. Define the change
 
-Start with an idea or a GitHub issue. When requirements or validation need
-clarification, invoke `/grill-me` in an interactive agent session and provide the issue
-link or describe the idea. The agent investigates the repository, asks targeted
-questions, and summarizes the proposed specification for human confirmation. Resolve
-material clinical and validation decisions before implementation; the interview depth
-should match the change's risk.
+Anyone who can open an issue can use **Report a problem or suggest a change**. Describe
+the problem using fictional examples. Never include patient data, credentials or other
+sensitive information.
 
-After confirming the specification, record observable acceptance criteria, expected
-validation, and known constraints in the existing GitHub issue. For a new GitHub issue,
-use the **Agent-assisted change** form. The agent updates an issue only when authorized
-and able to do so; otherwise, use the approved text it provides. Do not include patient
-identifiers, credentials, or other sensitive data.
+The assistant automatically replies to new issues opened by people, including issues
+created outside the form. GitHub Copilot receives the report and interview replies.
+Reply in a new comment as the original reporter. Describe corrections to get a revised
+draft, or reply with `/confirm` alone to confirm the latest draft. Use `/stop` for
+manual review. The assistant ignores other commenters and edits do not trigger a reply.
+
+After `/confirm`, the bot leaves the original report in place and sends the issue for
+[maintainer approval](#maintainer-approval). Reporter confirmation alone never
+authorizes implementation. For workflow configuration, see the
+[interview setup](../.github/workflows/README.md#issue-interview).
+
+For an interactive session outside GitHub, start with an idea or a GitHub issue. When
+requirements or validation need clarification, invoke `/grill-me` in an interactive
+agent session and provide the issue link or describe the idea. The agent investigates
+the repository, asks targeted questions, and summarizes the proposed specification for
+human confirmation. Resolve material clinical and validation decisions before
+implementation; the interview depth should match the change's risk.
+
+### Maintainer approval
+
+Open an issue labeled `needs maintainer review`. In the conversation after the
+reporter's `/confirm`, find the bot's “Reporter confirmed **this draft**” comment. Click
+**this draft** to jump to the exact **GitHub Copilot · draft** comment the reporter
+confirmed. The comment contains the completed draft. `agent-work.json` supplies the
+template only.
+
+Incomplete interviews also receive this label. If there is no confirmation comment,
+finish clarifying the requirements with the reporter before approval.
+
+1. Compare the draft with the original report. Check the acceptance criteria, validation
+   plan, and constraints against the code and tests. Resolve blockers with the
+   appropriate experts. Record only human-confirmed test boundaries under
+   `Test seams - confirmed`.
+2. Put the approved specification at the top of the existing issue body using the
+   [shared specification template](../.agents/skills/grill-me/agent-work.json). Preserve
+   the original report below it in a collapsible **Original report** section. The
+   approved specification in the issue body governs implementation. Keep patient
+   identifiers, credentials, and other sensitive data out of the issue.
+3. Once approved and unblocked, manually replace `needs maintainer review` with
+   `ready for implementation` in the issue's **Labels** menu. If needed, create the
+   label once under **Issues → Labels → New label**. The label records maintainer
+   approval. It does not assign Copilot or start work.
 
 Every change starts from a GitHub issue. Use its number in the branch name and
 `#<number>` in commit subjects. Never invent an identifier. Changes to dependencies,
@@ -26,10 +60,10 @@ the Git hooks enforce the other repository rules.
 
 ## 2. Implement and review on GitHub
 
-Once a human confirms the specification and required clinical decisions, assign Copilot
-to the GitHub issue and select the **Orchestrator** custom agent. The agent profiles
-must be present on GitHub's default branch, and Copilot cloud agent and custom agents
-must be enabled for the repository and account.
+When ready to start work on an issue labeled `ready for implementation`, manually assign
+Copilot and select the **Orchestrator** custom agent. The agent profiles must be present
+on GitHub's default branch, and Copilot cloud agent and custom agents must be enabled
+for the repository and account.
 
 When a Copilot session runs on GitHub Actions, GitHub runs the
 [Copilot setup steps](../.github/workflows/copilot-setup-steps.yml) before the agent

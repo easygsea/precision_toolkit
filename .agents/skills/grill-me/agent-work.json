@@ -1,0 +1,12 @@
+{
+  "problem": {"label":"Summary - problem and desired outcome","description":"Who is affected? Give current and desired behavior, with a fictional example if useful."},
+  "acceptance": {"label":"Acceptance criteria","description":"AC1, AC2, … One action or input and expected result each. Cover relevant edge cases, errors and preserved behavior."},
+  "validation": {"label":"Evidence - validation plan","description":"Per AC, name existing and planned focused tests and independent sources for expected results. Flag clinical validation. Report runs in PR."},
+  "test_seams": {"label":"Test seams - confirmed","description":"Only human-confirmed public functions, CLIs or workflows. Map to ACs and gaps. Put proposals in open questions.","interviewValue":"Unconfirmed. Maintainer review required."},
+  "scope": {"label":"Scope and constraints","description":"Known workflows, code and docs, exclusions, compatibility and dependencies. Never guess paths."},
+  "risk": {"label":"Potential impact","options":["Unknown","Documentation or development tooling only","User-facing behavior","Clinical results or metric definitions"],"description":"If unsure, choose Unknown."},
+  "merge_danger": {"label":"Merge danger - preliminary","description":"Who or what could be affected? How reversible is the change?"},
+  "risk_assessment": {"label":"Risk assessment - preliminary","description":"Link likely failures to controls or ACs. Flag revalidation or reverification needs."},
+  "open_questions": {"label":"Open questions and blockers","description":"Separate optional questions from blockers. Unresolved clinical, metric or validation decisions block work. List proposed test boundaries and pending approvals."},
+  "identifier": {"label":"Identifier","description":"Existing GitHub issue number only.","issueNumber":true}
+}

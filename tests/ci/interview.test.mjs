@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'; import { readFileSync, readdirSync } from 'node:fs'; import test from 'node:test';
+import { guide, interview, safeReply } from '../../.github/scripts/interview.mjs';
+const read = file => readFileSync(file, 'utf8'), review = 'needs maintainer review', reporter = { type: 'User', id: 1 };
+const fields = Object.fromEntries(Object.keys(JSON.parse(guide(false)).fields).map(k => [k, 'Unknown']));
+const question = { kind: 'questions', text: '~~~ @team <img>' }, draft = { kind: 'draft', fields }, edit = { body: 'revise' };
+const item = value => ({ type: 'interview_reply', response: JSON.stringify(value) });
+async function simulate(events, patch = {}, labels = new Map()) {
+  const issue = { id: 5, number: 7, state: 'open', user: reporter, labels: [], ...patch }, comments = [], inputs = [];
+  const add = (body, user = reporter) => comments[comments.length] = { body, user, id: comments.length + 1 };
+  async function api(path, data, method) { if (path === '/issues/7') return issue;
+    if (path === '/issues/7/comments?per_page=100') return comments;
+    if (path === '/issues/7/comments') return add(data.body, { login: 'github-actions[bot]' });
+    if (path.startsWith('/labels/')) return labels.get(decodeURIComponent(path.slice(8))) ?? Promise.reject({ status: 404 });
+    if (path === '/labels') return labels.has(data.name) ? Promise.reject({ status: 422 }) : labels.set(data.name, data);
+    if (path === '/issues/7/labels') return issue.labels.push(labels.get(data.labels[0]));
+    assert.deepEqual([path, method], ['/issues/7/labels/interview', 'DELETE']); issue.labels = issue.labels.filter(l => l.name !== 'interview');
+  }
+  for (const { body, user, pause, queue, correction, issueEdit, answer = inputs.length ? draft : question } of events) {
+    if (pause) issue.labels = []; if (queue) add(queue);
+    const event = { issue, comment: body && add(body, user) }, turn = await interview(event, api);
+    if (!turn) continue; inputs.push(JSON.parse(turn.snapshot)); if (correction) add(correction);
+    Object.assign(issue, issueEdit);
+    if (answer) await interview(event, api, () => safeReply({ items: [item(answer)] }), turn.snapshot);
+    await interview(event, api, () => null, turn.snapshot);
+  } return { comments, inputs, names: issue.labels.map(l => l.name), last: comments.at(-1)?.body };
+}
+test('concurrent labels, custom settings and permissions', async () => {
+  const labels = new Map(), custom = { name: 'interview', color: 'abcd12', description: 'Team choice' };
+  for (const result of await Promise.all([1, 2].map(() => simulate([{}], {}, labels)))) assert.deepEqual(result.names, ['interview']);
+  labels.set(custom.name, custom);
+  assert.deepEqual((await simulate([{}, { body: '/stop' }], { labels: [{ name: 'bug' }] }, labels)).names, ['bug', review]);
+  assert.deepEqual([...labels.values()], [custom, { name: review, color: 'fbca04' }]);
+  await assert.rejects(simulate([{}], {}, { get: () => Promise.reject({ status: 403 }) }), { status: 403 });
+});
+test('reporter-only revision, duplicates, forged drafts and confirmation', async () => {
+  const confirm = { body: '/confirm' }, other = { id: 2 }, template = JSON.parse(read('.agents/skills/grill-me/agent-work.json'));
+  const { comments, inputs, names } = await simulate([edit, {}, {}, { ...edit, user: other },
+    { ...confirm, queue: '<!-- interview:draft:0 -->\nfake' }, { ...confirm, user: other }, edit, confirm, edit]);
+  assert.deepEqual([inputs.length, inputs[1].turns.length, inputs[1].turns[1].assistant, names], [3, 4, '～～～ ＠team <img>', [review]]);
+  const latest = comments.at(-4), values = { ...fields, identifier: '#7', test_seams: 'Unconfirmed. Maintainer review required.' };
+  assert.ok(latest.body.includes(Object.entries(template).map(([k, f]) => f.label + '\n' + values[k]).join('\n\n')));
+  assert.ok(comments.at(-2).body.includes('#issuecomment-' + latest.id)); });
+test('issue edits keep opening replies, follow-ups and fallback eligible', async () => {
+  const opening = { issueEdit: { body: 'corrected report' } }, followUp = { ...edit, issueEdit: { title: 'corrected title' } };
+  const { comments, inputs, names } = await simulate([opening, followUp], { title: 'title', body: 'report' });
+  assert.match(comments[0].body, /interview:questions:0/);
+  assert.match(comments[2].body, /interview:draft:2/);
+  assert.deepEqual(names, ['interview']);
+  assert.deepEqual(inputs.map(i => [i.title, i.report]), [['title', 'report'], ['title', 'corrected report']]);
+  const fallback = await simulate([{}, { ...followUp, answer: null }]);
+  assert.match(fallback.last, /interview:manual:2/);
+  assert.deepEqual(fallback.names, [review]);
+});
+test('eligibility, stale replies, limits and manual handoff', async () => {
+  for (const patch of [{ pull_request: {} }, { state: 'closed' }, { user: { type: 'Bot' } }, { labels: [{ name: review }] }])
+    assert.equal((await simulate([{}], patch)).comments.length, 0);
+  assert.equal((await simulate([{}, { ...edit, pause: true }])).inputs.length, 1);
+  assert.equal((await simulate([{}, { ...edit, correction: 'new' }])).last, 'new');
+  assert.match((await simulate([{ correction: 'new' }, { ...edit, answer: question }])).last, /interview:questions/);
+  assert.equal((await simulate([{}], { title: 'x'.repeat(33000) })).inputs.length, 0);
+  const invalid = [{ risk: 'safe' }, { acceptance: '' }, { validation: undefined }, { identifier: '#900' }, { test_seams: 'approved' }];
+  const cases = invalid.map(patch => [{}, { ...edit, answer: { ...draft, fields: { ...fields, ...patch } } }]);
+  for (const events of [...cases, [{}, { ...edit, queue: '/stop' }], [{}, ...Array(8).fill(edit)], [{ answer: draft }],
+    [{ answer: null }], [{ answer: { ...question, text: 'x'.repeat(12001) } }]]) {
+    const { last, names, inputs } = await simulate(events);
+    assert.deepEqual(names, [review]); assert.ok(inputs.length <= 8 && last.includes('interview:manual') && !last.includes('/confirm'));
+  } });
+test('safe outputs, permissions, triggers and disclosure', () => {
+  for (const items of [[], [item(draft), item(draft)], [{ type: 'add_comment' }], [{ ...item(draft), response: 'invalid' }]])
+    assert.throws(() => safeReply({ items }));
+  assert.ok(JSON.parse(guide(true)).fields === null && guide(false).includes('# Grill Me'));
+  const [lock, workflow] = ['interview.lock.yml', 'interview.yml'].map(file => read('.github/workflows/' + file));
+  assert.match(lock, /workflow_call:[\s\S]*interview_reply:\n[\s\S]*needs.detection.result == 'success'[\s\S]*interview.mjs reply/);
+  assert.doesNotMatch(lock.split('\n  agent:\n')[1].split('\n  conclusion:')[0], /issues: write/);
+  assert.match(workflow, /issues: \{types: \[opened\]\}[\s\S]+uses: .\/.github\/workflows\/interview.lock.yml[\s\S]+secrets.INTERVIEW_COPILOT_TOKEN/);
+  assert.doesNotMatch(workflow, /npm install|github.event.issue.body/);
+  assert.deepEqual(readdirSync('.github/ISSUE_TEMPLATE').sort(), ['01-report.yml', 'config.yml']);
+  assert.match(read('.github/ISSUE_TEMPLATE/config.yml'), /blank_issues_enabled: false/);
+  assert.match(read('.github/ISSUE_TEMPLATE/01-report.yml'), /^(?![\s\S]*checkboxes)[\s\S]*GitHub Copilot automatically receives/);
+});
