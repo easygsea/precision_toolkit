@@ -28,10 +28,13 @@ Two jobs run on every pull request and on pushes to `main`:
 
 - `lint-and-python-tests` installs Nextflow, then runs `src/check.sh`: pre-commit on all
   files (including the `nextflow-lint` hook), standalone, unit and CI safeguard tests.
+  It only warns when the standalone tests fail on PNG checksums alone, since plots
+  render differently outside the release image.
 - `workflow-tests` builds the base image (cached by the hash of `Dockerfile`,
   `pyproject.toml` and `uv.lock`) and the `apptainer.def` layer the same way Bamboo
-  does, then runs `src/run_workflow_tests.sh` under Apptainer. The JUnit report is
-  uploaded as the `workflow-test-results` artifact.
+  does. It runs the standalone tests inside that image, where a PNG checksum mismatch
+  fails the job, then runs `src/run_workflow_tests.sh` under Apptainer. The JUnit
+  reports are uploaded as the `workflow-test-results` artifact.
 
 Each job ends with a step that runs even after a failure and calls
 [`../scripts/check_summary.py`](../scripts/check_summary.py). It writes a short job

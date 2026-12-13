@@ -142,11 +142,14 @@ def test_check_log_keeps_status_lines_only(tmp_path: Path, summary: Path) -> Non
 
 
 def test_check_workflow_publishes_summaries_even_on_failure() -> None:
-    """Both Check jobs run the summary script in an always() step."""
+    """The script summarizes each Check test step in an always() step.
+
+    The steps are check.sh, the standalone tests in the image and the workflow tests.
+    """
     workflow = WORKFLOW.read_text()
 
-    assert workflow.count(".github/scripts/check_summary.py") == 2
-    assert workflow.count("if: always()") >= 3
+    assert workflow.count(".github/scripts/check_summary.py") == 3
+    assert workflow.count("if: always()") >= 4
 
 
 PNG_FAILURE = (

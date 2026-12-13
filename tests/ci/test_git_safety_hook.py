@@ -62,6 +62,8 @@ BLOCKED = [
     "git push 'unbalanced",
     "git commit -m 'hello; world' --no-verify",
     'git commit -m "a | b && c" --no-verify',
+    "git commit -m '' --no-verify -m '#7 fix parser'",
+    'git commit -m "" -n',
     "git commit -m 'a (b)' -n",
     'echo "$(git push)"',
     'echo "`git push`"',

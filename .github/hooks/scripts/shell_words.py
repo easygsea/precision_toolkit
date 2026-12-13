@@ -425,17 +425,17 @@ def expand_quoting(text: str) -> str:
 
 
 def words_of(text: str) -> list[str]:
-    """Return the non-empty words of a shell command, with quotes removed.
+    """Return the words of a shell command, with quotes removed.
 
-    ANSI-C $'...' strings are decoded. When the quotes do not balance, splits on
-    blanks and drops the quotes instead.
+    ANSI-C $'...' strings are decoded. A quoted empty word, as in ``-m ''``, is kept,
+    since the command receives it and it may be an option's value. When the quotes
+    do not balance, splits on blanks and drops the quotes instead.
     """
     text = expand_quoting(text)
     try:
-        words = shlex.split(text)
+        return shlex.split(text)
     except ValueError:
-        words = re.sub("[\"']", "", text).split()
-    return [word for word in words if word]
+        return re.sub("[\"']", "", text).split()
 
 
 def command_index(words: list[str]) -> int:

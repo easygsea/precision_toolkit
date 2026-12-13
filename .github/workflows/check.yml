@@ -84,13 +84,29 @@ jobs:
           rm -f apptainer*.deb
           test -u "$(apptainer buildcfg LIBEXECDIR)/apptainer/bin/starter-suid"
       - name: Build the test image
+        id: image
         run: src/test_image.sh sif "$RUNNER_TEMP/precision_toolkit.sif"
       - name: Free Docker storage
         run: docker system prune -af
+      # check.sh only warns on PNG checksum mismatches, which are expected outside the
+      # release image. Here, inside it, any mismatch fails.
+      - name: Run standalone tests in the image
+        run: >
+          apptainer exec --cleanenv --bind "$PWD" --pwd "$PWD"
+          "$RUNNER_TEMP/precision_toolkit.sif"
+          python3.13 -m pytest tests/standalone --no-cov -p no:cacheprovider
+          --junit-xml="$RUNNER_TEMP/test_results_standalone.xml"
       - name: Run workflow tests
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         run: >
           src/run_workflow_tests.sh "$RUNNER_TEMP/precision_toolkit.sif"
           --junit-xml="$RUNNER_TEMP/test_results_workflow.xml"
+      - name: Summarize standalone tests
+        if: always()
+        run: >
+          python3 .github/scripts/check_summary.py junit
+          "$RUNNER_TEMP/test_results_standalone.xml"
+          --title "Standalone tests in the image" --summary "$GITHUB_STEP_SUMMARY"
       - name: Summarize workflow tests
         if: always()
         run: >
@@ -102,5 +118,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: workflow-test-results
-          path: ${{ runner.temp }}/test_results_workflow.xml
+          path: |
+            ${{ runner.temp }}/test_results_standalone.xml
+            ${{ runner.temp }}/test_results_workflow.xml
           if-no-files-found: ignore
