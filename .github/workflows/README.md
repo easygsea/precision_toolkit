@@ -48,6 +48,17 @@ Pushes to `main` keep the base-image cache warm, since pull request branches can
 caches saved from `main`. Branch rulesets and agent instructions refer to
 `lint-and-python-tests` and `workflow-tests` by name, so keep both job names unchanged.
 
+## PR Body
+
+The [PR body checker](../scripts/check_pr_body.py) checks the sections in the
+[PR template](../pull_request_template.md), the issue link, the risk scores and the
+maximum revalidation level. In the risk summary table, escape a literal pipe as `\|` to
+keep it inside a cell. For example, `Informal Functional Testing: A \| B` fits in one
+revalidation cell.
+
+To check a draft saved as `BODY.md`, run
+`uv run python .github/scripts/check_pr_body.py BODY.md` from the repository root.
+
 ## Copilot Setup Steps
 
 GitHub runs the `copilot-setup-steps` job before the Copilot coding agent starts,

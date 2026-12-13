@@ -190,3 +190,13 @@ def test_reads_body_from_a_file(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize(
+    ("scope", "valid"),
+    [(r"A \| B", True), (r"A \\| B", False), (r"A \\\| B", True), ("A | B", False)],
+)
+def test_risk_pipe(scope: str, valid: bool) -> None:
+    """Only an odd number of backslashes escapes a table delimiter."""
+    result = run_check(GOOD_BODY.replace("utility outputs", scope))
+    assert result.returncode == (0 if valid else 1), result.stdout

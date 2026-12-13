@@ -28,6 +28,7 @@ from shell_words import (
     read_payload,
     split_commands,
     tool_name,
+    unstages_only,
     unwrap,
     words_of,
 )
@@ -442,8 +443,8 @@ class Checker:
             if self.git_option_writes(args):
                 return True
             sub = git_subcommand(args)
-            if sub == "restore" and unstages_only(args):
-                return False
+            if sub == "restore":
+                return not unstages_only(args[git_subcommand_index(args) + 1 :])
             return sub is None or sub in GIT_WRITES
         if self.matches(name, *CODE_RUNNERS):
             return any(arg in ("-c", "-e", "-") for arg in args)
@@ -601,13 +602,6 @@ def git_subcommand_index(args: list[str]) -> int:
     return len(args)
 
 
-def unstages_only(args: list[str]) -> bool:
-    """Return whether ``git restore`` with these arguments only unstages files."""
-    staged = any(arg in ("-S", "--staged") for arg in args)
-    worktree = any(arg in ("-W", "--worktree") for arg in args)
-    return staged and not worktree
-
-
 def git_subcommand(args: list[str]) -> str | None:
     """Return git's subcommand after its global options.
 
@@ -666,34 +660,33 @@ def main() -> None:
         payload, args = read_payload()
     except (ValueError, TypeError):
         deny("BLOCKED: CI protection hook received an invalid payload.")
-    target = next(
-        (
-            args[key]
-            for key in ("command", "path", "file_path", "filePath")
-            if args.get(key)
-        ),
-        "",
-    )
-    target = str(target)
     tool = tool_name(payload)
     checker = Checker(tool, str(payload.get("cwd") or ""))
-    if tool not in ("bash", "Bash"):
+    if tool not in ("bash", "Bash") and not checker.powershell:
+        paths = [args[key] for key in ("path", "file_path", "filePath") if key in args]
+        if len(paths) != 1 or not isinstance(paths[0], str) or not paths[0].strip():
+            deny("BLOCKED: CI protection hook requires a single valid edit path.")
+        path = posixpath.normpath(paths[0].replace("\\", "/"))
+        resolved = posixpath.normpath(posixpath.join(checker.cwd or ".", path))
+        if checker.protected.search(path) or checker.protected.search(resolved):
+            deny(f"BLOCKED: '{path}' is a protected CI file. {MODIFIES}")
+        return
+
+    target = args.get("command")
+    if not isinstance(target, str):
+        deny("BLOCKED: CI protection hook requires a shell command.")
+    if checker.powershell:
         target = target.replace("\\", "/")
     target = normalize(target)
     if tool in ("bash", "Bash"):
         checker.line_near = checker.names_any(target)
         checker.check_command(target)
-    elif checker.powershell:
+    else:
         checker.powershell_near = checker.names_any(target) or any(
             checker.holds_repo(word)
             for word in words_of(re.sub(r"[;&|()<>]", " ", target))
         )
         checker.check_command(target)
-    elif checker.protected.search(target):
-        deny(
-            f"BLOCKED: '{target}' is a protected CI file. CI changes must be made by a "
-            "human."
-        )
 
 
 if __name__ == "__main__":

@@ -75,6 +75,21 @@ def risk_level(score: int) -> str:
     return next(name for floor, name in RISK_LEVELS if score >= floor)
 
 
+def table_cells(line: str) -> list[str]:
+    """Split on unescaped pipes, allowing optional outer delimiters."""
+    line = line.strip().removeprefix("|")
+    cells = []
+    start = 0
+    # Consume escape pairs first so only an odd backslash count escapes a pipe.
+    for match in re.finditer(r"\\.|\|", line):
+        if match[0] == "|":
+            cells.append(line[start : match.start()].strip())
+            start = match.end()
+    if start < len(line):
+        cells.append(line[start:].strip())
+    return cells
+
+
 def table_rows(text: str) -> list[list[str]]:
     """Return the cells of each body row of the risk summary tables in ``text``.
 
@@ -89,8 +104,7 @@ def table_rows(text: str) -> list[list[str]]:
             in_table = False
             header = []
             continue
-        content = line.strip().removeprefix("|").removesuffix("|")
-        cells = [c.strip() for c in content.split("|")]
+        cells = table_cells(line)
         if all(SEPARATOR_CELL.match(c) for c in cells):
             in_table = bool(header) and bool(RISK_HEADER.match(header[0]))
             continue

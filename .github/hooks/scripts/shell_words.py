@@ -467,6 +467,42 @@ def words_of(text: str) -> list[str]:
         return re.sub("[\"']", "", text).split()
 
 
+def unstages_only(args: list[str]) -> bool:
+    """Check git restore destinations, given only arguments after the subcommand."""
+    staged = worktree = False
+    tokens = iter(args)
+    for token in tokens:
+        if token == "--":
+            break
+        if token.startswith("--"):
+            name, equals, _ = token.partition("=")
+            if "--staged".startswith(name):
+                staged = True
+            elif "--no-staged".startswith(name):
+                staged = False
+            elif "--worktree".startswith(name):
+                worktree = True
+            elif "--no-worktree".startswith(name):
+                worktree = False
+            elif not equals and any(
+                option.startswith(name)
+                for option in ("--source", "--conflict", "--pathspec-from-file")
+            ):
+                next(tokens, None)
+        elif token.startswith("-"):
+            for i, flag in enumerate(token[1:], 1):
+                if flag == "s":
+                    # The source revision consumes the rest of the cluster or next word.
+                    if i == len(token) - 1:
+                        next(tokens, None)
+                    break
+                if flag == "S":
+                    staged = True
+                elif flag == "W":
+                    worktree = True
+    return staged and not worktree
+
+
 def command_index(words: list[str]) -> int:
     """Return the index of the command word, or ``len(words)`` when there is none.
 

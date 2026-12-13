@@ -36,7 +36,9 @@ checked as the command it runs. It blocks these operations:
 - `git branch` force-deletes: `-D`, or `-d`/`--delete` with `-f`/`--force`.
 - `git checkout` of `.`, `:/` or `*`, and `git checkout -f`.
 - `git switch` with `-f`, `--force` or `--discard-changes`.
-- `git restore` of `.`, `:/` or `*`, unless it only unstages (`--staged`).
+- `git restore` of `.`, `:/` or `*`, unless it updates only the index. Both hooks
+  account for combined and negated flags. For example, `git restore -qS .` only unstages
+  changes, while `git restore --staged -qW .` also overwrites working files.
 - `--no-verify` on any Git command, and `git commit -n`.
 - Skipping pre-commit hooks with the `SKIP` or `PRE_COMMIT_ALLOW_NO_CONFIG` environment
   variables, set before the command or with `export`.
@@ -137,6 +139,11 @@ counts as `.github/workflows`. It starts from the directory in the payload's `cw
 field, or the repository root when there is none. After a `cd` to a directory it cannot
 work out, such as `cd "$DIR"`, every later command on a line that names a protected path
 or one of those directories is treated as naming a protected path.
+
+File edits must supply exactly one nonblank string in `path`, `file_path` or `filePath`.
+The hook resolves relative paths from the payload's absolute `cwd`, defaulting to the
+repository root. For example, an edit to `check.yml` from the repository's
+`.github/workflows` directory is blocked.
 
 The hook treats `\` as `/` in file-editing tools and PowerShell commands. For example,
 it denies an `Edit` or `Write` request for `C:\repo\.github\workflows\check.yml`.

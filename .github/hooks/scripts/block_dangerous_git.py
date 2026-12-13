@@ -29,6 +29,7 @@ from shell_words import (
     read_payload,
     split_commands,
     tool_name,
+    unstages_only,
     unwrap,
     words_of,
 )
@@ -297,18 +298,14 @@ def check_git(args: list[str], depth: int = 0) -> None:
             check_git([*args[:i], *words_of(alias), *rest], depth + 1)
         return
 
-    staged = worktree = all_paths = delete = force = hard = skip_next = False
+    all_paths = delete = force = hard = skip_next = False
     for token in rest:
         if skip_next:
             skip_next = False
             continue
         if is_option(token, "--no-verify"):
             raise Blocked("skips Git hooks with --no-verify")
-        if token == "-S" or is_option(token, "--staged"):
-            staged = True
-        elif token == "-W" or is_option(token, "--worktree"):
-            worktree = True
-        elif is_option(token, "--delete"):
+        if is_option(token, "--delete"):
             delete = True
         elif is_option(token, "--force") or is_option(token, "--discard-changes"):
             force = True
@@ -342,7 +339,7 @@ def check_git(args: list[str], depth: int = 0) -> None:
         raise Blocked("discards working-tree changes")
     if sub == "switch" and force:
         raise Blocked("discards working-tree changes")
-    if sub == "restore" and all_paths and not (staged and not worktree):
+    if sub == "restore" and all_paths and not unstages_only(rest):
         raise Blocked("discards working-tree changes")
     if sub == "stash" and rest[:1] in (["clear"], ["drop"]):
         raise Blocked("deletes stashed changes")

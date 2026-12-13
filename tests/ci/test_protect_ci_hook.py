@@ -55,6 +55,11 @@ EQUIVALENT_SPELLINGS = [
 ]
 
 DENIED_COMMANDS = [
+    "git restore .",
+    "git restore --staged -qW .",
+    "git restore -S --no-staged .",
+    "git restore -- . -S",
+    "git restore -sHEADS .",
     "rm -rf .github/hooks",
     "rm -rf .github/workflows",
     "rm -rf .pre-commit",
@@ -258,6 +263,8 @@ ALLOWED_COMMANDS = [
     "find . -name '*.pyc' -print",
     "rm -rf ../other-repo/build",
     "git restore --staged .",
+    "git restore -qS .",
+    "git restore -W --no-worktree -S .",
     "git add .",
     "ls | wc -l",
     "git ls-files | grep check",
@@ -475,3 +482,27 @@ def test_every_code_owned_path_is_protected(path: str) -> None:
 def test_hook_scripts_parse_on_python_3_9(script: Path) -> None:
     """Keep the hooks runnable by the system ``python3`` on macOS, Python 3.9."""
     ast.parse(script.read_text(encoding="utf-8"), feature_version=(3, 9))
+
+
+@pytest.mark.parametrize(
+    ("cwd", "args", "denied"),
+    [
+        (".github/workflows", {"file_path": "check.yml"}, True),
+        ("src", {"filePath": "check.sh"}, True),
+        ("docs", {"path": "../.github/workflows/check.yml"}, True),
+        ("docs", {"file_path": "check.yml"}, False),
+        (".github/workflows", {"file_path": "../../README.md"}, False),
+        (".", {}, True),
+        (".", {"command": "ignored"}, True),
+        (".", {"path": " "}, True),
+        (".", {"path": 123}, True),
+    ],
+)
+def test_edit_target(cwd: str, args: dict, denied: bool) -> None:
+    """Resolve edits from the request directory and reject missing or invalid paths."""
+    payload = {"tool_name": "Edit", "cwd": str(REPO_ROOT / cwd), "tool_input": args}
+    result = run_hook(json.dumps(payload))
+    if denied:
+        assert_denied(result)
+    else:
+        assert_allowed(result)
