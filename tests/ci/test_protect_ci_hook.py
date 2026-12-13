@@ -104,6 +104,9 @@ DENIED_COMMANDS = [
     "cd .github && rm -rf workflows hooks",
     "cd .github; rm -rf workflows",
     "cd src && rm check.sh",
+    "cd src >/dev/null && rm check.sh",
+    "cd src 2> errors.log && echo x > check.sh",
+    "pushd .github > /dev/null && rm -rf workflows",
     "cd src && (cd .. && pwd); touch check.sh",
     "cd src && bash -c 'cd .. && ls src/check.sh'; touch check.sh",
     "cd src && echo $(cd .. && pwd); touch check.sh",
@@ -131,6 +134,9 @@ DENIED_COMMANDS = [
     "git diff --output=src/check.sh",
     "git diff --output src/check.sh HEAD",
     "git -C src diff --output=check.sh",
+    "cd src && git diff --output=check.sh",
+    "cd .github && uv run pytest --basetemp=workflows",
+    "cd docs && pytest --basetemp=..",
     "git -c diff.external=rm diff src/check.sh",
     "git -cdiff.external='rm -f src/check.sh; true' diff -- src/check.sh",
     "git grep -Orm pattern -- src/check.sh",
@@ -216,7 +222,6 @@ DENIED_COMMANDS = [
     f"rm -rf {REPO_ROOT}",
     f"rm -rf {REPO_ROOT.parent}",
     "rm -rf /",
-    "rm -rf ~",
     'rm -rf "$PWD"',
     'rm -rf "$(pwd)"',
     "cp /tmp/AGENTS.md .",
@@ -315,6 +320,8 @@ ALLOWED_COMMANDS = [
     "cat <<'EOF'\nrm -rf .github\nEOF",
     "cat > docs/notes.md <<'EOF'\nNever run rm src/check.sh or rm -rf .github.\nEOF",
     "cd src && ./check.sh",
+    "cd docs > /dev/null && touch check.sh",
+    "cd src && git diff --output=changes.patch",
     "(cd src && pwd); touch check.sh",
     "bash -c 'cd src && pwd'; touch check.sh",
     "(cd src); (touch check.sh)",
@@ -487,6 +494,15 @@ def test_commands_that_may_modify_protected_paths_are_denied(command: str) -> No
     assert_denied(run_hook(bash_payload(command)))
 
 
+@pytest.mark.parametrize("home", ["~", "~/"])
+def test_home_is_protected_outside_checkout(
+    home: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Protect the home directory even when it does not contain the checkout."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert_denied(run_hook(bash_payload(f"rm -rf {home}")))
+
+
 @pytest.mark.parametrize("command", ALLOWED_COMMANDS)
 def test_reading_or_running_protected_paths_is_allowed(command: str) -> None:
     """Let shell commands that only read or run protected paths through."""
@@ -497,6 +513,8 @@ def test_reading_or_running_protected_paths_is_allowed(command: str) -> None:
     ("cwd", "command", "denied"),
     [
         ("src", "rm check.sh", True),
+        ("src", "git diff --output=check.sh", True),
+        ("docs", "git diff --output=check.sh", False),
         ("src", "echo x > check.sh", True),
         (".github", "rm -rf workflows", True),
         ("docs", "rm -rf ..", True),

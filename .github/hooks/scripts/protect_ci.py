@@ -236,6 +236,11 @@ DATA_FLOW = (
 )
 
 
+def option_value(word: str) -> str:
+    """Extract an attached --option=value argument, leaving other words intact."""
+    return word.split("=", 1)[-1] if word.startswith("-") else word
+
+
 class Checker:
     """Checks one request.
 
@@ -288,7 +293,8 @@ class Checker:
             return self.line_near, self.line_near
         if self.cwd == ".":
             return False, False
-        paths = [self.resolve(word) for word in words if not word.startswith("-")]
+        values = map(option_value, words)
+        paths = [self.resolve(value) for value in values if not value.startswith("-")]
         strict = any(self.names(path) or self.glob_may_match(path) for path in paths)
         near = any(self.names(path, ancestor=True) for path in paths)
         return strict, near
@@ -314,7 +320,8 @@ class Checker:
         when the directory it lists is above the root. When the working directory
         is unknown, "." and ".." count.
         """
-        if DIRECTORY_VARIABLE.match(word):
+        word = option_value(word)
+        if word in ("~", "~/") or DIRECTORY_VARIABLE.match(word):
             return True
         glob = GLOB_CHARS.search(word) or BRACE.search(word)
         if glob:
@@ -371,7 +378,7 @@ class Checker:
 
     def follow_cd(self, body: str) -> None:
         """Track the working directory through a cd, pushd or popd command."""
-        words = words_of(body)
+        words = without_redirects(words_of(body))
         at = command_index(words)
         cmd = unwrap(words[at:]) if at < len(words) else []
         if not cmd:
@@ -539,7 +546,7 @@ class Checker:
     def safe_script_args(self, args: list[str]) -> bool:
         """Check positional and --option=value paths passed to a trusted script."""
         for arg in args:
-            value = arg.split("=", 1)[-1] if arg.startswith("-") else arg
+            value = option_value(arg)
             path = self.resolve(value)
             if self.names(value) or self.names(path) or self.glob_may_match(path):
                 return False
