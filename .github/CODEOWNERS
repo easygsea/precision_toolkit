@@ -1,3 +1,4 @@
+/.agents/ @easygsea
 /.github/CODEOWNERS @easygsea
 /.github/actions/ @easygsea
 /.github/agents/ @easygsea

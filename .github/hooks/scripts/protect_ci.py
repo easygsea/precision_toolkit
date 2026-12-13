@@ -36,6 +36,7 @@ from shell_words import (
 # Protected paths (the CODEOWNERS entries), matched as whole path components so a
 # directory is protected with or without a trailing slash.
 PROTECTED_PATHS = (
+    ".agents",
     ".github/workflows",
     ".github/hooks",
     ".github/agents",

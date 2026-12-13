@@ -12,7 +12,7 @@ AGENT_DOCS = sorted(
     for pattern in (
         "AGENTS.md",
         ".github/agents/*.md",
-        ".github/skills/**/*.md",
+        ".agents/skills/**/*.md",
     )
     for path in REPO_ROOT.glob(pattern)
 )

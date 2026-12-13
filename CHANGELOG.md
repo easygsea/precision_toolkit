@@ -5,7 +5,7 @@
 ### v1.5.0 - 2026-12-12
 - Improvement: Add a PR Body workflow that checks pull request descriptions against the PR template, which now carries the team's summary, merge danger, and risk scoring format, and requires a linked issue.
 - Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
-- Improvement: Add basic skills.
+- Improvement: Add basic skills under `.agents/skills`, owned by the code owners.
 - Improvement: Add Copilot pre-execution hooks that deny destructive Git operations.
 - Improvement: Describe the Truvari options and `--normalization_method` in `--help`, and remove the unused `query_files` and `debug_mode` parameters.
 - Improvement: Enforce CI protection.
