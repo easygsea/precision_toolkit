@@ -10,7 +10,7 @@ import json
 import re
 import shlex
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, NoReturn
 
 RESERVED_WORDS = {
@@ -96,12 +96,16 @@ class Command:
         flows: whether it passes output on through a pipe or command substitution.
         heredoc: the bodies of the here-documents it reads, which it receives as data
             on standard input; a shell it starts runs them as commands.
+        depth: number of enclosing subshells and substitutions.
+        closes_scope: whether the innermost shell ends after this command.
     """
 
     text: str
     writes: bool = False
     flows: bool = False
     heredoc: str = ""
+    depth: int = 0
+    closes_scope: bool = False
 
 
 def basename(word: str) -> str:
@@ -161,7 +165,7 @@ class _Splitter:
         self.s = line
         self.heredocs = heredocs
         self.unterminated = False
-        self.records: list[tuple[str, bool, bool, list[list[str]]]] = []
+        self.records: list[tuple[Command, list[list[str]]]] = []
         self.cur: list[str] = []
         self.writes = self.flows = False
         self.bodies: list[list[str]] = []
@@ -172,9 +176,16 @@ class _Splitter:
         # Whether the previous character ends a word, so that a "#" starts a comment.
         self.boundary = True
 
-    def finish(self) -> None:
+    def finish(self, *, closes_scope: bool = False) -> None:
         """End the current simple command."""
-        self.records.append(("".join(self.cur), self.writes, self.flows, self.bodies))
+        command = Command(
+            "".join(self.cur),
+            self.writes,
+            self.flows,
+            depth=len(self.stack),
+            closes_scope=closes_scope,
+        )
+        self.records.append((command, self.bodies))
         self.cur, self.writes, self.flows, self.bodies = [], False, False, []
 
     def push(self, closer: str) -> None:
@@ -205,7 +216,7 @@ class _Splitter:
         A substitution leaves SUBSTITUTION in the command around it, unless it is in a
         here-document body, which is data.
         """
-        self.finish()
+        self.finish(closes_scope=True)
         frame = self.stack.pop()
         self.cur, self.writes, self.flows = frame.cur, frame.writes, frame.flows
         self.quote, self.bodies, self.heredoc = frame.quote, frame.bodies, frame.heredoc
@@ -384,8 +395,10 @@ class _Splitter:
             self.pop()
         self.finish()
         return [
-            Command(text, writes, flows, "".join("".join(b) for b in bodies))
-            for text, writes, flows, bodies in self.records
+            replace(command, heredoc="".join("".join(b) for b in bodies))
+            if bodies
+            else command
+            for command, bodies in self.records
         ]
 
 

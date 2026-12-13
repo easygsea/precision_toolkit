@@ -173,6 +173,11 @@ field, or the repository root when there is none. After a `cd` to a directory it
 work out, such as `cd "$DIR"`, every later command on a line that names a protected path
 or one of those directories is treated as naming a protected path.
 
+In Bash, directory changes inside parentheses, command substitutions or a child shell
+such as `bash -c` stay local to that shell. For example, after
+`cd src && (cd .. && pwd)`, the hook still resolves `check.sh` as `src/check.sh`. A `cd`
+run through `eval` changes the current shell's directory.
+
 File edits must supply exactly one nonblank string in `path`, `file_path` or `filePath`.
 The hook resolves relative paths from the payload's absolute `cwd`, defaulting to the
 repository root. For example, an edit to `check.yml` from the repository's

@@ -120,35 +120,51 @@ def table_cells(line: str) -> list[str]:
     return cells
 
 
-def table_rows(text: str, *, summary: bool = True) -> list[list[str]]:
-    """Return body rows from risk summary tables or from other detail tables.
-
-    A table's header is the row just above its separator row; both are skipped. A
-    header starting with "Risk #" identifies a summary table.
-    """
-    rows: list[list[str]] = []
-    in_table = False
+def tables(
+    text: str, *, summary: bool = True
+) -> list[tuple[list[str], list[list[str]]]]:
+    """Keep each summary or detail table's header together with its body rows."""
+    found: list[tuple[list[str], list[list[str]]]] = []
+    rows: list[list[str]] | None = None
     header: list[str] = []
     for line in text.splitlines():
         if "|" not in line:
-            in_table = False
+            rows = None
             header = []
             continue
         cells = table_cells(line)
         if all(SEPARATOR_CELL.match(c) for c in cells):
-            in_table = bool(header) and bool(RISK_HEADER.match(header[0])) == summary
+            rows = None
+            if header and bool(RISK_HEADER.match(header[0])) == summary:
+                rows = []
+                found.append((header, rows))
             continue
-        if in_table:
+        if rows is not None:
             rows.append(cells)
         else:
             header = cells
-    return rows
+    return found
 
 
 def parse_rows(risks: str) -> tuple[list[RiskRow], list[str]]:
     """Return the risk summary rows and any rows that could not be parsed."""
     rows, problems = [], []
-    for cells in table_rows(risks):
+    body = []
+    for header, records in tables(risks):
+        columns = [cell.strip("*_").casefold() for cell in header]
+        if (
+            len(columns) != RISK_COLUMNS
+            or columns[1:4] != ["severity", "probability", "detectability"]
+            or not columns[4].startswith("risk level")
+            or not columns[5].startswith("revalidation")
+        ):
+            problems.append(
+                "Risk summary columns must be Risk #, Severity, Probability, "
+                "Detectability, Risk Level, Revalidation in that order"
+            )
+            continue
+        body.extend(records)
+    for cells in body:
         line = "| " + " | ".join(cells) + " |"
         score = SCORE_CELL.match(cells[4]) if len(cells) == RISK_COLUMNS else None
         if not score or not all(c.isdigit() for c in cells[:4]):
@@ -201,7 +217,11 @@ def has_description(detail: str) -> bool:
         if pipes and any(
             all(SEPARATOR_CELL.match(c) for c in table_cells(line)) for line in lines
         ):
-            if any(any(row) for row in table_rows("\n".join(lines), summary=False)):
+            if any(
+                any(row)
+                for _, rows in tables("\n".join(lines), summary=False)
+                for row in rows
+            ):
                 return True
             continue
         if any(
@@ -219,7 +239,7 @@ def check_risk_sections(text: str, rows: list[RiskRow]) -> list[str]:
     # Normalize numbered headings only. Keep nested detail headings such as
     # "#### Scores" inside the risk they describe.
     text = re.sub(
-        r"^ {0,3}#{3,6}[ \t]+[*_]*Risk[ \t]+[*_]*#?[ \t]*(\d+)\b",
+        r"^ {0,3}#{3,6}[ \t]+[*_]*Risk[*_]*[ \t]+[*_]*#?[ \t]*[*_]*(\d+)[*_]*\b",
         r"### Risk \1",
         text,
         flags=re.MULTILINE | re.IGNORECASE,

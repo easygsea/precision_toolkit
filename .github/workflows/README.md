@@ -73,11 +73,15 @@ blocks.
 
 Keep the blast radius on the same line as its label. Give each risk a unique number and
 use it once in a heading such as `### Risk 1:` and once in the summary table. The
-checker also recognizes `### Risk #1:`, `### **Risk 1:**` and deeper headings such as
-`#### Risk 1:`. Each still needs a corresponding summary row. Describe the risk and its
-controls below the heading in prose or a populated table. In the risk summary table,
-escape a literal pipe as `\|` to keep it inside a cell. For example,
-`Informal Functional Testing: A \| B` fits in one revalidation cell.
+checker also recognizes `### Risk #1:`, `### **Risk** 1:`, `### __Risk 1__`,
+`### **Risk 1:**` and deeper headings such as `#### Risk 1:`. Describe the risk and its
+controls below the heading in prose or a populated table.
+
+Keep the risk summary columns in template order (Risk #, Severity, Probability,
+Detectability, Risk Level, Revalidation). The checker rejects reordered columns because
+swapping Severity and Probability can change the score. Escape a literal pipe as `\|` to
+keep it inside a cell. For example, `Informal Functional Testing: A \| B` fits in one
+revalidation cell.
 
 To check a draft saved as `BODY.md`, run
 `uv run python .github/scripts/check_pr_body.py BODY.md` from the repository root.

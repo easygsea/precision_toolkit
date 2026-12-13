@@ -190,6 +190,27 @@ def test_other_tables_in_the_risk_assessment_are_not_risk_rows() -> None:
     assert result.returncode == 0, result.stdout
 
 
+def test_template_risk_columns_pass() -> None:
+    """Accept the full column labels used by the PR template."""
+    header = next(
+        line
+        for line in TEMPLATE.read_text(encoding="utf-8").splitlines()
+        if line.startswith("| Risk ")
+    )
+    short = next(line for line in GOOD_BODY.splitlines() if line.startswith("| Risk "))
+    result = run_check(GOOD_BODY.replace(short, header))
+    assert result.returncode == 0, result.stdout
+
+
+def test_reordered_risk_axes_fail() -> None:
+    """A high risk must not pass as medium when severity and probability swap."""
+    body = GOOD_BODY.replace("Severity | Probability", "Probability | Severity")
+    body = body.replace("2 | 1 | 2 | 6 (Low Risk)", "1 | 4 | 4 | 8 (Medium Risk)")
+    result = run_check(body)
+    assert result.returncode == 1
+    assert "Severity, Probability, Detectability" in result.stdout
+
+
 def test_missing_risk_summary_table_fails() -> None:
     """A Risk Assessment with no risk summary table is reported."""
     body = GOOD_BODY.replace("| Risk @ |".replace(HASH, "#"), "| Item |")
@@ -242,7 +263,16 @@ def test_code_examples_do_not_link_issues(example: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "heading", ["### Risk 2:", "### Risk @2:", "#### Risk 2:", "### **Risk 2:**"]
+    "heading",
+    [
+        "### Risk 2:",
+        "### Risk @2:",
+        "#### Risk 2:",
+        "### **Risk 2:**",
+        "### __Risk 2__",
+        "### **Risk** 2:",
+        "### Risk **@2**:",
+    ],
 )
 def test_omitted_risk_cannot_lower_maximum(heading: str) -> None:
     """Every numbered risk must contribute to the maximum."""

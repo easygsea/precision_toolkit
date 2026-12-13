@@ -583,10 +583,26 @@ class Checker:
             )
         ):
             data_flow = True
+        parents: list[str | None] = []
         for command in commands:
+            while len(parents) < command.depth:
+                parents.append(self.cwd)
             flows_in = bool(command.heredoc) and self.names_any(command.heredoc)
             self.check_segment(command.text, command.writes, data_flow or flows_in)
             self.follow_cd(command.text)
+            if command.closes_scope:
+                self.cwd = parents.pop()
+
+    def check_nested(self, cmd: list[str], data_flow: bool = False) -> bool:
+        """Check shell arguments, retaining directory changes only for eval."""
+        nested = nested_command(cmd)
+        if nested is None:
+            return False
+        cwd = self.cwd
+        self.check_command(nested, data_flow)
+        if basename(cmd[0]) != "eval":
+            self.cwd = cwd
+        return True
 
     def check_segment(self, body: str, writes: bool, data_flow: bool) -> None:
         """Check one simple command."""
@@ -614,9 +630,7 @@ class Checker:
             return
         if built_at_run_time(cmd):
             deny(f"BLOCKED: {BUILT_AT_RUN_TIME}")
-        nested = nested_command(cmd)
-        if nested is not None:
-            self.check_command(nested, data_flow)
+        if self.check_nested(cmd, data_flow):
             return
         # Paths named elsewhere on the line can reach this command through a pipe or a
         # command substitution, so it must neither change files nor run code from
@@ -642,12 +656,7 @@ class Checker:
         cmd = unwrap(words[at:]) if at < len(words) else []
         if not cmd:
             return
-        nested = nested_command(cmd)
-        if nested is not None:
-            # A cd in the nested shell does not move the commands after it.
-            cwd = self.cwd
-            self.check_command(nested)
-            self.cwd = cwd
+        if self.check_nested(cmd):
             return
         runs = argument_commands(self.fold(basename(cmd[0])), cmd[1:]) or [cmd]
         if any(self.writes_unnamed(run) for run in runs):

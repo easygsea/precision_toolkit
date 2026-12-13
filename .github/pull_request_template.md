@@ -20,9 +20,10 @@ one-way. -->
 
 ## Risk Assessment
 
-<!-- One subsection per material risk: the failure mode, its controls, and Severity,
-Probability and Detectability scores from 1 to 4 with a justification each (higher
-Detectability means harder to detect). Risk score = Severity * (Probability +
+<!-- Give each material risk one numbered heading and one matching summary row.
+Keep the column headers in the order shown. Describe the failure mode and its controls.
+Score Severity, Probability and Detectability from 1 to 4 and justify each score.
+Higher Detectability means harder to detect. Risk score = Severity * (Probability +
 Detectability): 20-32 High Risk, 8-19 Medium Risk, 2-7 Low Risk. Revalidation, lowest
 to highest: None, Informal Functional Testing, Formal Functional Testing, CMS
 validation, Full validation; add the scope when it is not None. Check this body with
