@@ -167,6 +167,43 @@ BLOCKED = [
     "env SKIP=semgrep git commit -m x",
     "export SKIP=semgrep; git commit -m x",
     "PRE_COMMIT_ALLOW_NO_CONFIG=1 git commit -m x",
+    "SKIP=semgrep src/check.sh",
+    "SKIP=nextflow-lint git commit -m x",
+    "export SKIP=nextflow-lint; src/check.sh",
+    "setsid git push origin main",
+    "script -q /dev/null git push",
+    "arch -arm64 git push",
+    "su -c 'git push' someone",
+    "chroot / git push",
+    "git rebase --exec 'git push origin HEAD' HEAD~1",
+    "git rebase --exec='git push' HEAD~1",
+    "git rebase -ix 'git push' HEAD~1",
+    "git rebase -x'git push' HEAD~1",
+    "git submodule foreach 'git push'",
+    "git submodule --quiet foreach --recursive git push",
+    "git bisect run git push",
+    "git bisect run sh -c 'git push'",
+    "git difftool --extcmd 'git push'",
+    "git fetch --upload-pack='git push' origin",
+    "git clone -c core.sshCommand='git push' url",
+    "git filter-branch --tree-filter true HEAD",
+    "git -c core.sshCommand='git push' fetch",
+    "git -c core.fsmonitor='git push' status",
+    "git -c diff.external='git push' diff",
+    "git --config-env=core.sshCommand=CMD fetch",
+    "git config core.pager 'git push'",
+    "git config --global core.sshCommand 'git push'",
+    "GIT_SSH_COMMAND='git push' git fetch",
+    "export GIT_EDITOR='git push'",
+    "GIT_CONFIG_KEY_0=core.sshCommand GIT_CONFIG_VALUE_0=x git fetch",
+    "git --attr-source HEAD push origin main",
+    "git --unknown-option push",
+    "GIT_CONFIG_GLOBAL=/tmp/g git commit -m x",
+    "GIT_CONFIG_SYSTEM=/tmp/g git commit -m x",
+    "HOME=/tmp/x git commit -m x",
+    "export XDG_CONFIG_HOME=/tmp/x; git commit -m x",
+    "cd ../other && git unknown-alias",
+    "GIT_DIR=../other/.git git unknown-alias",
     "$(echo git) push origin main",
     "`echo git` push",
     "X=git; $X push",
@@ -254,6 +291,17 @@ ALLOWED = [
     "git commit --message=--no-verify",
     "echo SKIP=semgrep",
     "SKIP= git commit -m x",
+    "SKIP=nextflow-lint src/check.sh",
+    "git -c core.pager=less log -1",
+    "git --no-pager log -1",
+    "git --attr-source=HEAD log -1",
+    "git --version",
+    "git rebase -i HEAD~3",
+    "git rebase -X theirs main",
+    "git rebase --exec 'uv run pytest' HEAD~3",
+    "git submodule foreach git status",
+    "git bisect run uv run pytest",
+    "cd sub && git status",
     "git ls-files -z | xargs -0 git add",
     "git diff --name-only | xargs git log --oneline --",
     "git switch main",
@@ -405,6 +453,22 @@ def test_existing_aliases_are_expanded(
         copilot_decision(result)
     else:
         assert_copilot_allowed(result)
+
+
+def test_aliases_are_looked_up_where_the_command_runs(tmp_path: Path) -> None:
+    """An alias defined only in the payload's working directory is expanded."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "config", "alias.p", "!git push"], check=True
+    )
+    payload = json.dumps(
+        {
+            "toolName": "bash",
+            "cwd": str(tmp_path),
+            "toolArgs": json.dumps({"command": "git p"}),
+        }
+    )
+    copilot_decision(run_hook(payload))
 
 
 def test_copilot_reason_escapes_quotes_and_newlines() -> None:

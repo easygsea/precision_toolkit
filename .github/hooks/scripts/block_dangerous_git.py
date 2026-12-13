@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from shell_words import (
+    OPAQUE_WRAPPERS,
     REDIRECT,
     REDIRECT_WITH_TARGET,
     SHELLS,
@@ -34,14 +35,26 @@ from shell_words import (
     words_of,
 )
 
-# Global options of git that take a value.
+# Global options of git that take a value as the next word.
 GIT_VALUE_OPTIONS = {
     "-C",
     "--git-dir",
     "--work-tree",
     "--namespace",
-    "--exec-path",
+    "--attr-source",
 }
+# Global options of git that take no value, or only one attached with "=". Git matches
+# global options exactly, so any other option before the subcommand is unknown.
+GIT_FLAG_OPTIONS = {
+    "-p", "--paginate", "-P", "--no-pager", "--bare", "--no-replace-objects",
+    "--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--literal-pathspecs",
+    "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--html-path",
+    "--man-path", "--info-path", "--exec-path", "-v", "--version", "-h", "--help",
+}  # fmt: skip
+GIT_ATTACHED_OPTIONS = (
+    "--git-dir=", "--work-tree=", "--namespace=", "--exec-path=", "--attr-source=",
+    "--super-prefix=", "--list-cmds=",
+)  # fmt: skip
 PATHSPEC_ALL = {".", "./", ":/", "*", ":"}
 # Configuration that can point Git at other hooks, or none: core.hooksPath, or a file
 # included with include.path or includeIf.<condition>.path that may set it.
@@ -53,10 +66,56 @@ CLEAN_CONFIG = re.compile(r"clean\.requireforce", re.IGNORECASE)
 # Configuration that defines an alias, which runs any command under another name.
 ALIAS_CONFIG = re.compile(r"alias\..*", re.IGNORECASE)
 ALIAS_IN_TEXT = re.compile(r"(?<![\w.-])alias\.", re.IGNORECASE)
+# Configuration whose value is a program or shell command that Git runs.
+COMMAND_CONFIG = re.compile(
+    r"core\.(sshcommand|fsmonitor|pager|editor|askpass|gitproxy"
+    r"|alternaterefscommand)|sequence\.editor|diff\.external"
+    r"|diff\..+\.(command|textconv)|merge\..+\.driver"
+    r"|filter\..+\.(clean|smudge|process)|pager\..+|credential\.(.+\.)?helper"
+    r"|gpg\.(.+\.)?program|remote\..+\.(uploadpack|receivepack|vcs)"
+    r"|uploadpack\.packobjectshook|interactive\.difffilter|(diff|merge)tool\..+\.cmd"
+    r"|web\.browser|browser\..+\.cmd|man\..+\.cmd"
+    r"|sendemail\.(.+\.)?(tocmd|cccmd|sendmailcmd|smtpserver)",
+    re.IGNORECASE,
+)
+# Environment variables whose value is a program or shell command that Git runs.
+COMMAND_ENV = re.compile(
+    r"^(GIT_SSH|GIT_SSH_COMMAND|GIT_PAGER|GIT_EDITOR|GIT_SEQUENCE_EDITOR"
+    r"|GIT_EXTERNAL_DIFF|GIT_ASKPASS|GIT_PROXY_COMMAND|PAGER|EDITOR|VISUAL)="
+)
+# Environment variables that point Git at configuration files the hook does not see,
+# which may set core.hooksPath or an alias.
+CONFIG_FILE_ENV = re.compile(
+    r"^(GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG|HOME|XDG_CONFIG_HOME)="
+)
+# Environment variables that point Git at another repository, whose aliases the
+# hook does not look up.
+REPO_ENV = re.compile(r"^(GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE)=")
+# Commands that change the working directory, after which a Git alias may come from
+# another repository.
+CHANGES_DIRECTORY = {
+    "cd", "pushd", "popd", "chdir", "set-location", "sl", "push-location",
+    "pop-location",
+}  # fmt: skip
 # Environment variables that set configuration for every Git command that sees them.
 CONFIG_ENV = re.compile(r"^GIT_CONFIG_(PARAMETERS|KEY_[0-9]+)=")
 # Environment variables that make pre-commit skip some or all of its hooks.
 SKIP_ENV = re.compile(r"^(SKIP|PRE_COMMIT_ALLOW_NO_CONFIG)=\S")
+# The skip README.md documents for src/check.sh when Nextflow is not installed.
+DOCUMENTED_SKIP = "SKIP=nextflow-lint"
+CHECK_SCRIPT = "check.sh"
+# Options of Git subcommands whose value is a shell command Git runs: the long
+# options, and the short option letter with the letters that end its cluster.
+COMMAND_OPTIONS: dict[str, tuple[tuple[str, ...], str, str]] = {
+    "rebase": (("--exec",), "x", "sXCS"),
+    "difftool": (("--extcmd",), "x", "t"),
+    "archive": (("--exec",), "", ""),
+    "clone": (("--upload-pack",), "u", "objc"),
+    "fetch": (("--upload-pack",), "", ""),
+    "pull": (("--upload-pack",), "", ""),
+    "ls-remote": (("--upload-pack",), "", ""),
+    "send-email": (("--to-cmd", "--cc-cmd", "--sendmail-cmd", "--smtp-server"), "", ""),
+}
 # Wrappers that add arguments of their own, read from standard input or given after
 # ":::", to the command they run.
 ARG_FEEDERS = {"xargs", "parallel"}
@@ -105,6 +164,7 @@ WRAPPERS = {
     "ionice",
     "timeout",
     "stdbuf",
+    "arch",
     "xargs",
     "parallel",
     "find",
@@ -116,7 +176,7 @@ WRAPPERS = {
     "pwsh",
     "powershell",
     "powershell.exe",
-}
+} | OPAQUE_WRAPPERS
 
 # Names of pre-commit, and the interpreters that run it as "python -m pre_commit".
 PRE_COMMIT = {"pre-commit", "pre-commit.exe"}
@@ -129,6 +189,20 @@ PRINTF_STRING = re.compile(r"%[sb]")
 
 class Blocked(Exception):
     """A command the user has prevented; the message says what it does."""
+
+
+class Context:
+    """What the hook knows about where the line's Git commands run.
+
+    Attributes:
+        cwd: the directory the payload says the command runs in, or "" for the hook's
+            own directory.
+        moved: whether an earlier command on the line changed directory or pointed
+            Git at another repository, so that an alias may come from elsewhere.
+    """
+
+    cwd = ""
+    moved = False
 
 
 def short_flags_include(token: str, flag: str, stop: str = "") -> bool:
@@ -170,11 +244,20 @@ def guarded_config(key: str) -> str | None:
     return None
 
 
-def check_config(entry: str) -> None:
-    """Raise Blocked when a ``-c`` or ``--config-env`` entry sets guarded config."""
-    what = guarded_config(entry.split("=", 1)[0])
+def check_config(entry: str, from_env: bool = False) -> None:
+    """Raise Blocked when a ``-c`` or ``--config-env`` entry sets guarded config.
+
+    A key whose value is a command has that command checked, or is blocked when the
+    value comes from an environment variable (``from_env``) the hook cannot read.
+    """
+    key, _, value = entry.partition("=")
+    what = guarded_config(key)
     if what:
         raise Blocked(f"overrides {what}")
+    if COMMAND_CONFIG.fullmatch(key.strip()):
+        if from_env:
+            raise Blocked("sets a Git option that runs a program from the environment")
+        check_command(value.removeprefix("!"))
 
 
 def check_git_config(args: list[str]) -> None:
@@ -206,6 +289,15 @@ def check_git_config(args: list[str]) -> None:
     raise Blocked(f"changes {what}")
 
 
+def check_git_config_commands(args: list[str]) -> None:
+    """Check the commands ``git config`` sets as values of command-running keys."""
+    for k, arg in enumerate(args):
+        if COMMAND_CONFIG.fullmatch(arg):
+            for value in args[k + 1 :]:
+                if not value.startswith("-"):
+                    check_command(value.removeprefix("!"))
+
+
 def git_subcommand_index(args: list[str]) -> int:
     """Return the index of git's subcommand after its global options.
 
@@ -215,18 +307,23 @@ def git_subcommand_index(args: list[str]) -> int:
     i = 0
     while i < len(args):
         if args[i] in ("-c", "--config-env"):
-            check_config(args[i + 1] if i + 1 < len(args) else "")
+            entry = args[i + 1] if i + 1 < len(args) else ""
+            check_config(entry, from_env=args[i] == "--config-env")
             i += 2
         elif args[i].startswith("--config-env="):
-            check_config(args[i][len("--config-env=") :])
+            check_config(args[i][len("--config-env=") :], from_env=True)
             i += 1
         elif args[i].startswith("-c"):
             check_config(args[i][2:])
             i += 1
         elif args[i] in GIT_VALUE_OPTIONS:
             i += 2
-        elif args[i].startswith("-"):
+        elif args[i] in GIT_FLAG_OPTIONS or args[i].startswith(GIT_ATTACHED_OPTIONS):
             i += 1
+        elif args[i].startswith("-"):
+            raise Blocked(
+                f"passes Git a global option the hook does not know: {args[i]}"
+            )
         else:
             break
     return min(i, len(args))
@@ -236,7 +333,10 @@ def git_alias(global_args: list[str], name: str) -> str | None:
     """Return what the Git alias ``name`` expands to, or None when Git runs no alias.
 
     Git runs a built-in or installed command of that name in preference to an alias,
-    so an alias that shares such a name is ignored here as well.
+    so an alias that shares such a name is ignored here as well. Aliases are looked
+    up from the directory the payload names. After the line changes directory or
+    points Git at another repository, the alias may come from a repository the hook
+    cannot tell, so any name that is not a Git command is blocked.
     """
     if not ALIAS_NAME.fullmatch(name):
         return None
@@ -244,28 +344,96 @@ def git_alias(global_args: list[str], name: str) -> str | None:
     for k, arg in enumerate(global_args):
         if arg in ("-C", "--git-dir", "--work-tree") and k + 1 < len(global_args):
             repo += [arg, global_args[k + 1]]
+        elif arg.startswith(("--git-dir=", "--work-tree=")):
+            repo.append(arg)
+    cwd = Context.cwd if Context.cwd and Path(Context.cwd).is_dir() else None
     try:
+        commands = subprocess.run(
+            ["git", "--list-cmds=main,others"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            cwd=cwd,
+        )
+        if name in commands.stdout.split():
+            return None
+        if Context.moved:
+            raise Blocked(
+                f"runs '{name}', which may be a Git alias of a repository the hook "
+                "cannot tell after the line changes directory"
+            )
         found = subprocess.run(
             ["git", *repo, "config", "--get", f"alias.{name}"],
             capture_output=True,
             text=True,
             timeout=10,
             check=False,
-        )
-        if found.returncode != 0 or not found.stdout.strip():
-            return None
-        commands = subprocess.run(
-            ["git", *repo, "--list-cmds=main,others"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
+            cwd=cwd,
         )
     except OSError:
         return None
-    if name in commands.stdout.split():
+    if found.returncode != 0 or not found.stdout.strip():
         return None
     return found.stdout.strip()
+
+
+def option_values(
+    args: list[str], long_options: tuple[str, ...], letter: str, stop: str
+) -> list[str]:
+    """Return the values given to any of these options, separate or attached.
+
+    Args:
+        args: the subcommand's arguments.
+        long_options: long options, which Git also takes as unambiguous prefixes.
+        letter: the short option, or "" for none.
+        stop: short option letters that take a value, ending a cluster.
+    """
+    values, i = [], 0
+    while i < len(args):
+        token = args[i]
+        after = args[i + 1] if i + 1 < len(args) else ""
+        if token == "--":
+            break
+        if token.startswith("--"):
+            name, eq, value = token.partition("=")
+            if any(is_option(name, option) for option in long_options):
+                values.append(value if eq else after)
+                i += 0 if eq else 1
+        elif letter and token.startswith("-") and len(token) > 1:
+            for k, char in enumerate(token[1:], 1):
+                if char == letter:
+                    values.append(token[k + 1 :] or after)
+                    i += 0 if token[k + 1 :] else 1
+                    break
+                if char in stop:
+                    break
+        i += 1
+    return values
+
+
+def check_argv(words: list[str]) -> None:
+    """Check a command Git runs through the shell: one word is a line, more an argv."""
+    if len(words) == 1:
+        check_command(words[0])
+    elif words:
+        check_words(words)
+
+
+def check_commands_git_runs(sub: str, rest: list[str]) -> None:
+    """Check the shell commands a Git subcommand is given to run."""
+    if sub in COMMAND_OPTIONS:
+        for value in option_values(rest, *COMMAND_OPTIONS[sub]):
+            check_command(value)
+    if sub == "clone":
+        for entry in option_values(rest, ("--config",), "c", "obju"):
+            check_config(entry)
+    if sub == "submodule":
+        words = [word for word in rest if word not in ("-q", "--quiet")]
+        if words[:1] == ["foreach"]:
+            check_argv([w for w in words[1:] if w not in ("--recursive", "--")])
+    if sub == "bisect" and rest[:1] == ["run"]:
+        check_argv(rest[1:])
 
 
 def check_fed_git(args: list[str]) -> None:
@@ -288,6 +456,8 @@ def check_git(args: list[str], depth: int = 0) -> None:
     sub, rest = args[i], args[i + 1 :]
     if sub == "config":
         check_git_config(rest)
+        check_git_config_commands(rest)
+    check_commands_git_runs(sub, rest)
     alias = git_alias(args[:i], sub)
     if alias is not None:
         if depth >= MAX_ALIAS_DEPTH:
@@ -343,6 +513,8 @@ def check_git(args: list[str], depth: int = 0) -> None:
         raise Blocked("discards working-tree changes")
     if sub == "stash" and rest[:1] in (["clear"], ["drop"]):
         raise Blocked("deletes stashed changes")
+    if sub == "filter-branch":
+        raise Blocked("rewrites history with filter-branch")
     if sub == "update-ref":
         raise Blocked("rewrites or deletes refs with update-ref")
     if sub == "symbolic-ref" and delete:
@@ -397,16 +569,29 @@ def check_words(words: list[str], expand: bool = True) -> None:
                 raise Blocked("overrides a Git alias")
             if CLEAN_CONFIG.search(value):
                 raise Blocked("overrides the clean.requireForce safeguard")
+            if COMMAND_CONFIG.search(value):
+                raise Blocked("overrides a Git option that runs a program")
     at = command_index(words)
     # Assignments before the command word, or made by export and its kin, reach Git.
     assignments = words[:at]
-    if at < len(words) and basename(words[at]) in EXPORTERS:
+    exported = at < len(words) and basename(words[at]) in EXPORTERS
+    if exported:
         assignments = words
+    runs_check_script = at < len(words) and basename(words[at]) == CHECK_SCRIPT
     for word in assignments:
-        if SKIP_ENV.match(word):
-            raise Blocked(f"skips pre-commit hooks with {word.split('=', 1)[0]}")
+        name, _, value = word.partition("=")
+        if SKIP_ENV.match(word) and not (runs_check_script and word == DOCUMENTED_SKIP):
+            raise Blocked(f"skips pre-commit hooks with {name}")
+        if CONFIG_FILE_ENV.match(word):
+            raise Blocked(f"points Git at other configuration with {name}")
+        if COMMAND_ENV.match(word):
+            check_command(value)
+        if REPO_ENV.match(word):
+            Context.moved = True
     if at >= len(words):
         return
+    if basename(words[at]).lower() in CHANGES_DIRECTORY:
+        Context.moved = True
     # A command word built from a substitution or variable may be git. After a
     # wrapper, where any later word is tried as the command word, only a word that
     # is nothing but an expansion counts, so that "xargs echo $(date)" passes.
@@ -514,6 +699,8 @@ def main() -> None:
             raise TypeError("command is not a string")
     except (ValueError, TypeError, KeyError):
         deny("BLOCKED: Git safety hook received an invalid shell-command payload.")
+    cwd = payload.get("cwd")
+    Context.cwd = cwd if isinstance(cwd, str) else ""
     # PowerShell separates paths with backslashes and escapes with backticks.
     if tool_name(payload) == "powershell":
         command = command.replace("\\", "/").replace("`", "")

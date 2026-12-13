@@ -18,6 +18,8 @@ pytestmark = pytest.mark.skipif(
 
 PROTECTED = [
     ".github/workflows/check.yml",
+    ".git/config",
+    ".git/info/exclude",
     ".github/hooks/scripts/protect-ci.sh",
     ".github/actions/setup-nextflow/action.yml",
     ".github/scripts/check_pr_body.py",
@@ -56,6 +58,8 @@ EQUIVALENT_SPELLINGS = [
 
 DENIED_COMMANDS = [
     "git restore .",
+    "printf '[core]\\n\\thooksPath = /dev/null\\n' >> .git/config",
+    "sed -i '' 's/x/y/' .git/config",
     "git restore --staged -qW .",
     "git restore -S --no-staged .",
     "git restore -- . -S",
@@ -211,6 +215,8 @@ DENIED_COMMANDS = [
 
 ALLOWED_COMMANDS = [
     "sudo -u root cat src/check.sh",
+    "cat .git/config",
+    "git config user.name someone",
     "rm -rf build\t# not .github",
     "echo '# .github' && ls",
     "cat src/check.sh",

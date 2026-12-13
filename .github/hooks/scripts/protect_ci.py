@@ -52,8 +52,11 @@ PROTECTED_PATHS = (
     "src/check.sh",
     "src/test_image.sh",
     "src/run_workflow_tests.sh",
-    # Not code-owned, but removing a Git hook skips every check it runs.
+    # Not code-owned, but removing a Git hook skips every check it runs, and the
+    # repository configuration and info directory can point Git at other hooks.
     ".git/hooks",
+    ".git/config",
+    ".git/info",
 )
 # The repository root, three levels above this script.
 REPO_ROOT = Path(__file__).resolve().parents[3].as_posix()
@@ -109,7 +112,13 @@ GIT_WRITES = {
     "apply",
     "am",
 }
-GIT_VALUE_OPTIONS = {"-C", "--git-dir", "--work-tree", "--namespace"}
+GIT_VALUE_OPTIONS = {
+    "-C",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--attr-source",
+}
 # find actions that delete files, run commands or write files; without one find only
 # lists.
 FIND_ACTIONS = {

@@ -13,8 +13,10 @@ unquoted `;`, `&`, `|`, parentheses and newlines, and reads each command substit
 (`$(...)`, backticks, `<(...)`) as commands of its own with their own quoting, also
 inside double quotes and unquoted here-documents, where substitutions still run. It then
 finds each `git` in command position: first on its command, after a wrapper such as
-`sudo`, `env` or `xargs`, by a full path, or inside `sh -c` and `eval`, also after shell
-options such as `bash -o pipefail -c`, with global options such as `-C` and `-c`. A
+`sudo`, `env` or `xargs` or a launcher such as `setsid`, `script`, `su`, `chroot` or
+`arch`, by a full path, or inside `sh -c` and `eval`, also after shell options such as
+`bash -o pipefail -c`, with global options such as `-C`, `-c` and `--attr-source`. A
+global option the hook does not know is denied, since it may hide the subcommand. A
 quoted separator, as in `git commit -m 'a; b' --no-verify`, does not split the command,
 and an argument such as the `git` in `echo git push` is not a Git call. The hook
 recognizes redirections even without a space before the operator, so it blocks both
@@ -28,7 +30,15 @@ in `printf 'git push\n' | bash`. When the hook cannot find the end of a here-doc
 as with the `<<` in `let x=1<<2`, it checks every line as commands instead. Git accepts
 any unambiguous prefix of a long option, so the hook reads `--har` as `--hard` and
 `--no-verif` as `--no-verify`. A Git alias already defined in the configuration is
-checked as the command it runs. It blocks these operations:
+checked as the command it runs, looked up from the directory in the payload's `cwd`.
+After a `cd` or a `GIT_DIR` assignment on the line, the alias may belong to another
+repository, so a name that is not a Git command is denied. Commands that Git runs for
+you are checked as commands too: `git rebase --exec`, `git submodule foreach`,
+`git bisect run`, `git difftool --extcmd`, `--upload-pack`, configuration that names a
+program (such as `core.sshCommand`, `core.fsmonitor`, `core.pager` or `diff.external`,
+set in any of the ways listed below for `core.hooksPath`) and variables such as
+`GIT_SSH_COMMAND` and `GIT_EDITOR`. So `git -c core.pager=less log` passes, but
+`git rebase --exec 'git push' HEAD~1` does not. It blocks these operations:
 
 - `git push`, including forced pushes.
 - `git reset --hard`.
@@ -41,7 +51,12 @@ checked as the command it runs. It blocks these operations:
   changes, while `git restore --staged -qW .` also overwrites working files.
 - `--no-verify` on any Git command, and `git commit -n`.
 - Skipping pre-commit hooks with the `SKIP` or `PRE_COMMIT_ALLOW_NO_CONFIG` environment
-  variables, set before the command or with `export`.
+  variables, set before the command or with `export`. The one exception is
+  `SKIP=nextflow-lint src/check.sh`, which the repository README documents for machines
+  without Nextflow.
+- Pointing Git at configuration files the hook does not see, with `GIT_CONFIG_GLOBAL`,
+  `GIT_CONFIG_SYSTEM`, `GIT_CONFIG`, `HOME` or `XDG_CONFIG_HOME`, set before any command
+  or with `export`, since such a file may set `core.hooksPath` or an alias.
 - Configuration that can disable or replace Git hooks: `core.hooksPath`, `include.path`
   or `includeIf.<condition>.path`, set with `git -c` (attached or not), `--config-env`,
   `git config` (reading it is allowed), or the `GIT_CONFIG_PARAMETERS` and
@@ -52,8 +67,8 @@ checked as the command it runs. It blocks these operations:
   subcommand that stays harmless whatever is added, such as `git add` or `git log`, with
   no `-c` before it.
 - `git stash clear` and `git stash drop`.
-- `git update-ref`, `git symbolic-ref -d`, `git reflog expire` and `git reflog delete`,
-  which delete or move branches and history.
+- `git update-ref`, `git symbolic-ref -d`, `git reflog expire`, `git reflog delete` and
+  `git filter-branch`, which delete, move or rewrite branches and history.
 - `git worktree remove` with `-f` or `--force`.
 - Setting `clean.requireForce`, in any of the ways listed for `core.hooksPath`, since it
   lets `git clean` delete files without `-f`.
@@ -95,9 +110,12 @@ in the cloud uses them.
 [`protect-ci.json`](./protect-ci.json) runs [`protect-ci.sh`](./scripts/protect-ci.sh)
 before file edits and shell commands. It denies, with the same JSON response and exit
 status 0, any edit to the paths listed in [`CODEOWNERS`](../CODEOWNERS) and to
-`.git/hooks`, whose removal would skip the checks the Git hooks run. Paths are
-normalized first, so `.github/./workflows`, `src/../src/check.sh` and `a//b` count as
-the paths they name, and a protected directory counts with or without a trailing slash.
+`.git/hooks`, `.git/config` and `.git/info`: removing a hook skips the checks it runs,
+and the repository configuration can point Git at other hooks, such as with
+`core.hooksPath`. `git config user.name ...` and other `git config` commands still run,
+since they do not name the file. Paths are normalized first, so `.github/./workflows`,
+`src/../src/check.sh` and `a//b` count as the paths they name, and a protected directory
+counts with or without a trailing slash.
 
 Shell commands are split as the Git safety hook splits them, after backslash-newline
 continuations are joined, so a command substitution is checked as a command even inside
