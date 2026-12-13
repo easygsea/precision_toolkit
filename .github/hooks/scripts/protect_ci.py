@@ -21,6 +21,7 @@ from shell_words import (
     REDIRECT,
     REDIRECT_WITH_TARGET,
     basename,
+    built_at_run_time,
     command_index,
     deny,
     nested_command,
@@ -50,7 +51,11 @@ PROTECTED_PATHS = (
     "src/check.sh",
     "src/test_image.sh",
     "src/run_workflow_tests.sh",
+    # Not code-owned, but removing a Git hook skips every check it runs.
+    ".git/hooks",
 )
+# The repository root, three levels above this script.
+REPO_ROOT = Path(__file__).resolve().parents[3].as_posix()
 PROTECTED_PATTERN = (
     r"(^|[^A-Za-z0-9_.-])("
     + "|".join(re.escape(path) for path in PROTECTED_PATHS)
@@ -58,7 +63,7 @@ PROTECTED_PATTERN = (
 )
 # Directories that contain protected paths, named themselves or by a glob.
 ANCESTOR_PATTERN = (
-    r"(^|[^A-Za-z0-9_.-])(\.github|src|deployment)/?\*?($|[^A-Za-z0-9_./*-])"
+    r"(^|[^A-Za-z0-9_.-])(\.github|\.git|src|deployment)/?\*?($|[^A-Za-z0-9_./*-])"
 )
 # Removes the last "dir/../", so the path that follows it is checked as written.
 DOTDOT = re.compile(
@@ -83,7 +88,7 @@ READERS = {
     "out-string", "write-output", "write-host", "get-location", "set-location",
 }  # fmt: skip
 DESTRUCTIVE = {
-    "rm", "rmdir", "unlink", "mv", "cp", "rsync", "find", "chmod", "chown", "chgrp",
+    "rm", "rmdir", "unlink", "mv", "cp", "rsync", "chmod", "chown", "chgrp",
     "ln", "truncate", "shred", "install", "dd", "tar", "unzip", "patch", "tee",
     "touch", "sed", "awk", "perl", "xargs", "parallel", "pwsh", "powershell",
     "powershell.exe",
@@ -104,6 +109,27 @@ GIT_WRITES = {
     "am",
 }
 GIT_VALUE_OPTIONS = {"-C", "--git-dir", "--work-tree", "--namespace"}
+# find actions that delete files, run commands or write files; without one find only
+# lists.
+FIND_ACTIONS = {
+    "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0",
+    "-fprintf", "-fls",
+}  # fmt: skip
+# Commands whose output may list files of the repository. Given no path they list the
+# working directory; rg, grep and fd take a pattern first.
+LISTERS = {
+    "ls", "find", "fd", "fdfind", "tree", "du", "pwd", "realpath", "readlink",
+    "get-childitem", "gci", "dir", "get-location",
+}  # fmt: skip
+PATTERN_LISTERS = {"rg", "grep", "egrep", "fgrep", "fd", "fdfind"}
+# git subcommands that print repository paths, of the whole tree unless given paths
+# after "--".
+GIT_LISTERS = {
+    "ls-files", "ls-tree", "grep", "diff", "status", "show", "log", "whatchanged",
+    "diff-tree", "diff-index", "diff-files", "rev-parse", "worktree",
+}  # fmt: skip
+# Variables that hold the working or home directory.
+DIRECTORY_VARIABLE = re.compile(r"^\$\{?(PWD|OLDPWD|HOME)\}?/?$")
 # Options that make git write a file (--output) or run another program (configuration
 # set with -c, separate or attached, an external diff, or a pager given to git grep).
 GIT_OPTIONS_THAT_WRITE = (
@@ -145,6 +171,11 @@ MODIFIES_ANCESTOR = (
     "command may modify a directory that holds protected CI files. CI changes must"
     " be made by a human."
 )
+BUILT_AT_RUN_TIME = (
+    "command near protected CI files runs a command whose name is built when the"
+    " line runs, from a substitution or variable. Name the command; CI changes must"
+    " be made by a human."
+)
 WRAPPED = (
     "command runs another command through a wrapper whose options the hook does not"
     " know, near protected CI files. Run it without the wrapper; CI changes must be"
@@ -164,8 +195,11 @@ class Checker:
     macOS and Windows, and PowerShell, resolve every case to the same file.
     """
 
-    def __init__(self, tool: str) -> None:
-        """Set up matching for ``tool``."""
+    def __init__(self, tool: str, start: str = "") -> None:
+        """Set up matching for ``tool``, run from the directory ``start``.
+
+        An empty ``start`` means the repository root.
+        """
         self.powershell = tool == "powershell"
         flags = re.DOTALL | re.IGNORECASE
         self.protected = re.compile(PROTECTED_PATTERN, flags)
@@ -177,8 +211,8 @@ class Checker:
         # Whether the whole request names a protected path or a directory holding one.
         self.line_near = False
         # The directory that earlier cd commands on the line moved to, relative to the
-        # starting one, or None when the hook cannot tell.
-        self.cwd: str | None = "."
+        # repository root, or None when the hook cannot tell.
+        self.cwd: str | None = start_directory(start)
 
     def fold(self, text: str) -> str:
         """Return text as compared: in lower case."""
@@ -210,6 +244,79 @@ class Checker:
         strict = any(self.names(path) or self.glob_may_match(path) for path in paths)
         near = any(self.names(path, ancestor=True) for path in paths)
         return strict, near
+
+    def absolute(self, word: str) -> str | None:
+        """Return a path operand as an absolute path, or None when it is not known."""
+        word = re.sub(r"^[0-9]?[<>]+&?", "", word)
+        if word.startswith("~"):
+            word = posixpath.expanduser(word)
+        if not word or word.startswith("-") or "$" in word:
+            return None
+        if posixpath.isabs(word):
+            return posixpath.normpath(word)
+        if self.cwd is None:
+            return None
+        return posixpath.normpath(posixpath.join(REPO_ROOT, self.cwd, word))
+
+    def holds_repo(self, word: str) -> bool:
+        """Return whether a path operand may be the repository root or a parent of it.
+
+        Such a directory holds every protected path without naming one, as "." does
+        at the root, or "../repo" and "/" do anywhere. A glob such as "../*" counts
+        when the directory it lists is above the root. When the working directory
+        is unknown, "." and ".." count.
+        """
+        if DIRECTORY_VARIABLE.match(word):
+            return True
+        glob = GLOB_CHARS.search(word) or BRACE.search(word)
+        if glob:
+            # The directory the glob lists: the components before the first wildcard.
+            word = word[: glob.start()].rpartition("/")[0] or "."
+        path = self.absolute(word)
+        if path is None:
+            plain = posixpath.normpath(word) if word else ""
+            return (
+                self.cwd is None
+                and not word.startswith("-")
+                and (plain in (".", "..") or plain.startswith("../"))
+            )
+        root = self.fold(REPO_ROOT)
+        path = self.fold(path).rstrip("/") or "/"
+        above = path == "/" or root.startswith(path + "/")
+        return above or (path == root and not glob)
+
+    def lists_repo(self, words: list[str]) -> bool:
+        """Return whether a command may print paths of the repository's files.
+
+        Such output, piped on, may carry protected paths to a command that does not
+        name them, as in "git ls-files | xargs sed -i ...".
+        """
+        at = command_index(words)
+        cmd = unwrap(words[at:]) if at < len(words) else []
+        if not cmd:
+            return False
+        name, args = self.fold(basename(cmd[0])), cmd[1:]
+        if name == "git":
+            i = git_subcommand_index(args)
+            if i >= len(args) or args[i] not in GIT_LISTERS:
+                return False
+            rest = args[i + 1 :]
+            paths = rest[rest.index("--") + 1 :] if "--" in rest else []
+        elif name in LISTERS or name in PATTERN_LISTERS:
+            paths = []
+            for arg in args:
+                if REDIRECT.match(arg):
+                    continue
+                if arg.startswith("-") or arg in ("(", "!"):
+                    if name == "find":
+                        break
+                    continue
+                paths.append(arg)
+            if name in PATTERN_LISTERS and "--files" not in args:
+                paths = paths[1:]
+        else:
+            return False
+        return not paths or any(self.holds_repo(path) for path in paths)
 
     def follow_cd(self, body: str) -> None:
         """Track the working directory through a cd, pushd or popd command."""
@@ -329,10 +436,14 @@ class Checker:
             return True
         if self.fold(name) in DESTRUCTIVE:
             return True
+        if self.matches(name, "find"):
+            return any(self.fold(arg) in FIND_ACTIONS for arg in args)
         if self.matches(name, "git"):
             if self.git_option_writes(args):
                 return True
             sub = git_subcommand(args)
+            if sub == "restore" and unstages_only(args):
+                return False
             return sub is None or sub in GIT_WRITES
         if self.matches(name, *CODE_RUNNERS):
             return any(arg in ("-c", "-e", "-") for arg in args)
@@ -390,7 +501,15 @@ class Checker:
         which may be a shell or interpreter that runs it.
         """
         commands = split_commands(line)
-        if not data_flow and any(c.flows for c in commands) and self.names_any(line):
+        flowing = [c for c in commands if c.flows]
+        if (
+            not data_flow
+            and flowing
+            and (
+                self.names_any(line)
+                or any(self.lists_repo(words_of(c.text)) for c in flowing)
+            )
+        ):
             data_flow = True
         for command in commands:
             flows_in = bool(command.heredoc) and self.names_any(command.heredoc)
@@ -402,7 +521,11 @@ class Checker:
         words = words_of(body)
         strict_from_cwd, near_from_cwd = self.names_from_cwd(words)
         names = self.names(body) or self.names_glob(body) or strict_from_cwd
-        near = self.names(body, ancestor=True) or near_from_cwd
+        near = (
+            self.names(body, ancestor=True)
+            or near_from_cwd
+            or any(self.holds_repo(word) for word in words)
+        )
         strict = names or self.powershell_near
         if not (strict or near or data_flow):
             return
@@ -416,6 +539,8 @@ class Checker:
             deny(f"BLOCKED: {WRAPPED}")
         if not cmd:
             return
+        if built_at_run_time(cmd):
+            deny(f"BLOCKED: {BUILT_AT_RUN_TIME}")
         nested = nested_command(cmd)
         if nested is not None:
             self.check_command(nested, data_flow)
@@ -450,6 +575,37 @@ def normalize(text: str) -> str:
         if match:
             text = match.group(1) + match.group(3)
     return text
+
+
+def start_directory(start: str) -> str:
+    """Return the directory a request runs from, relative to the repository root.
+
+    Gives "." for the root, and when ``start`` is empty or not an absolute path.
+    """
+    start = start.replace("\\", "/")
+    if not posixpath.isabs(start):
+        return "."
+    return posixpath.relpath(posixpath.normpath(start), REPO_ROOT)
+
+
+def git_subcommand_index(args: list[str]) -> int:
+    """Return the index of git's subcommand after its global options, or len(args)."""
+    i = 0
+    while i < len(args):
+        if args[i] in GIT_VALUE_OPTIONS:
+            i += 2
+        elif args[i].startswith("-"):
+            i += 1
+        else:
+            return i
+    return len(args)
+
+
+def unstages_only(args: list[str]) -> bool:
+    """Return whether ``git restore`` with these arguments only unstages files."""
+    staged = any(arg in ("-S", "--staged") for arg in args)
+    worktree = any(arg in ("-W", "--worktree") for arg in args)
+    return staged and not worktree
 
 
 def git_subcommand(args: list[str]) -> str | None:
@@ -520,7 +676,7 @@ def main() -> None:
     )
     target = str(target)
     tool = tool_name(payload)
-    checker = Checker(tool)
+    checker = Checker(tool, str(payload.get("cwd") or ""))
     if tool not in ("bash", "Bash"):
         target = target.replace("\\", "/")
     target = normalize(target)
@@ -528,7 +684,10 @@ def main() -> None:
         checker.line_near = checker.names_any(target)
         checker.check_command(target)
     elif checker.powershell:
-        checker.powershell_near = checker.names_any(target)
+        checker.powershell_near = checker.names_any(target) or any(
+            checker.holds_repo(word)
+            for word in words_of(re.sub(r"[;&|()<>]", " ", target))
+        )
         checker.check_command(target)
     elif checker.protected.search(target):
         deny(

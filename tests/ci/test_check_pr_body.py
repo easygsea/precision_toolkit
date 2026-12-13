@@ -158,6 +158,27 @@ def test_unfinished_rows_after_a_valid_row_fail(row: str) -> None:
     assert f"risk row is not filled in: {row}" in result.stdout
 
 
+def test_other_tables_in_the_risk_assessment_are_not_risk_rows() -> None:
+    """A per-risk score table is not read as rows of the risk summary."""
+    scores = (
+        "| Axis | Score | Justification |\n"
+        "| --- | --- | --- |\n"
+        "| Severity | 2 | minor |\n"
+        "| Probability | 1 | covered by tests |\n"
+    )
+    body = GOOD_BODY.replace("#### Scores:", scores)
+    result = run_check(body)
+    assert result.returncode == 0, result.stdout
+
+
+def test_missing_risk_summary_table_fails() -> None:
+    """A Risk Assessment with no risk summary table is reported."""
+    body = GOOD_BODY.replace("| Risk @ |".replace(HASH, "#"), "| Item |")
+    result = run_check(body)
+    assert result.returncode == 1
+    assert "add a risk summary table" in result.stdout
+
+
 def test_reads_body_from_a_file(tmp_path: Path) -> None:
     """The body can come from a file as well as standard input."""
     body = tmp_path / "body.md"

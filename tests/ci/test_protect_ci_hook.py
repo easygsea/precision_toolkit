@@ -173,6 +173,35 @@ DENIED_COMMANDS = [
     "$'rm' -rf .github",
     "r$'\\x6d' -rf .github",
     "echo $'it\\'s'; rm src/check.sh",
+    "$(echo rm) .github/workflows/check.yml",
+    "`echo rm` src/check.sh",
+    "X=rm; $X -rf .github",
+    "sudo $(echo rm) -rf .github",
+    'find . -name "*.yml" -delete',
+    "find . -name '*.sh' -exec sed -i '' s/a/b/ {} +",
+    "rm -rf .",
+    "rm -rf ./",
+    "rm -rf ..",
+    "rm -rf ../*",
+    f"cd .. && rm -rf {REPO_ROOT.name}",
+    f"rm -rf {REPO_ROOT}",
+    f"rm -rf {REPO_ROOT.parent}",
+    "rm -rf /",
+    "rm -rf ~",
+    'rm -rf "$PWD"',
+    'rm -rf "$(pwd)"',
+    "cp /tmp/AGENTS.md .",
+    "chmod -R a-w .",
+    "git ls-files -z | xargs -0 sed -i '' s/a/b/",
+    "ls | xargs rm -rf",
+    "find . -name '*.yml' | xargs rm",
+    "rg -l foo | xargs sed -i '' s/a/b/",
+    "sed -i '' s/a/b/ $(git ls-files)",
+    "rm .git/hooks/pre-commit",
+    "chmod -x .git/hooks/commit-msg",
+    "mv .git/hooks /tmp/hooks",
+    "cd .git && rm -rf hooks",
+    "rm -rf .git",
 ]
 
 ALLOWED_COMMANDS = [
@@ -225,6 +254,17 @@ ALLOWED_COMMANDS = [
     "cd build && rm -rf out",
     'cd "$(mktemp -d)" && rm -rf out',
     "cd src/precision_toolkit && rm -rf __pycache__",
+    'find . -name "*.py"',
+    "find . -name '*.pyc' -print",
+    "rm -rf ../other-repo/build",
+    "git restore --staged .",
+    "git add .",
+    "ls | wc -l",
+    "git ls-files | grep check",
+    "git diff --name-only -- docs | xargs cat",
+    '"$VIRTUAL_ENV/bin/python" -m pytest',
+    "ls .git/hooks",
+    "cat .git/HEAD",
 ]
 
 DENIED_POWERSHELL = [
@@ -240,6 +280,8 @@ DENIED_POWERSHELL = [
     "Copy-Item x.sh src/check.sh",
     "Set-Content src/che`ck.sh ''",
     "Remove-Item -Recurse .git`hub",
+    "Remove-Item -Recurse -Force .",
+    "Remove-Item -Recurse ..",
 ]
 
 ALLOWED_POWERSHELL = [
@@ -279,9 +321,15 @@ def edit_payload(path: str) -> str:
     return json.dumps({"toolName": "edit", "toolArgs": json.dumps({"path": path})})
 
 
-def bash_payload(command: str) -> str:
-    """Build a ``PreToolUse`` alias style shell payload."""
-    return json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+def bash_payload(command: str, cwd: Path | None = None) -> str:
+    """Build a ``PreToolUse`` alias style shell payload, run from ``cwd`` if given."""
+    payload: dict[str, object] = {
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+    }
+    if cwd is not None:
+        payload["cwd"] = str(cwd)
+    return json.dumps(payload)
 
 
 def assert_denied(result: subprocess.CompletedProcess[str]) -> None:
@@ -345,6 +393,29 @@ def test_commands_that_may_modify_protected_paths_are_denied(command: str) -> No
 def test_reading_or_running_protected_paths_is_allowed(command: str) -> None:
     """Let shell commands that only read or run protected paths through."""
     assert_allowed(run_hook(bash_payload(command)))
+
+
+@pytest.mark.parametrize(
+    ("cwd", "command", "denied"),
+    [
+        ("src", "rm check.sh", True),
+        ("src", "echo x > check.sh", True),
+        (".github", "rm -rf workflows", True),
+        ("docs", "rm -rf ..", True),
+        ("docs", "rm -rf .", False),
+        ("docs", "find . -name '*.txt' -delete", False),
+        ("src/precision_toolkit", "rm -rf __pycache__", False),
+    ],
+)
+def test_paths_resolve_from_the_agents_directory(
+    cwd: str, command: str, denied: bool
+) -> None:
+    """Resolve relative paths from the directory in the payload's ``cwd``."""
+    result = run_hook(bash_payload(command, REPO_ROOT / cwd))
+    if denied:
+        assert_denied(result)
+    else:
+        assert_allowed(result)
 
 
 @pytest.mark.parametrize("command", DENIED_POWERSHELL)

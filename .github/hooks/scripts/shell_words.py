@@ -75,6 +75,15 @@ WRAPPER_OPTIONS: dict[str, tuple[set[str], set[str], int]] = {
 # Wrappers that run a command the hooks do not model: they pass it to a shell or
 # take it in an option.
 OPAQUE_WRAPPERS = {"watch", "flock", "su", "chroot", "runuser", "setsid", "script"}
+# Left in a command where a command substitution was taken out, so that a word built
+# from one, such as the command word of "$(echo rm) file", is still seen to be one. It
+# starts with "$" so that checks for expansions match it, and holds a NUL, which no
+# shell line can contain.
+SUBSTITUTION = "$\x00"
+# A word that is only a substitution or a variable, such as "$x" or "${x}".
+WHOLE_EXPANSION = re.compile(r"\$(\x00|[A-Za-z_][A-Za-z0-9_]*|\{[^}]*\}|[0-9@*#?$!-])")
+# A PowerShell variable assignment, "$x=...", whose "$" does not name a command.
+POWERSHELL_ASSIGNMENT = re.compile(r"^\$[A-Za-z_][\w:]*$|^\$[A-Za-z_][\w:]*=")
 
 
 @dataclass(frozen=True)
@@ -191,11 +200,17 @@ class _Splitter:
         self.quote, self.bodies = "", []
 
     def pop(self) -> None:
-        """End the innermost substitution or subshell; resume the command around it."""
+        """End the innermost substitution or subshell; resume the command around it.
+
+        A substitution leaves SUBSTITUTION in the command around it, unless it is in a
+        here-document body, which is data.
+        """
         self.finish()
         frame = self.stack.pop()
         self.cur, self.writes, self.flows = frame.cur, frame.writes, frame.flows
         self.quote, self.bodies, self.heredoc = frame.quote, frame.bodies, frame.heredoc
+        if frame.closer != "(" and self.quote != "<<":
+            self.cur.append(SUBSTITUTION)
 
     def read_heredoc_operator(self, i: int) -> int:
         """Read ``<<WORD`` or ``<<-WORD`` at ``s[i]``; return its last index."""
@@ -474,6 +489,32 @@ def command_index(words: list[str]) -> int:
         else:
             break
     return min(i, n)
+
+
+def built_at_run_time(words: list[str], whole: bool = False) -> bool:
+    """Return whether the command word ``words[0]`` is built when the line runs.
+
+    The command a word such as "$(echo rm)", "$cmd" or "g$(echo it)" names cannot be
+    known before the line runs. A directory built so, as in "$VIRTUAL_ENV/bin/python",
+    is fine: only the last path component names the command. A PowerShell assignment,
+    "$x = ...", runs no command named by its "$".
+
+    Args:
+        words: the command word and its arguments.
+        whole: only count a word that is nothing but a substitution or a variable, and
+            is followed by arguments, as when any later word may be the command word.
+    """
+    if not words:
+        return False
+    word = words[0]
+    if whole:
+        return bool(WHOLE_EXPANSION.fullmatch(word)) and len(words) > 1
+    if "$" not in basename(word):
+        return False
+    assigns = POWERSHELL_ASSIGNMENT.match(word) and (
+        "=" in word or words[1:2] in (["="], ["+="], ["-="])
+    )
+    return not assigns
 
 
 def unwrap(words: list[str]) -> list[str] | None:

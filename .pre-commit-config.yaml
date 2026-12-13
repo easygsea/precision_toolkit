@@ -27,6 +27,13 @@ repos:
         language: system
         files: '\.(nf|config)$'
         pass_filenames: false
+      - id: comment-char
+        name: check Git keeps '#<issue>' commit subjects
+        entry: .pre-commit/check_comment_char.sh
+        language: script
+        always_run: true
+        pass_filenames: false
+        stages: [commit-msg]
       - id: uv-audit
         name: uv audit (fail on known vulnerabilities)
         entry: .pre-commit/uv_audit.sh

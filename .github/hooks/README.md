@@ -50,12 +50,22 @@ checked as the command it runs. It blocks these operations:
   subcommand that stays harmless whatever is added, such as `git add` or `git log`, with
   no `-c` before it.
 - `git stash clear` and `git stash drop`.
+- `git update-ref`, `git symbolic-ref -d`, `git reflog expire` and `git reflog delete`,
+  which delete or move branches and history.
+- `git worktree remove` with `-f` or `--force`.
+- Setting `clean.requireForce`, in any of the ways listed for `core.hooksPath`, since it
+  lets `git clean` delete files without `-f`.
+- `pre-commit uninstall`, also run through `uv run`, `uvx` or `python -m pre_commit`,
+  since a removed hook is skipped as surely as one skipped with `--no-verify`.
+- A command whose name is built when the line runs, from a command substitution or a
+  variable, as in `$(echo git) push` or `$GIT push`, since it may be Git. A variable
+  that only names the directory, as in `"$VIRTUAL_ENV/bin/python"`, is fine.
 
 Normal inspection commands such as `git status`, `git diff`, and `git log`, as well as
 non-destructive Git workflows, continue through the agent's normal permission flow. The
-hook is a guardrail, not a sandbox: commands built at run time, such as variables that
-expand to `git push`, are not detected. It requires `python3`, Python 3.9 or later;
-without it every shell command is denied.
+hook is a guardrail, not a sandbox: arguments built at run time, such as a variable that
+expands to `push`, are not detected. It requires `python3`, Python 3.9 or later; without
+it every shell command is denied.
 [`tests/ci/test_git_safety_hook.py`](../../tests/ci/test_git_safety_hook.py) covers the
 policy.
 
@@ -82,7 +92,8 @@ in the cloud uses them.
 
 [`protect-ci.json`](./protect-ci.json) runs [`protect-ci.sh`](./scripts/protect-ci.sh)
 before file edits and shell commands. It denies, with the same JSON response and exit
-status 0, any edit to the paths listed in [`CODEOWNERS`](../CODEOWNERS). Paths are
+status 0, any edit to the paths listed in [`CODEOWNERS`](../CODEOWNERS) and to
+`.git/hooks`, whose removal would skip the checks the Git hooks run. Paths are
 normalized first, so `.github/./workflows`, `src/../src/check.sh` and `a//b` count as
 the paths they name, and a protected directory counts with or without a trailing slash.
 
@@ -97,27 +108,35 @@ code such as `python3 -c`, is denied. Reader options that write a file or run a 
 are denied too: `git --output`, `git -c`, `xxd` with an output file, `tree -o`,
 `less -o` and `rg --pre`. A command that deletes, moves or rewrites `.github`, `src` or
 `deployment` themselves, or a glob of their contents, is denied too, as is
-`pytest --basetemp` aimed at them. A glob or brace pattern that may expand to a
-protected path, such as `.github/work*`, `src/chec?.sh` or `AGENTS.{md,txt}`, counts as
-naming it.
+`pytest --basetemp` aimed at them. The same holds for `.git`, the repository root and
+every directory above it, as in `rm -rf .`, `find . -delete`, `cp x.md .` or
+`rm -rf ../*`, and for `$PWD`, `$HOME` and `~`. `find` counts as changing files only
+with an action such as `-delete` or `-exec`. A command near protected paths whose name
+is built when the line runs, as in `$(echo rm) src/check.sh`, is denied. A glob or brace
+pattern that may expand to a protected path, such as `.github/work*`, `src/chec?.sh` or
+`AGENTS.{md,txt}`, counts as naming it.
 
 Output can also carry such a path to a command that does not name it, as in
 `ls -d .github/* | xargs rm -rf` or `rm -rf $(ls -d .github)`. So when a shell line
-names a protected path or one of those directories and also has an unquoted pipe or a
-command substitution, every command on it that may change files (`xargs`, `rm`, `sed`,
-`awk` and the others above, except `tee`, which writes only the files it names) or that
-runs code from standard input (`sh`, `python3` with no script) is denied. Run such a
-command on its own line instead. A here-document whose body names a protected path or
-one of those directories is checked the same way, as input to the command that reads it:
-`cat > notes.md <<'EOF'` may mention `rm src/check.sh`, but `bash <<'EOF'`,
-`python3 - <<'EOF'` or `git apply <<'EOF'` with such a body is denied.
+names a protected path or one of those directories, or pipes on the output of a command
+that lists the repository's files (`ls`, `find`, `rg`, `grep` or `fd` with no path or
+with the root, `pwd`, and `git ls-files`, `git diff` and similar unless given paths
+after `--`), and also has an unquoted pipe or a command substitution, every command on
+it that may change files (`xargs`, `rm`, `sed`, `awk` and the others above, except
+`tee`, which writes only the files it names) or that runs code from standard input
+(`sh`, `python3` with no script) is denied. Run such a command on its own line instead.
+A here-document whose body names a protected path or one of those directories is checked
+the same way, as input to the command that reads it: `cat > notes.md <<'EOF'` may
+mention `rm src/check.sh`, but `bash <<'EOF'`, `python3 - <<'EOF'` or
+`git apply <<'EOF'` with such a body is denied.
 
 Paths and command names are matched in any letter case, since the default macOS and
 Windows file systems resolve `agents.md` to `AGENTS.md`. The hook follows `cd`, `pushd`
 and `Set-Location` along a shell line, so after `cd .github` the operand `workflows`
-counts as `.github/workflows`. After a `cd` to a directory it cannot work out, such as
-`cd "$DIR"`, every later command on a line that names a protected path or one of those
-directories is treated as naming a protected path.
+counts as `.github/workflows`. It starts from the directory in the payload's `cwd`
+field, or the repository root when there is none. After a `cd` to a directory it cannot
+work out, such as `cd "$DIR"`, every later command on a line that names a protected path
+or one of those directories is treated as naming a protected path.
 
 The hook treats `\` as `/` in file-editing tools and PowerShell commands. For example,
 it denies an `Edit` or `Write` request for `C:\repo\.github\workflows\check.yml`.

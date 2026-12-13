@@ -30,6 +30,9 @@ RISK_LEVELS = ((20, "High Risk"), (8, "Medium Risk"), (2, "Low Risk"))
 AXIS_RANGE = range(1, 5)
 RISK_COLUMNS = 6
 SEPARATOR_CELL = re.compile(r"^:?-+:?$")
+# The first header cell of the risk summary table; other tables, such as per-risk
+# score tables, are not risk rows.
+RISK_HEADER = re.compile(r"^Risk\s*#", re.IGNORECASE)
 SCORE_CELL = re.compile(r"^(\d+)\s*\(([^)]+)\)$")
 CLOSING_LINK = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+"
@@ -73,23 +76,28 @@ def risk_level(score: int) -> str:
 
 
 def table_rows(text: str) -> list[list[str]]:
-    """Return the cells of each body row of the Markdown tables in ``text``.
+    """Return the cells of each body row of the risk summary tables in ``text``.
 
-    A table's header is the row just above its separator row; both are skipped.
+    A table's header is the row just above its separator row; both are skipped. Only
+    tables whose header starts with "Risk #" are read.
     """
-    rows = []
+    rows: list[list[str]] = []
     in_table = False
+    header: list[str] = []
     for line in text.splitlines():
         if "|" not in line:
             in_table = False
+            header = []
             continue
         content = line.strip().removeprefix("|").removesuffix("|")
         cells = [c.strip() for c in content.split("|")]
         if all(SEPARATOR_CELL.match(c) for c in cells):
-            in_table = True
+            in_table = bool(header) and bool(RISK_HEADER.match(header[0]))
             continue
         if in_table:
             rows.append(cells)
+        else:
+            header = cells
     return rows
 
 

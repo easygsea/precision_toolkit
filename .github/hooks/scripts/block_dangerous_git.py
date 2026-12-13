@@ -1,9 +1,9 @@
 """Copilot hook that blocks destructive Git commands.
 
 Reads a ``preToolUse`` or ``PreToolUse`` payload on standard input and prints a JSON
-denial when the shell command would push, discard work, delete branches or stashes, or
-skip Git hooks. Prints nothing to allow the command. Run through
-``block-dangerous-git.sh``, which denies when Python cannot run this script.
+denial when the shell command would push, discard work, delete branches, stashes or
+reflog entries, or skip or remove Git hooks. Prints nothing to allow the command. Run
+through ``block-dangerous-git.sh``, which denies when Python cannot run this script.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from shell_words import (
     REDIRECT_WITH_TARGET,
     SHELLS,
     basename,
+    built_at_run_time,
     command_index,
     decode_ansi_c,
     deny,
@@ -46,6 +47,8 @@ PATHSPEC_ALL = {".", "./", ":/", "*", ":"}
 HOOK_CONFIG = re.compile(
     r"core\.hookspath|include\.path|includeif\..*\.path", re.IGNORECASE
 )
+# Configuration that lets git clean delete files without -f.
+CLEAN_CONFIG = re.compile(r"clean\.requireforce", re.IGNORECASE)
 # Configuration that defines an alias, which runs any command under another name.
 ALIAS_CONFIG = re.compile(r"alias\..*", re.IGNORECASE)
 ALIAS_IN_TEXT = re.compile(r"(?<![\w.-])alias\.", re.IGNORECASE)
@@ -114,6 +117,10 @@ WRAPPERS = {
     "powershell.exe",
 }
 
+# Names of pre-commit, and the interpreters that run it as "python -m pre_commit".
+PRE_COMMIT = {"pre-commit", "pre-commit.exe"}
+PYTHONS = re.compile(r"python[0-9.]*(\.exe)?", re.IGNORECASE)
+
 # Programs that run the commands they read on standard input.
 STDIN_RUNNERS = SHELLS | {"pwsh", "powershell", "powershell.exe"}
 PRINTF_STRING = re.compile(r"%[sb]")
@@ -155,6 +162,8 @@ def guarded_config(key: str) -> str | None:
     key = key.strip()
     if HOOK_CONFIG.fullmatch(key):
         return "the Git hooks configuration"
+    if CLEAN_CONFIG.fullmatch(key):
+        return "the clean.requireForce safeguard"
     if ALIAS_CONFIG.fullmatch(key):
         return "a Git alias"
     return None
@@ -337,6 +346,33 @@ def check_git(args: list[str], depth: int = 0) -> None:
         raise Blocked("discards working-tree changes")
     if sub == "stash" and rest[:1] in (["clear"], ["drop"]):
         raise Blocked("deletes stashed changes")
+    if sub == "update-ref":
+        raise Blocked("rewrites or deletes refs with update-ref")
+    if sub == "symbolic-ref" and delete:
+        raise Blocked("deletes a symbolic ref")
+    if sub == "reflog" and rest[:1] in (["expire"], ["delete"]):
+        raise Blocked("deletes reflog entries")
+    if sub == "worktree" and rest[:1] == ["remove"] and force:
+        raise Blocked("discards a worktree's changes with worktree remove --force")
+
+
+def removes_hooks(words: list[str]) -> bool:
+    """Return whether a command runs ``pre-commit uninstall``.
+
+    Matches pre-commit by name or path, and ``python -m pre_commit``.
+    """
+    name = basename(words[0]).lower()
+    if name in PRE_COMMIT:
+        args = words[1:]
+    elif PYTHONS.fullmatch(name) and "-m" in words:
+        at = words.index("-m")
+        if words[at + 1 : at + 2] != ["pre_commit"]:
+            return False
+        args = words[at + 2 :]
+    else:
+        return False
+    operands = [arg for arg in args if not arg.startswith("-")]
+    return operands[:1] == ["uninstall"]
 
 
 def is_git(word: str) -> bool:
@@ -362,6 +398,8 @@ def check_words(words: list[str], expand: bool = True) -> None:
                 raise Blocked("overrides the Git hooks configuration")
             if ALIAS_IN_TEXT.search(value):
                 raise Blocked("overrides a Git alias")
+            if CLEAN_CONFIG.search(value):
+                raise Blocked("overrides the clean.requireForce safeguard")
     at = command_index(words)
     # Assignments before the command word, or made by export and its kin, reach Git.
     assignments = words[:at]
@@ -372,12 +410,22 @@ def check_words(words: list[str], expand: bool = True) -> None:
             raise Blocked(f"skips pre-commit hooks with {word.split('=', 1)[0]}")
     if at >= len(words):
         return
+    # A command word built from a substitution or variable may be git. After a
+    # wrapper, where any later word is tried as the command word, only a word that
+    # is nothing but an expansion counts, so that "xargs echo $(date)" passes.
+    if built_at_run_time(words[at:], whole=not expand):
+        raise Blocked("runs a command whose name is built when the line runs")
     nested = nested_command(words[at:])
     if is_git(words[at]):
         check_git(words[at + 1 :])
     elif nested is not None:
         check_command(nested)
+    elif removes_hooks(words[at:]):
+        raise Blocked("removes the Git hooks with pre-commit uninstall")
     elif expand and basename(words[at]) in WRAPPERS:
+        inner = unwrap(words[at:])
+        if inner and built_at_run_time(inner):
+            raise Blocked("runs a command whose name is built when the line runs")
         feeds = basename(words[at]) in ARG_FEEDERS
         for j in range(at + 1, len(words)):
             if feeds and is_git(words[j]):
