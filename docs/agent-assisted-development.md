@@ -57,11 +57,11 @@ after a human confirms the test boundaries. It reports exceptions such as
 documentation-only changes and any missing test prerequisites. The orchestrator plans
 small changes itself without the planner, asks for at most one plan revision and two
 implementation revisions, then escalates unresolved decisions, missing review feedback
-or check results, or exhausted retries to a human. The implementer runs `src/check.sh`
-locally; the orchestrator then waits for the `lint-and-python-tests` and
-`workflow-tests` checks on the current PR head, treats failures as review findings
-within the same revision limits, runs any specification-specific validation, and
-prepares the PR with the check results using the
+or check results, or exhausted retries to a human. The implementer runs
+`src/check.sh --quick` locally and targets affected standalone tests; the orchestrator
+then waits for the `lint-and-python-tests` and `workflow-tests` checks on the current PR
+head, treats failures as review findings within the same revision limits, runs any
+specification-specific validation, and prepares the PR with the check results using the
 [PR template](../.github/pull_request_template.md). See
 [GitHub Actions workflows](../.github/workflows/README.md) for what each check covers.
 Copilot may open a draft PR before work or checks are complete; review the final
@@ -76,14 +76,25 @@ Availability, permissions, and billing depend on repository and organization set
 See
 [GitHub's configuration guide](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-code-review).
 
-Reviews are asynchronous. The orchestrator must verify that a completed review applies
-to the current PR head; a pending, missing, failed, or stale review is not a pass. If
-the session stops before feedback arrives, a developer with repository write access can
-mention `@copilot` in a PR comment to resume the custom agent, providing the current
-review context and recorded revision counts. Automatic review requests do not by
-themselves resume the agent. Check review comments and session logs for the current
-commit, and request a review manually if the automatic request did not occur.
-Copilot-created PR workflows may also require a human to approve Actions runs.
+### Waiting for CI and review
+
+The orchestrator saves the issue, full head SHA, revision counts, next action and
+blockers in the PR Summary before waiting. With an authenticated GitHub CLI, the
+[read-only watcher](../.github/scripts/wait_for_review.py) checks once per minute for
+ten minutes by default. For a longer active session, use
+`uv run --locked python .github/scripts/wait_for_review.py <pr> <full-head-sha> --minutes 120`.
+Use `--minutes 0` for one snapshot.
+
+A failed check can trigger investigation immediately. Only two successful Check jobs and
+a submitted Copilot review for that commit trigger INSPECT. The agent must then read the
+evidence and verify the current head. A new commit invalidates prior evidence and
+retains the revision counts.
+
+When the wait expires or a session ends, a developer with write access can mention
+`@copilot` on the PR and ask it to resume from the checkpoint. Automatic review requests
+alone do not restart a stopped agent. If the checkpoint is incomplete, reconcile it with
+the session history before continuing. Copilot-created PR workflows may also require a
+human to approve Actions runs.
 
 The built-in reviewer does not guarantee separate specification and standards reviews.
 Missing review coverage or unresolved findings require human attention.

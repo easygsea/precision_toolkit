@@ -18,6 +18,12 @@ Supporting files:
 - [`../actions/setup-workflow-tests/`](../actions/setup-workflow-tests/action.yml):
   composite action that sets up Nextflow, frees runner disk space, and loads the base
   Docker image from the Actions cache, building it on a miss.
+- The Orchestrator runs the [PR watcher](../scripts/wait_for_review.py) in an active
+  agent session. It checks both Check jobs and the Copilot review for the current PR
+  commit once a minute. After ten minutes by default, the agent saves a checkpoint and
+  asks a developer to resume the session. See
+  [Waiting for CI and review](../../docs/agent-assisted-development.md#waiting-for-ci-and-review)
+  for timeout options and how to resume.
 
 The end-to-end process these workflows support is described in
 [Agent-assisted development](../../docs/agent-assisted-development.md).
