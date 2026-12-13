@@ -374,7 +374,8 @@ src/check.sh
 Use `src/check.sh --quick` to skip the standalone tests. The full check warns when only
 PNG checksums differ outside the release image. Set `PT_STRICT_PLOTS=1` to treat those
 differences as failures. Each pytest step reports any skipped tests. The summary counts
-those tests together with explicitly skipped Nextflow lint checks.
+those tests together with every hook that pre-commit explicitly skips via `SKIP`. Hooks
+with no matching files do not count toward this total.
 
 Workflow integration tests require Java, Nextflow, and Apptainer (see
 [Dependencies](#dependencies)). Before running them, update the existing `container`

@@ -24,17 +24,24 @@ show_log() {
     tail -n "${TAIL_LINES}" "$1"
   fi
 }
-run_step() {
-  local name="$1"
-  shift
-  local log
+run_pre_commit() {
+  local name="pre-commit" log line status=0
   log="$(mktemp)"
   echo "==> ${name}"
-  if "$@" >"${log}" 2>&1; then
+  uv run --locked pre-commit run --all-files --color never >"${log}" 2>&1 || status=$?
+  local explicit_skip='^(.*[^.])\.+Skipped$'
+  while IFS= read -r line; do
+    if [[ "$line" =~ ${explicit_skip} ]]; then
+      skip_step "${BASH_REMATCH[1]}" "SKIP=${SKIP:-}"
+    fi
+  done <"${log}"
+  if [[ ${status} -eq 0 ]]; then
     [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]] && cat "${log}"
     echo "PASS ${name}"
   else
     show_log "${log}"
+    echo "--- failed hooks ---"
+    grep -E 'Failed$' "${log}"
     echo "FAIL ${name}"
     FAILED+=("${name}")
   fi
@@ -85,24 +92,7 @@ if ! have uv; then
   echo "uv is required: https://docs.astral.sh/uv/" >&2
   exit 1
 fi
-PRE_COMMIT_SKIP="${SKIP:-}"
-if [[ ",${PRE_COMMIT_SKIP}," == *",nextflow-lint,"* ]]; then
-  skip_step "nextflow-lint hook" "SKIP=nextflow-lint"
-fi
-run_pre_commit() {
-  local log status
-  log="$(mktemp)"
-  SKIP="${PRE_COMMIT_SKIP}" uv run --locked pre-commit run --all-files >"${log}" 2>&1
-  status=$?
-  cat "${log}"
-  if [[ ${status} -ne 0 ]]; then
-    echo "--- failed hooks ---"
-    grep -E 'Failed$' "${log}"
-  fi
-  rm -f "${log}"
-  return "${status}"
-}
-run_step "pre-commit" run_pre_commit
+run_pre_commit
 if [[ "${MODE}" == "quick" ]]; then
   run_pytest_step "unit tests" uv run --locked pytest tests/unit --no-cov -q --tb=short
 else

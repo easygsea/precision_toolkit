@@ -241,10 +241,15 @@ def test_code_examples_do_not_link_issues(example: str) -> None:
     assert result.returncode == 0, result.stdout
 
 
-def test_omitted_risk_cannot_lower_maximum() -> None:
+@pytest.mark.parametrize(
+    "heading", ["### Risk 2:", "### Risk @2:", "#### Risk 2:", "### **Risk 2:**"]
+)
+def test_omitted_risk_cannot_lower_maximum(heading: str) -> None:
     """Every numbered risk must contribute to the maximum."""
+    complete = GOOD_BODY.replace("### Risk 2:", heading.replace(HASH, "#"))
+    assert run_check(complete).returncode == 0
     body = "\n".join(
-        line for line in GOOD_BODY.splitlines() if not line.startswith("| 2 |")
+        line for line in complete.splitlines() if not line.startswith("| 2 |")
     )
     result = run_check(body.replace("Informal Functional Testing", "None"))
     assert result.returncode == 1

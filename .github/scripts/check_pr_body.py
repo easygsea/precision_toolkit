@@ -216,6 +216,14 @@ def check_risk_sections(text: str, rows: list[RiskRow]) -> list[str]:
     """Require a one-to-one match between described risks and summary rows."""
     headings: Counter[int] = Counter()
     described = set()
+    # Normalize numbered headings only. Keep nested detail headings such as
+    # "#### Scores" inside the risk they describe.
+    text = re.sub(
+        r"^ {0,3}#{3,6}[ \t]+[*_]*Risk[ \t]+[*_]*#?[ \t]*(\d+)\b",
+        r"### Risk \1",
+        text,
+        flags=re.MULTILINE | re.IGNORECASE,
+    )
     for block in re.split(r"^###[ \t]+", text, flags=re.MULTILINE)[1:]:
         title, _, detail = block.partition("\n")
         if match := re.match(r"Risk\s+(\d+)\b", title, re.IGNORECASE):

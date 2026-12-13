@@ -83,7 +83,9 @@ blockers in the PR Summary before waiting. With an authenticated GitHub CLI, the
 [read-only watcher](../.github/scripts/wait_for_review.py) checks once per minute for
 ten minutes by default. For a longer active session, use
 `uv run --locked python .github/scripts/wait_for_review.py <pr> <full-head-sha> --minutes 120`.
-Use `--minutes 0` for one snapshot.
+Use `--minutes 0` for one snapshot. For PRs with 100 or more reviews, the watcher also
+uses `gh api --paginate --slurp` to check reviews beyond the first page. Use a GitHub
+CLI version that supports both flags.
 
 A failed check can trigger investigation immediately. Only two successful Check jobs and
 a submitted Copilot review for that commit trigger INSPECT. The agent must then read the

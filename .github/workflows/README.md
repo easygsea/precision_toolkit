@@ -22,9 +22,11 @@ Supporting files:
   [PR watcher](../scripts/wait_for_review.py). The watcher checks both Check jobs and
   the Copilot review for the current PR commit immediately, then once a minute, and once
   more 30 seconds before the budget ends. When a job ran more than once, it waits for
-  every run to finish and uses the one that finished last. The default ten-minute budget
-  includes time spent waiting for GitHub CLI responses. If the budget expires, the agent
-  asks a developer to resume the session. See
+  every run to finish and uses the one that finished last. After both jobs pass, the
+  watcher fetches all pages if `gh pr view` returns 100 reviews. This lets it find the
+  latest Copilot review for the current head. All GitHub CLI calls in a poll share a
+  30-second limit. The default ten-minute budget includes GitHub CLI response time. If
+  the budget expires, the agent asks a developer to resume the session. See
   [Waiting for CI and review](../../docs/agent-assisted-development.md#waiting-for-ci-and-review)
   for timeout options and how to resume.
 
@@ -37,9 +39,11 @@ Two jobs run on every pull request and on pushes to `main`:
 
 - `lint-and-python-tests` installs Nextflow, then runs `src/check.sh`: pre-commit on all
   files (including the `nextflow-lint` hook), standalone, unit and CI safeguard tests.
-  Each suite reports skipped tests with a `SKIP` line and a warning annotation. PNG
-  checksum differences alone produce a warning because plots can render differently
-  outside the release image.
+  The summary counts skipped pytest cases and hooks explicitly skipped via `SKIP`. Hooks
+  with no matching files are excluded. Each affected suite and each explicitly skipped
+  hook produces a `SKIP` line for the warning annotations. PNG checksum differences
+  alone produce a warning because plots can render differently outside the release
+  image.
 - `workflow-tests` builds the base image (cached by the hash of `Dockerfile`,
   `pyproject.toml` and `uv.lock`) and the `apptainer.def` layer the same way Bamboo
   does. It runs the standalone tests inside that image, where a PNG checksum mismatch
@@ -68,9 +72,11 @@ Write the reference as plain text outside inline code, fenced blocks and indente
 blocks.
 
 Keep the blast radius on the same line as its label. Give each risk a unique number and
-use it once in a heading such as `### Risk 1:` and once in the summary table. Describe
-the risk and its controls below the heading in prose or a populated table. In the risk
-summary table, escape a literal pipe as `\|` to keep it inside a cell. For example,
+use it once in a heading such as `### Risk 1:` and once in the summary table. The
+checker also recognizes `### Risk #1:`, `### **Risk 1:**` and deeper headings such as
+`#### Risk 1:`. Each still needs a corresponding summary row. Describe the risk and its
+controls below the heading in prose or a populated table. In the risk summary table,
+escape a literal pipe as `\|` to keep it inside a cell. For example,
 `Informal Functional Testing: A \| B` fits in one revalidation cell.
 
 To check a draft saved as `BODY.md`, run

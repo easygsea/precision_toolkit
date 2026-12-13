@@ -3,7 +3,7 @@
 ## Version History
 
 ### v1.5.0 - 2026-12-12
-- Improvement: Add a PR Body workflow that checks pull request descriptions against the PR template, which now carries the team's summary, merge danger, and risk scoring format, and requires a closing reference outside code blocks.
+- Improvement: Add a PR Body workflow that checks the summary, merge danger, and risk scores. It requires a closing issue reference outside code blocks and a summary row for each numbered risk, including those with bold or nested headings.
 - Improvement: Add an agent-assisted development workflow. Branch name now accepts GitHub issue numbers as valid identifiers.
 - Improvement: Add basic skills under `.agents/skills`, owned by the code owners.
 - Improvement: Add Copilot pre-execution hooks that deny destructive Git operations.
@@ -14,11 +14,12 @@
 - Improvement: Remove the GitHub-to-Bitbucket handoff workflow; development, review, and merges now happen on GitHub. `copilot/<name>` branch names are accepted without a strict mode.
 - Improvement: Remove the scheduled GitHub Actions sync from Bitbucket to GitHub.
 - Improvement: Replace most agent instructions with checks: `AGENTS.md` shrinks to setup and `src/check.sh`, and the root `SKILL.md`, Copilot instructions, and the `pr`, `tdd`, and `release` skills are removed after a blinded ablation showed no benefit.
-- Improvement: Report skipped pytest cases in the `src/check.sh` summary and CI annotations.
+- Improvement: Report skipped pytest cases and explicitly skipped pre-commit hooks in the `src/check.sh` summary and CI annotations.
 - Improvement: Require a GitHub issue number as the only identifier in branch names and commit subjects; CDI (Jira) tickets are no longer accepted.
 - Improvement: Run the `nextflow-lint` hook in `src/check.sh` even when Nextflow is missing, so the check fails instead of skipping it; skip it on purpose with `SKIP=nextflow-lint`.
 - Improvement: Trim the orchestrator profile after a blinded scenario ablation: drop the stale-SHA wording, the PNG-checksum note, and the closing caveat, which showed no effect; keep the check-reading and revision-count rules, which did.
 - Improvement: Upgrade pysam to 0.24.1, fixing the container build of pysam 0.23.0 that broke with Cython 3.1 and later.
+- Improvement: Watch for Copilot reviews on the current PR commit even when the review history spans multiple pages.
 - Improvement: Wrap Markdown prose at 88 characters and auto-format Markdown with an `mdformat` pre-commit hook (CHANGELOG.md excluded).
 - Bugfix: Correct the `--include_all_data_csv` flag name in the variant benchmark manual.
 

@@ -23,6 +23,10 @@ shift 2
 case "$1" in
   pre-commit)
     printf '%s' "${SKIP:-}" > "$FAKE_LOG_DIR/pre-commit-skip"
+    echo 'Other hook........(no files to check)Skipped'
+    for hook in nextflow-lint ty ruff-check uv-audit; do
+      case ",${SKIP:-}," in *",$hook,"*) echo "$hook........Skipped" ;; esac
+    done
     exit "${FAKE_PRE_COMMIT_EXIT:-0}" ;;
   python) shift; exec "$FAKE_PYTHON" "$@" ;;
 esac
@@ -197,13 +201,21 @@ def test_usage_errors_stop_before_any_step(
 
 @pytest.mark.parametrize(
     ("skip", "skipped"),
-    [("nextflow-lint", True), ("ty,nextflow-lint", True), ("nextflow-lint-x", False)],
+    [
+        ("nextflow-lint", 1),
+        ("ty,nextflow-lint", 2),
+        ("nextflow-lint-x", 0),
+        ("ruff-check,uv-audit,ruff-check", 2),
+    ],
 )
-def test_only_an_explicit_nextflow_lint_skip_is_reported(
-    tmp_path: Path, skip: str, skipped: bool
+def test_explicit_hook_skips_are_reported(
+    tmp_path: Path, skip: str, skipped: int
 ) -> None:
     """SKIP naming the exact hook id is passed to pre-commit and reported as a skip."""
     result = run_check(tmp_path, "--quick", env={"SKIP": skip})
 
     assert (tmp_path / "pre-commit-skip").read_text() == skip
-    assert (f"Summary: 0 failed, 0 warned, {int(skipped)} skipped") in result.stdout
+    assert f"Summary: 0 failed, 0 warned, {skipped} skipped" in result.stdout
+    if skipped:
+        for hook in set(skip.split(",")):
+            assert f"SKIP {hook}" in result.stdout

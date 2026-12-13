@@ -8,9 +8,10 @@ import time
 JOBS = ("lint-and-python-tests", "workflow-tests")
 # The longest a single GitHub CLI request may take.
 REQUEST_SECONDS = 30
+REVIEW_PAGE_SIZE = 100
 
 
-def assess(pr: dict, sha: str) -> str:
+def assess(pr: dict, sha: str, *, paginate: bool = False) -> str:
     """Classify a single gh pr view snapshot for the expected commit."""
     if pr["state"] != "OPEN":
         return "BLOCKED"
@@ -38,6 +39,8 @@ def assess(pr: dict, sha: str) -> str:
     if {"FAILURE", "TIMED_OUT"}.intersection(results.values()):
         return "FINDINGS"
     if all(results.get(name) == "SUCCESS" for name in JOBS):
+        if paginate and len(pr["reviews"]) >= REVIEW_PAGE_SIZE:
+            return "FETCH_REVIEWS"
         for review in reversed(pr["reviews"]):
             if (review.get("author") or {}).get("login") in {
                 "copilot-pull-request-reviewer",
@@ -47,6 +50,27 @@ def assess(pr: dict, sha: str) -> str:
                     return "INSPECT"
                 break
     return "WAITING"
+
+
+def all_reviews(number: int, timeout: float) -> list[dict]:
+    """Read all reviews in chronological order, mapping REST to gh pr view fields."""
+    command = [
+        "gh",
+        "api",
+        "--paginate",
+        "--slurp",
+        f"repos/{{owner}}/{{repo}}/pulls/{number}/reviews?per_page={REVIEW_PAGE_SIZE}",
+    ]
+    pages = json.loads(subprocess.check_output(command, timeout=timeout))
+    return [
+        {
+            "author": review["user"],
+            "commit": {"oid": review["commit_id"]},
+            "state": review["state"],
+        }
+        for page in pages
+        for review in page
+    ]
 
 
 def wait(number: int, sha: str, minutes: int) -> str:
@@ -72,17 +96,25 @@ def wait(number: int, sha: str, minutes: int) -> str:
         delay = start + offset - time.monotonic()
         if delay > 0:
             time.sleep(delay)
-        remaining = deadline - time.monotonic()
+        now = time.monotonic()
+        remaining = deadline - now
         if minutes and remaining <= 0:
             break
         timeout = min(REQUEST_SECONDS, remaining) if minutes else REQUEST_SECONDS
         try:
-            raw = subprocess.check_output(command, timeout=timeout)
+            pr = json.loads(subprocess.check_output(command, timeout=timeout))
+            status = assess(pr, sha, paginate=True)
+            if status == "FETCH_REVIEWS":
+                # Share the poll's timeout across both CLI calls, even for --minutes 0.
+                remaining = now + timeout - time.monotonic()
+                if remaining <= 0:
+                    return "WAITING"
+                pr["reviews"] = all_reviews(number, remaining)
+                status = assess(pr, sha)
         except subprocess.TimeoutExpired:
             if minutes and time.monotonic() >= deadline:
                 return "WAITING"
             raise
-        status = assess(json.loads(raw), sha)
         if status != "WAITING" or not minutes:
             return status
     return "WAITING"

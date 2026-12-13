@@ -73,6 +73,41 @@ def test_wait(responses: list[str], expected: str) -> None:
         assert sleep.call_count == len(responses) - 1
 
 
+@pytest.mark.parametrize(
+    ("commit", "state", "expected"),
+    [
+        (SHA, "COMMENTED", "INSPECT"),
+        ("old", "COMMENTED", "WAITING"),
+        (SHA, "DISMISSED", "WAITING"),
+    ],
+)
+def test_review_after_first_page(commit: str, state: str, expected: str) -> None:
+    """A later review supersedes earlier evidence only on its own head."""
+    pr = json.loads(snapshot(review="old"))
+    pr["reviews"] *= 100
+    review = {
+        "user": {"login": "copilot-pull-request-reviewer[bot]"},
+        "commit_id": commit,
+        "state": state,
+    }
+    first = [dict(review, commit_id="old")] * 100
+    if state == "DISMISSED":
+        pr["reviews"][0] = json.loads(snapshot())["reviews"][0]
+        first[0] = dict(review, state="COMMENTED")
+    with (
+        patch("time.monotonic", side_effect=[0, 0, 0, 12]),
+        patch(
+            "subprocess.check_output",
+            side_effect=[json.dumps(pr), json.dumps([first, [review]])],
+        ) as read,
+    ):
+        assert WATCH["wait"](8, SHA, minutes=0) == expected
+    assert read.call_args.kwargs["timeout"] == 18
+    command = read.call_args.args[0]
+    assert "--paginate" in command and "--slurp" in command
+    assert any("/pulls/8/reviews" in arg for arg in command)
+
+
 def test_request_time_counts_against_budget() -> None:
     """Slow requests shorten the next sleep, and the last poll ends by the deadline."""
     now = 0.0
