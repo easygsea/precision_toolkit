@@ -16,14 +16,17 @@ finds each `git` in command position: first on its command, after a wrapper such
 `sudo`, `env` or `xargs`, by a full path, or inside `sh -c` and `eval`, also after shell
 options such as `bash -o pipefail -c`, with global options such as `-C` and `-c`. A
 quoted separator, as in `git commit -m 'a; b' --no-verify`, does not split the command,
-and an argument such as the `git` in `echo git push` is not a Git call. A here-document
-body is data, so `cat <<'EOF'` or `git commit -F - <<'EOF'` may contain the text
-`git push`, unless a shell reads it, as in `bash <<'EOF'`, when its lines are checked as
-commands. The same holds for a here-string, as in `bash <<< 'git push'`, and for the
-literal text that `echo`, `printf` or a here-document pipes into a shell, as in
-`printf 'git push\n' | bash`. When the hook cannot find the end of a here-document, as
-with the `<<` in `let x=1<<2`, it checks every line as commands instead. Git accepts any
-unambiguous prefix of a long option, so the hook reads `--har` as `--hard` and
+and an argument such as the `git` in `echo git push` is not a Git call. The hook
+recognizes redirections even without a space before the operator, so it blocks both
+`git reset --hard>/dev/null` and `git>/dev/null push`.
+
+A here-document body is data, so `cat <<'EOF'` or `git commit -F - <<'EOF'` may contain
+the text `git push`. If a shell reads the body, as in `bash <<'EOF'`, the hook checks
+its lines as commands. The same holds for a here-string, as in `bash <<< 'git push'`,
+and for the literal text that `echo`, `printf` or a here-document pipes into a shell, as
+in `printf 'git push\n' | bash`. When the hook cannot find the end of a here-document,
+as with the `<<` in `let x=1<<2`, it checks every line as commands instead. Git accepts
+any unambiguous prefix of a long option, so the hook reads `--har` as `--hard` and
 `--no-verif` as `--no-verify`. A Git alias already defined in the configuration is
 checked as the command it runs. It blocks these operations:
 
@@ -116,11 +119,14 @@ counts as `.github/workflows`. After a `cd` to a directory it cannot work out, s
 `cd "$DIR"`, every later command on a line that names a protected path or one of those
 directories is treated as naming a protected path.
 
-PowerShell reads `\` as `/`. Because the hook has no list of destructive cmdlets, once a
-PowerShell command line names a protected path or one of those directories, every
-command in it, piped ones included, must be a read (`Get-Content`, `Get-ChildItem`,
-`Select-String`, `git diff` and similar) or run a protected script. Like the Git safety
-hook, this is a guardrail: paths reached through variables or other run-time expansion
-are not detected. A malformed payload or a missing `python3` is denied.
+The hook treats `\` as `/` in file-editing tools and PowerShell commands. For example,
+it denies an `Edit` or `Write` request for `C:\repo\.github\workflows\check.yml`.
+
+Because the hook has no list of destructive cmdlets, once a PowerShell command line
+names a protected path or one of those directories, every command in it, piped ones
+included, must be a read (`Get-Content`, `Get-ChildItem`, `Select-String`, `git diff`
+and similar) or run a protected script. Like the Git safety hook, this is a guardrail:
+paths reached through variables or other run-time expansion are not detected. A
+malformed payload or a missing `python3` is denied.
 [`tests/ci/test_protect_ci_hook.py`](../../tests/ci/test_protect_ci_hook.py) covers the
 policy.

@@ -32,8 +32,8 @@ SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 # that may end a cluster such as "-euo pipefail".
 SHELL_VALUE_OPTIONS = {"--rcfile", "--init-file"}
 SHELL_VALUE_LETTERS = "oO"
-REDIRECT_WITH_TARGET = re.compile(r"^(?:>|>>|<|<<|<<<|[0-9]>|[0-9]>>|[0-9]<)$")
-REDIRECT = re.compile(r"^[0-9]?[<>]")
+REDIRECT_WITH_TARGET = re.compile(r"^[0-9]*(?:>|>>|>\||>&|<|<<|<<<)$")
+REDIRECT = re.compile(r"^[0-9]*[<>]")
 HERE_STRING = re.compile(r"^[0-9]?<<<")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # Characters after which an unquoted "#" starts a comment.
@@ -347,11 +347,16 @@ class _Splitter:
                         self.cur.append(" ")
                     self.cur.append(operator)
                     i += len(operator) - 1
-            elif ch == ">":
+            elif ch in "<>":
+                # shlex needs a boundary before an attached redirect. Keep a
+                # standalone file descriptor with its operator (e.g. 2>log).
+                if self.cur and not boundary and not self.cur[-1].isdigit():
+                    self.cur.append(" ")
                 start = i
-                i, writes_file = _redirect_writes(s, i)
+                if ch == ">":
+                    i, writes_file = _redirect_writes(s, i)
+                    self.writes = self.writes or writes_file
                 self.cur.append(s[start : i + 1])
-                self.writes = self.writes or writes_file
             else:
                 self.cur.append(ch)
             if not self.quote and ch in COMMENT_AFTER:

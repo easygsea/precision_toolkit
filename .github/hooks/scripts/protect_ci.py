@@ -521,7 +521,7 @@ def main() -> None:
     target = str(target)
     tool = tool_name(payload)
     checker = Checker(tool)
-    if checker.powershell:
+    if tool not in ("bash", "Bash"):
         target = target.replace("\\", "/")
     target = normalize(target)
     if tool in ("bash", "Bash"):

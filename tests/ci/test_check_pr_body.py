@@ -67,6 +67,22 @@ def test_complete_body_passes() -> None:
     assert result.returncode == 0, result.stdout
 
 
+def test_optional_outer_pipes_preserve_risk_rows() -> None:
+    """The highest risk still counts when the last row omits its outer pipes."""
+    body = GOOD_BODY.replace("| 2 | 3 |", "2 | 3 |").replace(
+        "Informal Functional Testing: utility outputs |", "Full validation"
+    )
+    result = run_check(body.replace("Informal Functional Testing", "None"))
+    assert result.returncode == 1
+    assert "maximum revalidation is Full validation, not None" in result.stdout
+    assert (
+        run_check(
+            body.replace("Informal Functional Testing", "Full validation")
+        ).returncode
+        == 0
+    )
+
+
 def test_unfilled_template_fails() -> None:
     """The template as GitHub pre-fills it is not a finished description."""
     result = run_check(TEMPLATE.read_text(encoding="utf-8"))

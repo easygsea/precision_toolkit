@@ -35,6 +35,7 @@ CASE_VARIANTS = [
 ]
 
 UNPROTECTED = [
+    r"C:\repo\docs\README.md",
     "src/precision_toolkit/__init__.py",
     "docs/README.md",
     "README.md",
@@ -319,6 +320,13 @@ def test_edits_to_case_variants_of_protected_paths_are_denied(path: str) -> None
 def test_edits_elsewhere_are_allowed(path: str) -> None:
     """Let edits outside the protected paths through."""
     assert_allowed(run_hook(edit_payload(path)))
+
+
+@pytest.mark.parametrize("tool", ["Edit", "Write"])
+def test_windows_file_paths_are_protected(tool: str) -> None:
+    """File tools may supply Windows paths independently of the active shell."""
+    args = {"file_path": r"C:\repo\.github\workflows\check.yml"}
+    assert_denied(run_hook(json.dumps({"tool_name": tool, "tool_input": args})))
 
 
 @pytest.mark.parametrize("path", EQUIVALENT_SPELLINGS)

@@ -33,6 +33,11 @@ BLOCKED = [
     "git \\\n  push origin main",
     "git reset \\\n--hard",
     "git reset --hard",
+    "git reset --hard>/dev/null",
+    "git push>>'push log'",
+    "git reset --hard</dev/null",
+    "git>/dev/null push",
+    "git 2> errors push",
     "git reset HEAD~1 --hard",
     "git clean -f",
     "git clean -fd",
@@ -161,6 +166,9 @@ BLOCKED = [
 ]
 
 ALLOWED = [
+    "git status>/dev/null",
+    "git reset '--hard>notes'",
+    r"git reset --hard\>notes",
     "git status\t# then git push",
     "echo '#'; git status",
     "echo \\#; git status",

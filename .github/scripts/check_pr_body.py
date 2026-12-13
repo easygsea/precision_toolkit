@@ -29,7 +29,6 @@ REVALIDATION_LEVELS = (
 RISK_LEVELS = ((20, "High Risk"), (8, "Medium Risk"), (2, "Low Risk"))
 AXIS_RANGE = range(1, 5)
 RISK_COLUMNS = 6
-ROW = re.compile(r"^\|(.*)\|$")
 SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 SCORE_CELL = re.compile(r"^(\d+)\s*\(([^)]+)\)$")
 CLOSING_LINK = re.compile(
@@ -78,21 +77,19 @@ def table_rows(text: str) -> list[list[str]]:
 
     A table's header is the row just above its separator row; both are skipped.
     """
-    lines = [line.strip() for line in text.splitlines()]
     rows = []
-    for index, line in enumerate(lines):
-        match = ROW.match(line)
-        if not match:
+    in_table = False
+    for line in text.splitlines():
+        if "|" not in line:
+            in_table = False
             continue
-        cells = [c.strip() for c in match.group(1).split("|")]
+        content = line.strip().removeprefix("|").removesuffix("|")
+        cells = [c.strip() for c in content.split("|")]
         if all(SEPARATOR_CELL.match(c) for c in cells):
+            in_table = True
             continue
-        following = ROW.match(lines[index + 1]) if index + 1 < len(lines) else None
-        if following and all(
-            SEPARATOR_CELL.match(c.strip()) for c in following.group(1).split("|")
-        ):
-            continue
-        rows.append(cells)
+        if in_table:
+            rows.append(cells)
     return rows
 
 

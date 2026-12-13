@@ -400,14 +400,9 @@ def runs_stdin(words: list[str]) -> bool:
     return at < len(words) and unwrap(words[at:]) is None
 
 
-def printed_text(words: list[str]) -> list[str]:
-    r"""Return text a command may print from its arguments, as echo and printf do.
-
-    Gives the arguments joined and one by one, with escapes such as "\n" decoded, and
-    for printf its format with "%s" and "%b" replaced by the arguments after it.
-    """
-    at = command_index(words)
-    args, i = [], at + 1
+def without_redirects(words: list[str]) -> list[str]:
+    """Skip redirections and their targets even between command arguments."""
+    args, i = [], 0
     while i < len(words):
         if REDIRECT_WITH_TARGET.match(words[i]):
             i += 2
@@ -415,6 +410,17 @@ def printed_text(words: list[str]) -> list[str]:
         if not REDIRECT.match(words[i]):
             args.append(words[i])
         i += 1
+    return args
+
+
+def printed_text(words: list[str]) -> list[str]:
+    r"""Return text a command may print from its arguments, as echo and printf do.
+
+    Gives the arguments joined and one by one, with escapes such as "\n" decoded, and
+    for printf its format with "%s" and "%b" replaced by the arguments after it.
+    """
+    at = command_index(words)
+    args = without_redirects(words[at + 1 :])
     texts = [" ".join(args), *args]
     if at < len(words) and basename(words[at]) == "printf" and args:
         values = iter(args[1:])
@@ -434,6 +440,11 @@ def check_command(line: str) -> None:
         words = words_of(command.text)
         if words:
             check_words(words)
+            # Keep the original check too: quoted arguments can look like
+            # redirections once shlex removes their quotes.
+            argv = without_redirects(words)
+            if argv != words:
+                check_words(argv)
         stdin = here_strings(words) + ([command.heredoc] if command.heredoc else [])
         if words and runs_stdin(words):
             for text in stdin + upstream:
