@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-sif=${1:?usage: $0 PATH_TO_SIF [pytest args...]}
+sif=${1:?usage: $0 PATH_TO_SIF [pytest args...]; build one with src/test_image.sh}
 shift
 die() {
   echo "$1" >&2

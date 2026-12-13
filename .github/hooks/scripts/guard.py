@@ -10,14 +10,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# python3 -I leaves the script's directory off the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import block_dangerous_git
 import protect_ci
-from shell_words import deny, read_payload, tool_name
+from shell_words import deny, read_payload, split_commands, tool_name
 
 SHELL_TOOLS = {"bash", "Bash", "powershell"}
+EDIT_TOOLS = {"edit", "create", "Edit", "Write", "MultiEdit", ""}
+READ_TOOLS = {"view", "Read", "Grep", "Glob", "LS"}
 
 
 def main() -> None:
@@ -29,9 +30,13 @@ def main() -> None:
     except (ValueError, TypeError, KeyError, AttributeError):
         deny("BLOCKED: agent hook received an invalid payload.")
     tool = tool_name(payload)
+    if tool in READ_TOOLS:
+        return
     cwd = protect_ci.start_directory(str(payload.get("cwd") or ""))
     if tool not in SHELL_TOOLS:
         paths = [args[key] for key in ("path", "file_path", "filePath") if key in args]
+        if not paths and tool not in EDIT_TOOLS:
+            return
         if len(paths) != 1 or not isinstance(paths[0], str) or not paths[0].strip():
             deny("BLOCKED: agent hook requires a single valid edit path.")
         protect_ci.check_edit(paths[0], cwd)
@@ -39,19 +44,20 @@ def main() -> None:
     command = args.get("command")
     if not isinstance(command, str):
         deny("BLOCKED: agent hook requires a shell command.")
-    # PowerShell separates paths with backslashes and escapes with backticks.
     if tool == "powershell":
         command = command.replace("\\", "/").replace("`", "")
+    commands = split_commands(command)
     try:
-        block_dangerous_git.check_line(command)
+        for cmd in commands:
+            block_dangerous_git.check_words(cmd.words)
     except block_dangerous_git.Blocked as blocked:
         reason = f"'{command}' {blocked}. The user has prevented you from doing this."
         deny(f"BLOCKED: {reason}")
-    protect_ci.Checker(cwd).check_line(command)
+    protect_ci.check_commands(commands, cwd)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except Exception:  # noqa: BLE001 - any failure must deny, never allow
+    except Exception:
         deny("BLOCKED: agent hook could not evaluate this request.")

@@ -11,10 +11,7 @@ import re
 
 from shell_words import basename, nested_command, split_commands, unwrap
 
-# Global options of git that take the next word as their value.
 GIT_VALUE_OPTIONS = {"-C", "--git-dir", "--work-tree", "--namespace", "--attr-source"}
-# Configuration that can replace or disable Git hooks, define an alias that runs any
-# command under another name, or let git clean delete files without -f.
 GUARDED_CONFIG = re.compile(
     r"core\.hookspath|include\.path|includeif\..*\.path|alias\..*|clean\.requireforce",
     re.IGNORECASE,
@@ -22,14 +19,13 @@ GUARDED_CONFIG = re.compile(
 CONFIG_ENV = re.compile(r"^GIT_CONFIG_(PARAMETERS|KEY_[0-9]+)=")
 CONFIG_READS = {"--get", "--get-all", "--get-regexp", "-l", "--list"}
 SKIP_ENV = re.compile(r"^(SKIP|PRE_COMMIT_ALLOW_NO_CONFIG)=\S")
-# The skip README.md documents for src/check.sh when Nextflow is not installed.
 DOCUMENTED_SKIP = "SKIP=nextflow-lint"
 EXPORTERS = {"export", "declare", "typeset", "setenv"}
-# Git subcommands that write to a remote, and those that do given an action word.
 PUSHES = {"push", "send-pack", "http-push"}
 PUSHES_WITH = {"subtree": "push", "lfs": "push", "svn": "dcommit", "p4": "submit"}
 PRE_COMMIT = {"pre-commit", "pre-commit.exe"}
 PYTHON = re.compile(r"python[0-9.]*(\.exe)?")
+SCRIPT_SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 
 
 class Blocked(Exception):
@@ -90,20 +86,16 @@ def check_git(args: list[str]) -> None:
             raise Blocked("changes Git hooks, alias or clean configuration")
 
     delete = force = hard = all_paths = False
-    skip_next = False
-    for token in rest:
-        if skip_next:
-            skip_next = False
-            continue
+    tokens = iter(rest)
+    for token in tokens:
         if is_option(token, "--no-verify"):
             raise Blocked("skips Git hooks with --no-verify")
         if sub == "commit" and short_flag(token, "n", "mFCctuS"):
             raise Blocked("skips Git hooks with -n")
-        # A commit message is data, even one that reads "--no-verify".
-        if token in ("-m", "-F") and sub not in ("restore", "checkout"):
-            skip_next = True
-        elif is_option(token, "--message") or is_option(token, "--file"):
-            skip_next = "=" not in token
+        short = token in ("-m", "-F") and sub not in ("restore", "checkout")
+        long = is_option(token, "--message") or is_option(token, "--file")
+        if short or (long and "=" not in token):
+            next(tokens, None)
         delete = delete or is_option(token, "--delete") or short_flag(token, "d")
         force = force or short_flag(token, "f") or is_option(token, "--force")
         force = force or is_option(token, "--discard-changes")
@@ -133,10 +125,21 @@ def check_git(args: list[str]) -> None:
         "symbolic-ref": (delete, "deletes a symbolic ref"),
         "reflog": (rest[:1] in (["expire"], ["delete"]), "deletes reflog entries"),
         "worktree": (rest[:1] == ["remove"] and force, "discards a worktree's changes"),
-    }  # fmt: skip
+    }
     blocked, reason = rules.get(sub, (False, ""))
     if blocked:
         raise Blocked(reason)
+
+
+def runs_check(cmd: list[str]) -> bool:
+    """Return whether a command runs src/check.sh, directly or through a shell."""
+    words = iter(cmd)
+    script = next(words, "")
+    if basename(script) in SCRIPT_SHELLS:
+        script = next((w for w in words if not re.fullmatch(r"-[euxv]+", w)), "")
+        if script == "--":
+            script = next(words, "")
+    return basename(script) == "check.sh"
 
 
 def check_words(words: list[str]) -> None:
@@ -144,31 +147,24 @@ def check_words(words: list[str]) -> None:
     cmd = unwrap(words)
     exported = bool(cmd) and basename(cmd[0]) in EXPORTERS
     assignments = words if exported else words[: len(words) - len(cmd)]
-    runs_check = bool(cmd) and basename(cmd[0]) == "check.sh"
     for word in assignments:
         if CONFIG_ENV.match(word) and GUARDED_CONFIG.search(word):
             raise Blocked("overrides Git hooks, alias or clean configuration")
-        if SKIP_ENV.match(word) and not (runs_check and word == DOCUMENTED_SKIP):
+        if SKIP_ENV.match(word) and not (word == DOCUMENTED_SKIP and runs_check(cmd)):
             raise Blocked(f"skips pre-commit hooks with {word.split('=')[0]}")
     if not cmd:
         return
     name = basename(cmd[0]).lower()
     if cmd[1:2] == ["="]:
-        # A PowerShell assignment, "$x = git ...", runs the command after "=".
         check_words(cmd[2:])
     elif "$" in name:
         raise Blocked("runs a command whose name is built when the line runs")
     elif name in ("git", "git.exe"):
         check_git(cmd[1:])
     elif (nested := nested_command(cmd)) is not None:
-        check_line(nested)
+        for command in split_commands(nested):
+            check_words(command.words)
     elif name in PRE_COMMIT or (PYTHON.fullmatch(name) and "pre_commit" in cmd):
         args = cmd[cmd.index("pre_commit") + 1 :] if "pre_commit" in cmd else cmd[1:]
         if [arg for arg in args if not arg.startswith("-")][:1] == ["uninstall"]:
             raise Blocked("removes the Git hooks with pre-commit uninstall")
-
-
-def check_line(line: str) -> None:
-    """Check every simple command of a shell line."""
-    for command in split_commands(line):
-        check_words(command.words)

@@ -17,33 +17,43 @@ from dataclasses import dataclass, field
 from typing import Any, NoReturn
 
 OPERATORS = ";&|()<>\n"
-# Left where a command substitution was taken out; the "$" marks it as an expansion.
 SUBSTITUTION = "$SUB"
-HEREDOC = re.compile(r"<<(?!<)(-?)[ \t]*(['\"]?)([A-Za-z0-9_.-]+)\2")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)[ \t]*(['\"]?)([A-Za-z0-9_.-]+)\2")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "pwsh", "powershell"}
-# Wrappers that run the command after their options, with the options that take a
-# value; timeout also takes a duration before the command.
 WRAPPERS = {
     "sudo": {"-u", "-g", "-C", "-D", "-p", "-r", "-t", "-U", "-T", "-R"},
     "doas": {"-u", "-C"},
     "env": {"-u", "-C", "--unset", "--chdir"},
-    "command": set(), "exec": {"-a"}, "nohup": set(), "time": set(),
-    "nice": {"-n"}, "timeout": {"-s", "-k", "--signal", "--kill-after"},
-    "stdbuf": {"-i", "-o", "-e"}, "setsid": set(), "caffeinate": {"-t", "-w"},
+    "command": set(),
+    "exec": {"-a"},
+    "nohup": set(),
+    "time": set(),
+    "nice": {"-n"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "stdbuf": {"-i", "-o", "-e"},
+    "setsid": set(),
+    "caffeinate": {"-t", "-w"},
     "xargs": {"-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s"},
     "parallel": {"-j", "-S", "--jobs"},
-    "uvx": {"--from", "--with", "-p", "--python"}, "watch": {"-n", "-d"},
-}  # fmt: skip
-# Reserved words that may come before the command word.
+    "uvx": {"--from", "--with", "-p", "--python"},
+    "watch": {"-n", "-d"},
+}
 RESERVED = ("!", "{", "if", "then", "do", "else", "elif", "while", "until", "coproc")
 WRAPPERS.update({word: set() for word in RESERVED})
-# "uv run" runs the command after its options.
 WRAPPERS["uv"] = set()
 WRAPPERS["run"] = {
-    "--with", "--group", "--only-group", "--extra", "--package", "-p", "--python",
-    "--directory", "--project", "--env-file",
-}  # fmt: skip
+    "--with",
+    "--group",
+    "--only-group",
+    "--extra",
+    "--package",
+    "-p",
+    "--python",
+    "--directory",
+    "--project",
+    "--env-file",
+}
 
 
 @dataclass
@@ -52,6 +62,8 @@ class Command:
 
     words: list[str] = field(default_factory=list)
     writes: list[str] = field(default_factory=list)
+    piped: bool = False
+    redirected_input: bool = False
 
 
 def basename(word: str) -> str:
@@ -161,6 +173,7 @@ def split_commands(line: str) -> list[Command]:
         if not token or set(token) - set(OPERATORS):
             current.words.append(token)
         elif "<" in token or ">" in token:
+            current.redirected_input |= "<" in token
             target = tokens[i + 1] if i + 1 < len(tokens) else ""
             if current.words and current.words[-1].isdigit():
                 current.words.pop()
@@ -170,7 +183,7 @@ def split_commands(line: str) -> list[Command]:
             i += 1
         elif current.words or current.writes:
             commands.append(current)
-            current = Command()
+            current = Command(piped=token.strip() in ("|", "|&"))
         i += 1
     if current.words or current.writes:
         commands.append(current)

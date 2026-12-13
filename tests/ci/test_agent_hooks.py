@@ -68,6 +68,10 @@ GIT_BLOCKED = [
     "GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x",
     "SKIP=semgrep git commit -m x",
     "export SKIP=nextflow-lint; src/check.sh",
+    "SKIP=nextflow-lint bash -c 'git commit -m x' src/check.sh",
+    "SKIP=nextflow-lint bash -o pipefail src/check.sh",
+    "SKIP=nextflow-lint bash other.sh src/check.sh",
+    "SKIP=nextflow-lint bash -s src/check.sh",
     "pre-commit uninstall",
     "uv run python -m pre_commit uninstall",
     "$(echo git) push",
@@ -101,6 +105,10 @@ GIT_ALLOWED = [
     "git rebase -i HEAD~3",
     "git worktree remove ../wt",
     "SKIP=nextflow-lint src/check.sh",
+    "SKIP=nextflow-lint bash src/check.sh",
+    "SKIP=nextflow-lint bash src/check.sh --quick",
+    "SKIP=nextflow-lint bash -eu -- src/check.sh --quick",
+    "SKIP=nextflow-lint uv run bash ./src/check.sh 2>&1 | tail",
     "pre-commit install && uv run pre-commit run --all-files",
     '"$VIRTUAL_ENV/bin/python" -m pytest',
     'echo "$(date) git push"',
@@ -159,6 +167,30 @@ CI_DENIED = [
     "eval 'cd src' && rm check.sh",
     "ls -d .github/* | xargs rm -rf",
     "X=rm; $X -rf .github",
+    "sort -o .github/workflows/check.yml .github/workflows/check.yml",
+    "sort -uo AGENTS.md AGENTS.md",
+    "sort -oAGENTS.md README.md",
+    "sort -uosrc/check.sh README.md",
+    "cd src && sort -ocheck.sh ../README.md",
+    "sort --output=src/check.sh x",
+    "uniq x .github/workflows/check.yml",
+    "tree -o AGENTS.md",
+    "grep -rl foo . | xargs sed -i s/foo/bar/g",
+    "git ls-files | xargs sed -i s/a/b/",
+    "find . -name '*.yml' | xargs rm",
+    "cat README.md | xargs rm",
+    "grep foo README.md | xargs rm",
+    "grep -rl README.md | xargs rm",
+    "echo $FILES | xargs rm",
+    "cat README.md | sort | xargs rm",
+    "echo build/a.txt; cat README.md | parallel rm",
+    "cat README.md |& xargs rm",
+    "echo build/a.txt | xargs rm < README.md",
+    "echo build/a.txt | xargs -a README.md rm",
+    "cat README.md | xargs echo | xargs rm",
+    "cat <<< x\nrm -rf .github/workflows\nx",
+    "git --namespace x rm -r .github",
+    "git --attr-source HEAD rm -r .github",
 ]
 
 CI_ALLOWED = [
@@ -189,6 +221,20 @@ CI_ALLOWED = [
     "git apply /tmp/p.diff",
     "git apply --check /tmp/p.diff",
     "patch --dry-run -p1 < /tmp/p.diff",
+    "sort src/check.sh | uniq -c",
+    "uniq AGENTS.md",
+    "uniq -f 1 AGENTS.md",
+    "sort -obuild/result.txt README.md",
+    "tree .github",
+    "grep -rl foo src/precision_toolkit | xargs sed -i s/foo/bar/g",
+    "echo build/a.txt | xargs rm",
+    "git status; echo build/a.txt | xargs rm",
+    "mkdir build/parallel",
+    "cat AGENTS.md && echo build/a.txt | xargs rm",
+    "git status || echo build/a.txt | xargs rm",
+    "git status\necho build/a.txt | xargs rm",
+    "echo build/a.txt |\n xargs rm",
+    "cat <<< x\necho ok",
 ]
 
 POWERSHELL_DENIED = [
@@ -338,6 +384,25 @@ def test_links_to_the_checkout_and_home_are_protected(
     (tmp_path / "link").symlink_to(REPO_ROOT, target_is_directory=True)
     command = command.replace("LINK", str(tmp_path / "link"))
     denied(run_hook(claude("Bash", command=command)))
+
+
+@pytest.mark.parametrize(
+    ("tool", "args", "blocked"),
+    [
+        ("view", {"path": ".github/workflows/check.yml"}, False),
+        ("Read", {"file_path": "AGENTS.md"}, False),
+        ("Grep", {"pattern": "push", "path": ".github"}, False),
+        ("glob", {"pattern": "**/*.yml"}, False),
+        ("web_fetch", {"url": "https://example.com"}, False),
+        ("str_replace_editor", {"path": "src/check.sh"}, True),
+        ("create", {}, True),
+    ],
+)
+def test_non_edit_tools_are_checked_only_by_path(
+    tool: str, args: dict, blocked: bool
+) -> None:
+    """Allow reads and tools without a path, even if a client ignores the matcher."""
+    expect(run_hook(copilot(tool, **args)), blocked)
 
 
 @pytest.mark.parametrize(

@@ -18,14 +18,16 @@ from check_summary import annotation
 
 SECTIONS = ("Issue", "Summary", "Merge Danger", "Risk Assessment")
 REVALIDATION_LEVELS = (
-    "None", "Informal Functional Testing", "Formal Functional Testing",
-    "CMS validation", "Full validation",
-)  # fmt: skip
+    "None",
+    "Informal Functional Testing",
+    "Formal Functional Testing",
+    "CMS validation",
+    "Full validation",
+)
 LEVELS = ", ".join(REVALIDATION_LEVELS)
 RISK_LEVELS = ((20, "High Risk"), (8, "Medium Risk"), (2, "Low Risk"))
 AXIS_RANGE = range(1, 5)
 COLUMNS = ("severity", "probability", "detectability", "risk level", "revalidation")
-# Blockquote, list and task markers that may start a line.
 MARKERS = (
     r"^(?: {0,3}>[ \t]?"
     r"|[ \t]*(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]+\[[ xX]\])?(?:[ \t]+|$))*"
@@ -76,7 +78,6 @@ def table_cells(line: str) -> list[str]:
     """Split on unescaped pipes, allowing optional outer delimiters."""
     line = line.strip().removeprefix("|")
     cells, start = [], 0
-    # Consume escape pairs first so only an odd backslash count escapes a pipe.
     for match in re.finditer(r"\\.|\|", line):
         if match[0] == "|":
             cells.append(line[start : match.start()].strip())

@@ -35,7 +35,7 @@ repos:
         pass_filenames: false
         stages: [commit-msg]
       - id: uv-audit
-        name: uv audit (fail on known vulnerabilities)
+        name: uv audit
         entry: .pre-commit/uv_audit.sh
         language: script
         pass_filenames: false
@@ -100,7 +100,7 @@ repos:
         stages: [commit-msg]
       - id: semgrep
         args: ["--config", ".semgrep", "--error", "--quiet"]
-        files: "^src/|^tests/"
+        files: '^(src/|tests/|\.github/.*\.py$)'
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.11.0.1-1

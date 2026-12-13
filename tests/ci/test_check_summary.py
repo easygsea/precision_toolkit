@@ -160,5 +160,5 @@ def test_check_workflow_publishes_summaries_even_on_failure() -> None:
     )
     assert jobs["suite"]["strategy"]["fail-fast"] is False
     gate = jobs["workflow-tests"]
-    assert gate["if"] == "always()"
+    assert gate["if"] == "${{ !cancelled() }}"
     assert set(gate["needs"]) == {"image", "suite"}

@@ -104,7 +104,7 @@ jobs:
         with: {name: "workflow-test-results-${{ strategy.job-index }}", path: "${{ runner.temp }}/results.xml", if-no-files-found: error, overwrite: true}
   workflow-tests:
     needs: [image, suite]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ needs.image.result }}" = success && test "${{ needs.suite.result }}" = success

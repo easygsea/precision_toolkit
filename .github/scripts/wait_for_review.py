@@ -7,13 +7,10 @@ import subprocess
 import time
 
 JOBS = ("lint-and-python-tests", "workflow-tests")
-# The longest a single GitHub CLI request may take.
 REQUEST_SECONDS = 30
 REVIEW_PAGE_SIZE = 100
-# Consecutive failed GitHub CLI polls after which the wait stops as BLOCKED.
 MAX_FAILED_POLLS = 3
 REVIEWERS = {"copilot-pull-request-reviewer", "copilot-pull-request-reviewer[bot]"}
-# Errors that end the wait as BLOCKED: GitHub CLI failures and unexpected JSON.
 FAILURES = (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError)
 
 
@@ -42,11 +39,9 @@ def assess(pr: dict, sha: str, *, paginate: bool = False) -> str:
     if not runs or len(active) > 1:
         return "WAITING"
 
-    # Manual runs have distinct IDs. A retry of a failed job keeps its run ID.
     def completed(job: dict) -> str:
         return job.get("completedAt") or ""
 
-    # A sole active run can already have a failed job worth investigating.
     newest = max(runs, key=lambda key: (max(map(completed, runs[key])), key))
     last = active[0] if active else newest
     results = {
@@ -129,7 +124,6 @@ def wait(number: int, sha: str, minutes: int) -> str:
             pr = json.loads(subprocess.check_output(command, timeout=timeout))
             status = assess(pr, sha, paginate=True)
             if status == "FETCH_REVIEWS":
-                # Share the poll's timeout across both CLI calls, even for --minutes 0.
                 remaining = now + timeout - time.monotonic()
                 if remaining <= 0:
                     return "WAITING"

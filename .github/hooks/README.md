@@ -13,10 +13,10 @@ two policies:
   `stash clear`/`drop`, `filter-branch`, `update-ref`, `reflog expire`/`delete`,
   `worktree remove -f`, `--no-verify` and `commit -n`, `SKIP=` or
   `PRE_COMMIT_ALLOW_NO_CONFIG=` (except the documented
-  `SKIP=nextflow-lint src/check.sh`), `pre-commit uninstall`, setting `core.hooksPath`,
-  `include.path`, an alias or `clean.requireForce`, and a command whose name is built at
-  run time, such as `$GIT push`. Git accepts a prefix of a long option, so `--har`
-  counts as `--hard`.
+  `SKIP=nextflow-lint src/check.sh`, including shell invocation and `--quick`),
+  `pre-commit uninstall`, setting `core.hooksPath`, `include.path`, an alias or
+  `clean.requireForce`, and a command whose name is built at run time, such as
+  `$GIT push`. Git accepts a prefix of a long option, so `--har` counts as `--hard`.
 - [`protect_ci.py`](./scripts/protect_ci.py) denies edits to the paths in
   [`CODEOWNERS`](../CODEOWNERS) and to `.git/hooks`, `.git/config` and `.git/info`, in
   any letter case or spelling (`src/../src/check.sh`, a glob such as `.github/work*`, an
@@ -25,10 +25,11 @@ two policies:
   `python3 .github/scripts/check_pr_body.py`), without redirecting output into a
   protected path or passing one as an argument. Deleting or overwriting a directory that
   holds protected paths (`.github`, `src`, `.git`, `deployment`, the repository root, a
-  parent of it, or `~`) is denied, as is a command fed by `xargs` or `parallel` on a
-  line that names protected paths, unless it only reads them. The hook follows `cd`
-  along the line from the payload's `cwd`. PowerShell lines get the same checks, with
-  `Remove-Item`, `Set-Content` and similar cmdlets treated as destructive.
+  parent of it, or `~`) is denied. For commands that may write, `xargs` and `parallel`
+  require a direct pipe from a recognized literal path list or a `grep -l` search with
+  explicit roots outside protected paths. The hook follows `cd` along the line from the
+  payload's `cwd`. PowerShell lines get the same checks, with `Remove-Item`,
+  `Set-Content` and similar cmdlets treated as destructive.
 
 [`shell_words.py`](./scripts/shell_words.py) splits each line into simple commands with
 `shlex`, after dropping comments and here-document bodies (so a commit message may say
