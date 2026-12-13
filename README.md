@@ -371,11 +371,22 @@ Run pre-commit, unit tests, standalone utility tests, and CI safeguard tests:
 src/check.sh
 ```
 
-Use `src/check.sh --quick` to skip the standalone tests. The full check warns when only
-PNG checksums differ outside the release image. Set `PT_STRICT_PLOTS=1` to treat those
-differences as failures. Each pytest step reports any skipped tests. The summary counts
-those tests together with every hook that pre-commit explicitly skips via `SKIP`. Hooks
-with no matching files do not count toward this total.
+For individual edits, target a test file or a single pytest node ID. For example:
+
+```bash
+uv run pytest tests/ci/test_check_script.py --no-cov -qq -x --tb=short
+```
+
+Use `src/check.sh --quick` to skip the standalone tests. Both modes run the CI safeguard
+tests with four workers. Set `PT_CHECK_WORKERS=0` to run them serially. Failed steps
+show the last 20 lines by default. Set `PT_CHECK_TAIL` to change that limit or
+`PT_CHECK_VERBOSE=1` to see full logs and individual PNG mismatch names.
+
+The full check warns when only PNG checksums differ outside the release image. Set
+`PT_STRICT_PLOTS=1` to treat those differences as failures. Each pytest step reports any
+skipped tests. The summary counts those tests together with every hook that pre-commit
+explicitly skips via `SKIP`. Hooks with no matching files do not count toward this
+total.
 
 Workflow integration tests require Java, Nextflow, and Apptainer (see
 [Dependencies](#dependencies)). Before running them, update the existing `container`

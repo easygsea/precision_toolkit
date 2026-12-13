@@ -40,6 +40,7 @@ if [ -z "${FAKE_JUNIT:-}" ]; then
   exit 0
 fi
 cp "$FAKE_JUNIT" "$report"
+echo 'FAILED tests/standalone/test_plot_dragen_metrics.py::t'
 exit "${FAKE_PYTEST_EXIT:-1}"
 """
 
@@ -119,6 +120,8 @@ def test_passing_run(tmp_path: Path, args: tuple[str, ...], first_tests: str) ->
     first, second = (tmp_path / "pytest-calls").read_text().splitlines()
     assert first.startswith(f"pytest {first_tests} --no-cov")
     assert second.startswith("pytest tests/ci --no-cov")
+    assert " -n 4 " in second
+    assert " -n " not in first
 
 
 def test_failing_pre_commit_fails_and_later_steps_still_run(tmp_path: Path) -> None:
@@ -143,12 +146,14 @@ def test_skipped_tests_are_counted_with_hook_skips(tmp_path: Path) -> None:
     assert "Summary: 0 failed, 0 warned, 3 skipped" in result.stdout
 
 
-def test_only_png_mismatches_warn(tmp_path: Path) -> None:
+@pytest.mark.parametrize("env", [{}, {"CI": "true"}, {"PT_CHECK_VERBOSE": "1"}])
+def test_only_png_mismatches_warn(tmp_path: Path, env: dict[str, str]) -> None:
     """PNG checksum mismatches alone are a warning, and the check exits 0."""
-    result = run_check(tmp_path, failing_report=junit(PNG_MISMATCH))
+    result = run_check(tmp_path, failing_report=junit(PNG_MISMATCH), env=env)
 
     assert result.returncode == 0, result.stdout
     assert "Summary: 0 failed, 1 warned, 0 skipped" in result.stdout
+    assert ("FAILED tests/" in result.stdout) == bool(env)
 
 
 @pytest.mark.parametrize(

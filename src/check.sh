@@ -15,7 +15,7 @@ WARNED=()
 SKIPPED=()
 SKIPPED_TESTS=0
 have() { command -v "$1" >/dev/null 2>&1; }
-TAIL_LINES="${PT_CHECK_TAIL:-60}"
+TAIL_LINES="${PT_CHECK_TAIL:-20}"
 show_log() {
   if [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]]; then
     cat "$1"
@@ -78,7 +78,11 @@ run_pytest_step() {
     echo "PASS ${name}"
   elif [[ ${status} -eq 1 && "${PT_STRICT_PLOTS:-0}" != "1" ]] &&
     only_png_checksum_failures "${junit}"; then
-    grep '^FAILED' "${log}"
+    if [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]]; then
+      cat "${log}"
+    elif [[ "${CI:-}" == "true" ]]; then
+      grep '^FAILED' "${log}"
+    fi
     echo "WARN ${name} (only PNG checksum mismatches; expected outside the release container)"
     WARNED+=("${name}")
   else
@@ -98,7 +102,7 @@ if [[ "${MODE}" == "quick" ]]; then
 else
   run_pytest_step "standalone and unit tests" uv run --locked pytest tests/standalone/ tests/unit/ --no-cov -q --tb=short
 fi
-run_pytest_step "CI safeguard tests" uv run --locked pytest tests/ci --no-cov -q --tb=short
+run_pytest_step "CI safeguard tests" uv run --locked pytest tests/ci --no-cov -q --tb=short -n "${PT_CHECK_WORKERS:-4}"
 echo
 echo "Summary: ${#FAILED[@]} failed, ${#WARNED[@]} warned, $((${#SKIPPED[@]} + SKIPPED_TESTS)) skipped"
 [[ ${#WARNED[@]} -gt 0 ]] && printf 'WARN: %s\n' "${WARNED[@]}"
