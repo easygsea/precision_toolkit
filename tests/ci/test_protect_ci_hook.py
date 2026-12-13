@@ -210,6 +210,16 @@ DENIED_COMMANDS = [
     "chmod -x .git/hooks/commit-msg",
     "mv .git/hooks /tmp/hooks",
     "cd .git && rm -rf hooks",
+    "trash .github",
+    "npx rimraf .github",
+    "gio trash .github",
+    "npm exec rimraf .github",
+    "time -p rm -rf .github",
+    "coproc rm -rf .github",
+    "cat src/check.sh > .github/workflows/x.yml",
+    "cat src/check.sh > $OUT",
+    "cat src/check.sh > .github/work*",
+    "src/check.sh 2>&1 >AGENTS.md",
     "rm -rf .git",
 ]
 
@@ -277,6 +287,12 @@ ALLOWED_COMMANDS = [
     "git diff --name-only -- docs | xargs cat",
     '"$VIRTUAL_ENV/bin/python" -m pytest',
     "ls .git/hooks",
+    "src/check.sh > /tmp/check.log 2>&1",
+    "src/check.sh >/tmp/check.log 2>&1",
+    "cat .github/workflows/check.yml > /tmp/x",
+    "uv sync --locked --group dev && src/check.sh &> /tmp/check.log",
+    "time -p src/check.sh",
+    "trash build",
     "cat .git/HEAD",
 ]
 

@@ -9,38 +9,45 @@ execute, and both use the same response.
 Each hook is a bash shim that runs a Python script beside it, and both scripts parse
 shell commands with the shared [`shell_words.py`](./scripts/shell_words.py). The script
 joins backslash-newline continuations, splits the command into simple commands on
-unquoted `;`, `&`, `|`, parentheses and newlines, and reads each command substitution
-(`$(...)`, backticks, `<(...)`) as commands of its own with their own quoting, also
-inside double quotes and unquoted here-documents, where substitutions still run. It then
-finds each `git` in command position: first on its command, after a wrapper such as
-`sudo`, `env` or `xargs` or a launcher such as `setsid`, `script`, `su`, `chroot` or
-`arch`, by a full path, or inside `sh -c` and `eval`, also after shell options such as
-`bash -o pipefail -c`, with global options such as `-C`, `-c` and `--attr-source`. A
-global option the hook does not know is denied, since it may hide the subcommand. A
-quoted separator, as in `git commit -m 'a; b' --no-verify`, does not split the command,
-and an argument such as the `git` in `echo git push` is not a Git call. The hook
-recognizes redirections even without a space before the operator, so it blocks both
+unquoted `;`, `&`, `|` (with `|&` read as one pipe), parentheses and newlines, and reads
+each command substitution (`$(...)`, backticks, `<(...)`) as commands of its own with
+their own quoting, also inside double quotes and unquoted here-documents, where
+substitutions still run. It then finds each `git` in command position: first on its
+command, after `time` (with `-p` or `--`) or `coproc` (with an optional name), after a
+wrapper such as `sudo`, `env` or `xargs` or a launcher such as `setsid`, `script`, `su`,
+`chroot` or `arch`, by a full path, or inside `sh -c` and `eval`, also after shell
+options such as `bash -o pipefail -c`, with global options such as `-C`, `-c` and
+`--attr-source`. A global option the hook does not know is denied, since it may hide the
+subcommand. A quoted separator, as in `git commit -m 'a; b' --no-verify`, does not split
+the command, and an argument such as the `git` in `echo git push` is not a Git call. The
+hook recognizes redirections even without a space before the operator, so it blocks both
 `git reset --hard>/dev/null` and `git>/dev/null push`.
 
 A here-document body is data, so `cat <<'EOF'` or `git commit -F - <<'EOF'` may contain
 the text `git push`. If a shell reads the body, as in `bash <<'EOF'`, the hook checks
 its lines as commands. The same holds for a here-string, as in `bash <<< 'git push'`,
 and for the literal text that `echo`, `printf` or a here-document pipes into a shell, as
-in `printf 'git push\n' | bash`. When the hook cannot find the end of a here-document,
-as with the `<<` in `let x=1<<2`, it checks every line as commands instead. Git accepts
-any unambiguous prefix of a long option, so the hook reads `--har` as `--hard` and
-`--no-verif` as `--no-verify`. A Git alias already defined in the configuration is
-checked as the command it runs, looked up from the directory in the payload's `cwd`.
-After a `cd` or a `GIT_DIR` assignment on the line, the alias may belong to another
-repository, so a name that is not a Git command is denied. Commands that Git runs for
-you are checked as commands too: `git rebase --exec`, `git submodule foreach`,
-`git bisect run`, `git difftool --extcmd`, `--upload-pack`, configuration that names a
-program (such as `core.sshCommand`, `core.fsmonitor`, `core.pager` or `diff.external`,
-set in any of the ways listed below for `core.hooksPath`) and variables such as
-`GIT_SSH_COMMAND` and `GIT_EDITOR`. So `git -c core.pager=less log` passes, but
-`git rebase --exec 'git push' HEAD~1` does not. It blocks these operations:
+in `printf 'git push\n' | bash`, also across a newline after the `|`. When a group,
+subshell, loop or conditional is piped into a shell, as in
+`{ printf 'git push'; } | bash` or `for i in 1; do echo git push; done | sh`, the hook
+does not track where it starts, so it checks everything printed earlier on the line.
+When the hook cannot find the end of a here-document, as with the `<<` in `let x=1<<2`,
+it checks every line as commands instead. Git accepts any unambiguous prefix of a long
+option, so the hook reads `--har` as `--hard` and `--no-verif` as `--no-verify`. A Git
+alias already defined in the configuration is checked as the command it runs, looked up
+from the directory in the payload's `cwd`. After a `cd` or a `GIT_DIR` assignment on the
+line, the alias may belong to another repository, so a name that is not a Git command is
+denied. Commands that Git runs for you are checked as commands too: `git rebase --exec`,
+`git submodule foreach`, `git bisect run`, `git difftool --extcmd`, `--upload-pack`,
+configuration that names a program (such as `core.sshCommand`, `core.fsmonitor`,
+`core.pager` or `diff.external`, set in any of the ways listed below for
+`core.hooksPath`) and variables such as `GIT_SSH_COMMAND` and `GIT_EDITOR`. So
+`git -c core.pager=less log` passes, but `git rebase --exec 'git push' HEAD~1` does not.
+It blocks these operations:
 
-- `git push`, including forced pushes.
+- `git push`, including forced pushes, and the other commands that write to a remote:
+  `git send-pack`, `git http-push`, `git subtree push`, `git lfs push`,
+  `git svn dcommit` and `git p4 submit`.
 - `git reset --hard`.
 - `git clean` with `-f` or `--force`, in any flag order.
 - `git branch` force-deletes: `-D`, or `-d`/`--delete` with `-f`/`--force`.
@@ -121,20 +128,25 @@ Shell commands are split as the Git safety hook splits them, after backslash-new
 continuations are joined, so a command substitution is checked as a command even inside
 double quotes; `bash -c`, `sh -c` and `eval` strings are checked the same way. A command
 that names a protected path is allowed only if it reads it (`cat`, `grep`, `ls`,
-`git diff` and similar, with no output redirection to a file or command substitution) or
-runs it (`src/check.sh`, `bash src/check.sh`,
+`git diff` and similar) or runs it (`src/check.sh`, `bash src/check.sh`,
 `uv run python .github/scripts/check_pr_body.py`); anything else, including interpreter
-code such as `python3 -c`, is denied. Reader options that write a file or run a program
-are denied too: `git --output`, `git -c`, `xxd` with an output file, `tree -o`,
-`less -o` and `rg --pre`. A command that deletes, moves or rewrites `.github`, `src` or
-`deployment` themselves, or a glob of their contents, is denied too, as is
-`pytest --basetemp` aimed at them. The same holds for `.git`, the repository root and
-every directory above it, as in `rm -rf .`, `find . -delete`, `cp x.md .` or
-`rm -rf ../*`, and for `$PWD`, `$HOME` and `~`. `find` counts as changing files only
-with an action such as `-delete` or `-exec`. A command near protected paths whose name
-is built when the line runs, as in `$(echo rm) src/check.sh`, is denied. A glob or brace
-pattern that may expand to a protected path, such as `.github/work*`, `src/chec?.sh` or
-`AGENTS.{md,txt}`, counts as naming it.
+code such as `python3 -c`, is denied. Its output may be redirected to an unprotected
+file, as in `src/check.sh > /tmp/check.log 2>&1`, but not to a protected path, a glob
+that may match one, or a target built when the line runs, such as `> $OUT`. Reader
+options that write a file or run a program are denied too: `git --output`, `git -c`,
+`xxd` with an output file, `tree -o`, `less -o` and `rg --pre`. A command that deletes,
+moves or rewrites `.github`, `src` or `deployment` themselves, or a glob of their
+contents, is denied too, as is `pytest --basetemp` aimed at them. The same holds for
+`.git`, the repository root and every directory above it, as in `rm -rf .`,
+`find . -delete`, `cp x.md .` or `rm -rf ../*`, and for `$PWD`, `$HOME` and `~`. `find`
+counts as changing files only with an action such as `-delete` or `-exec`. These checks
+use a list of tools that delete, move or overwrite files: `rm`, `mv`, `cp`, `rsync`,
+`sed`, `tar` and similar, tools that move files to the Trash (`trash`, `gio`), `rimraf`,
+and package runners that can run any tool (`npx`, `npm exec`, `pnpm dlx`, `bunx`). A
+deleting tool missing from the list is not caught. A command near protected paths whose
+name is built when the line runs, as in `$(echo rm) src/check.sh`, is denied. A glob or
+brace pattern that may expand to a protected path, such as `.github/work*`,
+`src/chec?.sh` or `AGENTS.{md,txt}`, counts as naming it.
 
 Output can also carry such a path to a command that does not name it, as in
 `ls -d .github/* | xargs rm -rf` or `rm -rf $(ls -d .github)`. So when a shell line

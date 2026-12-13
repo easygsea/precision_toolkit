@@ -96,7 +96,12 @@ DESTRUCTIVE = {
     "ln", "truncate", "shred", "install", "dd", "tar", "unzip", "patch", "tee",
     "touch", "sed", "awk", "perl", "xargs", "parallel", "pwsh", "powershell",
     "powershell.exe",
+    # Tools that delete or move to the Trash, and package runners that run any tool.
+    "trash", "trash-put", "trash-rm", "gio", "rimraf", "del", "srm", "wipe", "ditto",
+    "osascript", "npx", "pnpx", "bunx",
 }  # fmt: skip
+# Package managers whose subcommand runs any tool.
+PACKAGE_RUNNERS = {"npm": "exec", "pnpm": "dlx", "yarn": "dlx", "bun": "x"}
 GIT_READS = {
     "status", "diff", "log", "show", "blame", "grep", "ls-files", "ls-tree",
     "cat-file", "rev-parse", "shortlog", "describe",
@@ -171,6 +176,10 @@ CHANGES_DIRECTORY = {"cd", "pushd", "chdir", "set-location", "sl", "push-locatio
 RETURNS_DIRECTORY = {"popd", "pop-location"}
 # A directory the hook cannot work out before the command runs.
 UNKNOWN_DIRECTORY = re.compile(r"^(-|~.*)$|[$`(]")
+# An output redirection, with its target when attached, as in ">out" or "2>>log".
+OUTPUT_REDIRECT = re.compile(r"^([0-9]*(?:&>>?|>>|>\||>&|>))(.*)$", re.DOTALL)
+# A redirection target the hook cannot work out before the command runs.
+UNKNOWN_TARGET = re.compile(r"^$|^~|[$`]")
 
 WRITES = "command writes to protected CI files. CI changes must be made by a human."
 MODIFIES = (
@@ -446,6 +455,9 @@ class Checker:
             return True
         if self.fold(name) in DESTRUCTIVE:
             return True
+        runner = PACKAGE_RUNNERS.get(self.fold(name))
+        if runner and (runner in args or "exec" in args):
+            return True
         if self.matches(name, "find"):
             return any(self.fold(arg) in FIND_ACTIONS for arg in args)
         if self.matches(name, "git"):
@@ -501,6 +513,22 @@ class Checker:
                 )
         return False
 
+    def writes_protected(self, words: list[str]) -> bool:
+        """Return whether a command's output redirections may write a protected path.
+
+        A target the hook cannot work out before the line runs, or none found where
+        the line redirects, counts as protected.
+        """
+        targets = redirect_targets(words)
+        if not targets:
+            return True
+        for target in targets:
+            if UNKNOWN_TARGET.search(target) or self.glob_may_match(target):
+                return True
+            if self.names(target) or self.names_from_cwd([target])[0]:
+                return True
+        return False
+
     def check_command(self, line: str, data_flow: bool = False) -> None:
         """Check each simple command of a shell line.
 
@@ -539,7 +567,7 @@ class Checker:
         strict = names or self.powershell_near
         if not (strict or near or data_flow):
             return
-        if strict and writes:
+        if strict and writes and self.writes_protected(words):
             deny(f"BLOCKED: {WRITES}")
         at = command_index(words)
         if at >= len(words):
@@ -644,6 +672,26 @@ def xxd_reads(args: list[str]) -> bool:
                 operands += 1
             i += 1
     return operands <= 1
+
+
+def redirect_targets(words: list[str]) -> list[str]:
+    """Return the files a command's output redirections write, attached or separate.
+
+    Leaves out /dev/null and duplicated descriptors such as "2>&1".
+    """
+    targets, i = [], 0
+    while i < len(words):
+        match = OUTPUT_REDIRECT.match(words[i])
+        if match:
+            target = match.group(2)
+            if not target:
+                target = words[i + 1] if i + 1 < len(words) else ""
+                i += 1
+            dup = match.group(1).endswith(">&") and re.fullmatch(r"[0-9]*-?", target)
+            if not dup and target != "/dev/null":
+                targets.append(target)
+        i += 1
+    return targets
 
 
 def uv_run_command(args: list[str]) -> list[str]:

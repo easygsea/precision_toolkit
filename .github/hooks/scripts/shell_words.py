@@ -343,6 +343,8 @@ class _Splitter:
                 if nxt == "|":
                     i += 1
                 else:
+                    # "|&" pipes standard error too: one pipe, not a pipe and an "&".
+                    i += nxt == "&"
                     self.flows = True
                 self.finish()
             elif ch == "\n":
@@ -506,13 +508,21 @@ def unstages_only(args: list[str]) -> bool:
 def command_index(words: list[str]) -> int:
     """Return the index of the command word, or ``len(words)`` when there is none.
 
-    Skips reserved words, assignments, redirections, and a wrapper such as sudo given
-    no options, which runs the word after it.
+    Skips reserved words, with the options of ``time`` and the name ``coproc`` gives a
+    compound command, assignments, redirections, and a wrapper such as sudo given no
+    options, which runs the word after it.
     """
     i, n = 0, len(words)
     while i < n:
         word = words[i]
-        if word in RESERVED_WORDS:
+        if word == "time":
+            i += 1
+            while i < n and words[i] in ("-p", "--"):
+                i += 1
+        elif word == "coproc":
+            # "coproc NAME { ...; }" names the coprocess; "coproc cmd" runs cmd.
+            i += 2 if i + 2 < n and words[i + 2] in ("{", "(") else 1
+        elif word in RESERVED_WORDS:
             i += 1
         elif word in PLAIN_WRAPPERS:
             if i + 1 < n and words[i + 1].startswith("-"):

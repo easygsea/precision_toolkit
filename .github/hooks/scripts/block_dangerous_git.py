@@ -178,6 +178,14 @@ WRAPPERS = {
     "powershell.exe",
 } | OPAQUE_WRAPPERS
 
+# Git subcommands that write to a remote, and those that do given an action word
+# anywhere among their arguments, since some take options before it.
+PUSHES = {"push", "send-pack", "http-push"}
+PUSHES_WITH = {"subtree": "push", "lfs": "push", "svn": "dcommit", "p4": "submit"}
+# Words that end a group, loop or conditional: piped on, they pass on the output of
+# the commands inside it.
+GROUP_CLOSERS = {"}", "done", "fi", "esac"}
+
 # Names of pre-commit, and the interpreters that run it as "python -m pre_commit".
 PRE_COMMIT = {"pre-commit", "pre-commit.exe"}
 PYTHONS = re.compile(r"python[0-9.]*(\.exe)?", re.IGNORECASE)
@@ -497,7 +505,7 @@ def check_git(args: list[str], depth: int = 0) -> None:
         if short_flags_include(token, "D"):
             delete = force = True
 
-    if sub == "push":
+    if sub in PUSHES or (sub in PUSHES_WITH and PUSHES_WITH[sub] in rest):
         raise Blocked("pushes to a remote")
     if sub == "reset" and hard:
         raise Blocked("discards changes with reset --hard")
@@ -664,23 +672,35 @@ def check_command(line: str) -> None:
     Here-documents, here-strings and output piped on are data, unless a shell reads
     them and runs them as commands: then their literal text is checked as commands,
     as in "bash <<< 'git push'" or "printf 'git push' | bash".
+
+    A group, subshell, loop or conditional piped on passes on what any command in it
+    prints. The hook does not track where each one starts, so it takes everything
+    printed earlier on the line.
     """
     upstream: list[str] = []
+    earlier: list[str] = []
     for command in split_commands(line):
         words = words_of(command.text)
-        if words:
-            check_words(words)
-            # Keep the original check too: quoted arguments can look like
-            # redirections once shlex removes their quotes.
-            argv = without_redirects(words)
-            if argv != words:
-                check_words(argv)
+        argv = without_redirects(words)
+        if not argv or (len(argv) == 1 and argv[0] in GROUP_CLOSERS):
+            # Nothing of its own: an empty record left by a newline after "|", or by
+            # a subshell's ")", or the word that closes a group.
+            if command.flows:
+                upstream += earlier + ([command.heredoc] if command.heredoc else [])
+            continue
+        check_words(words)
+        # Keep the original check too: quoted arguments can look like
+        # redirections once shlex removes their quotes.
+        if argv != words:
+            check_words(argv)
         stdin = here_strings(words) + ([command.heredoc] if command.heredoc else [])
-        if words and runs_stdin(words):
+        if runs_stdin(words):
             for text in stdin + upstream:
                 check_command(text)
+        output = stdin + printed_text(words)
+        earlier += upstream + output
         if command.flows:
-            upstream += stdin + (printed_text(words) if words else [])
+            upstream += output
         else:
             upstream = []
 
