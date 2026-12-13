@@ -11,13 +11,8 @@ and prepare the Copilot coding agent.
 
 Supporting files:
 
-- [`../actions/setup-nextflow/`](../actions/setup-nextflow/action.yml): composite action
-  that installs Java and the pinned Nextflow version; used by the
-  `lint-and-python-tests` check (for the `nextflow-lint` hook), Copilot Setup Steps and
-  `workflow-tests`.
-- [`../actions/setup-workflow-tests/`](../actions/setup-workflow-tests/action.yml):
-  composite action that frees disk space when less than 40 GiB is available and loads
-  the base Docker image from the Actions cache, building it on a miss.
+- [Set up CI](../actions/setup-ci/action.yml) installs uv, the locked development
+  dependencies, Java and Nextflow for both Check jobs and Copilot Setup Steps.
 - The Orchestrator saves a checkpoint before starting the
   [PR watcher](../scripts/wait_for_review.py). The watcher checks both Check jobs and
   the Copilot review for the current PR commit immediately, then once a minute, and once
@@ -47,9 +42,10 @@ Two jobs run on every pull request and on pushes to `main`:
   plots can render differently outside the release image.
 - `workflow-tests` restores the finished Apptainer image for the runner architecture and
   the exact Git versions of `src/`, `README.md`, `Dockerfile`, `pyproject.toml`,
-  `uv.lock`, `apptainer.def`, the setup action and `check.yml`. On a miss it uses the
-  Docker base cache and builds the image as Bamboo does. Every run checks the image,
-  runs standalone tests inside it with two workers and strict PNG checks, then runs
+  `uv.lock`, `apptainer.def` and `check.yml`. On a miss it frees disk space if less than
+  40 GiB is available, then restores or builds the Docker base image and builds the
+  Apptainer image as Bamboo does. Every run checks the image, runs standalone tests
+  inside it with two workers and strict PNG checks, then runs
   `src/run_workflow_tests.sh` under Apptainer. The JUnit reports are uploaded as the
   `workflow-test-results` artifact.
 
