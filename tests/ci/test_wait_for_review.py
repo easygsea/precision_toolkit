@@ -75,20 +75,27 @@ def test_wait(responses: list[str], expected: str) -> None:
         assert sleep.call_count == len(responses) - 1
 
 
+COPILOT_REST = {"login": "Copilot", "type": "Bot"}
+
+
 @pytest.mark.parametrize(
-    ("commit", "state", "expected"),
+    ("commit", "state", "user", "expected"),
     [
-        (SHA, "COMMENTED", "INSPECT"),
-        ("old", "COMMENTED", "WAITING"),
-        (SHA, "DISMISSED", "WAITING"),
+        (SHA, "COMMENTED", COPILOT_REST, "INSPECT"),
+        (SHA, "COMMENTED", {"login": "copilot-pull-request-reviewer[bot]"}, "INSPECT"),
+        (SHA, "COMMENTED", {"login": "Copilot", "type": "User"}, "WAITING"),
+        ("old", "COMMENTED", COPILOT_REST, "WAITING"),
+        (SHA, "DISMISSED", COPILOT_REST, "WAITING"),
     ],
 )
-def test_review_after_first_page(commit: str, state: str, expected: str) -> None:
+def test_review_after_first_page(
+    commit: str, state: str, user: dict, expected: str
+) -> None:
     """A later review supersedes earlier evidence only on its own head."""
     pr = json.loads(snapshot(review="old"))
     pr["reviews"] *= 100
     review = {
-        "user": {"login": "copilot-pull-request-reviewer[bot]"},
+        "user": user,
         "commit_id": commit,
         "state": state,
     }

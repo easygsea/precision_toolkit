@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -200,6 +201,32 @@ class Blocked(Exception):
     """A command the user has prevented; the message says what it does."""
 
 
+# All Git subprocesses of one run share this budget, which stays under the 10 seconds
+# git-safety.json allows the hook, so the hook answers before the host stops it.
+GIT_SECONDS = 7.0
+GIT_DEADLINE = time.monotonic() + GIT_SECONDS
+
+
+def run_git(args: list[str], cwd: str | None) -> subprocess.CompletedProcess[str]:
+    """Run Git within the shared budget; raise Blocked once the budget is spent."""
+    remaining = GIT_DEADLINE - time.monotonic()
+    try:
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(args, GIT_SECONDS)
+        return subprocess.run(
+            ["git", *args],
+            capture_output=True,
+            text=True,
+            timeout=remaining,
+            check=False,
+            cwd=cwd,
+        )
+    except subprocess.TimeoutExpired:
+        raise Blocked(
+            "runs a Git command the hook could not check, as Git did not answer in time"
+        ) from None
+
+
 class Context:
     """What the hook knows about where the line's Git commands run.
 
@@ -212,6 +239,8 @@ class Context:
 
     cwd = ""
     moved = False
+    # Git's built-in and installed command names, read once per run.
+    commands: frozenset[str] | None = None
 
 
 def short_flags_include(token: str, flag: str, stop: str = "") -> bool:
@@ -357,29 +386,17 @@ def git_alias(global_args: list[str], name: str) -> str | None:
             repo.append(arg)
     cwd = Context.cwd if Context.cwd and Path(Context.cwd).is_dir() else None
     try:
-        commands = subprocess.run(
-            ["git", "--list-cmds=main,others"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-            cwd=cwd,
-        )
-        if name in commands.stdout.split():
+        if Context.commands is None:
+            listed = run_git(["--list-cmds=main,others"], cwd)
+            Context.commands = frozenset(listed.stdout.split())
+        if name in Context.commands:
             return None
         if Context.moved:
             raise Blocked(
                 f"runs '{name}', which may be a Git alias of a repository the hook "
                 "cannot tell after the line changes directory"
             )
-        found = subprocess.run(
-            ["git", *repo, "config", "--get", f"alias.{name}"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-            cwd=cwd,
-        )
+        found = run_git([*repo, "config", "--get", f"alias.{name}"], cwd)
     except OSError:
         return None
     if found.returncode != 0 or not found.stdout.strip():
@@ -510,7 +527,7 @@ def check_git(args: list[str], depth: int = 0) -> None:
                 or short_flags_include(token, "a")
             )
         update = update or short_flags_include(token, "u")
-        if sub == "commit" and short_flags_include(token, "n", "mFCct"):
+        if sub == "commit" and short_flags_include(token, "n", "mFCctuS"):
             raise Blocked("skips Git hooks with -n")
         force = force or short_flags_include(token, "f")
         delete = delete or short_flags_include(token, "d")

@@ -75,6 +75,17 @@ def assess(pr: dict, sha: str, *, paginate: bool = False) -> str:
     return "WAITING"
 
 
+def rest_author(user: dict) -> dict:
+    """Map a REST review user to the author gh pr view reports.
+
+    REST names the Copilot reviewer bot "Copilot", where GraphQL says
+    "copilot-pull-request-reviewer". A user account cannot pass as the bot.
+    """
+    if user.get("login") == "Copilot" and user.get("type") == "Bot":
+        return {"login": "copilot-pull-request-reviewer"}
+    return {"login": user.get("login")}
+
+
 def all_reviews(number: int, timeout: float) -> list[dict]:
     """Read all reviews in chronological order, mapping REST to gh pr view fields."""
     command = [
@@ -87,7 +98,7 @@ def all_reviews(number: int, timeout: float) -> list[dict]:
     pages = json.loads(subprocess.check_output(command, timeout=timeout))
     return [
         {
-            "author": review["user"],
+            "author": rest_author(review.get("user") or {}),
             "commit": {"oid": review["commit_id"]},
             "state": review["state"],
         }

@@ -8,6 +8,7 @@ Python cannot run this script.
 
 from __future__ import annotations
 
+import os
 import posixpath
 import re
 import sys
@@ -311,7 +312,7 @@ class Checker:
         if not word or word.startswith("-") or "$" in word:
             return None
         if posixpath.isabs(word):
-            return posixpath.normpath(word)
+            return real_path(word)
         if self.cwd is None:
             return None
         return posixpath.normpath(posixpath.join(REPO_ROOT, self.cwd, word))
@@ -880,7 +881,16 @@ def start_directory(start: str) -> str:
     start = start.replace("\\", "/")
     if not posixpath.isabs(start):
         return "."
-    return posixpath.relpath(posixpath.normpath(start), REPO_ROOT)
+    return posixpath.relpath(real_path(start), REPO_ROOT)
+
+
+def real_path(path: str) -> str:
+    """Return an absolute path with symbolic links resolved, as REPO_ROOT is.
+
+    Without this, a path through a link such as macOS's /tmp -> /private/tmp names
+    the repository without matching REPO_ROOT.
+    """
+    return posixpath.normpath(os.path.realpath(path).replace("\\", "/"))
 
 
 def git_subcommand_index(args: list[str]) -> int:

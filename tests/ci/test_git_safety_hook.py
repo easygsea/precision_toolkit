@@ -1,15 +1,19 @@
 """Tests for the Copilot hook that blocks destructive Git commands."""
 
+import importlib.util
 import json
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK = REPO_ROOT / ".github/hooks/scripts/block-dangerous-git.sh"
+SCRIPT = REPO_ROOT / ".github/hooks/scripts/block_dangerous_git.py"
 COPILOT_HOOKS = REPO_ROOT / ".github/hooks/git-safety.json"
 
 pytestmark = pytest.mark.skipif(
@@ -74,6 +78,7 @@ BLOCKED = [
     "git commit --no-verify -m 'message'",
     "git commit -nm message",
     "git commit -n -m message",
+    "git commit -nuno -m message",
     "git merge --no-verify feature",
     "git stash clear",
     "git stash drop",
@@ -298,6 +303,8 @@ ALLOWED = [
     "git restore src/check.sh",
     "git commit -m 'fix -n handling'",
     "git commit -am 'update docs'",
+    "git commit -uno -m '#7 fix parser'",
+    "git commit -Snokey -m '#7 fix parser'",
     "git commit -m 'it'\\''s fine'",
     "git stash pop",
     "git",
@@ -517,6 +524,40 @@ def test_aliases_are_looked_up_where_the_command_runs(tmp_path: Path) -> None:
         }
     )
     copilot_decision(run_hook(payload))
+
+
+def load_hook() -> ModuleType:
+    """Import the hook script as a module whose globals tests can patch."""
+    spec = importlib.util.spec_from_file_location("block_dangerous_git", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_git_budget_fits_the_hook_timeout() -> None:
+    """The shared Git budget leaves the hook time to answer before the host stops it."""
+    budget = load_hook().GIT_SECONDS
+    for entries in json.loads(COPILOT_HOOKS.read_text())["hooks"].values():
+        for entry in entries:
+            assert budget <= entry["timeoutSec"] - 2
+
+
+def test_slow_git_is_denied_once_the_budget_is_spent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Alias lookups share one budget, so a slow Git ends in a denial in time."""
+    fake = tmp_path / "git"
+    fake.write_text("#!/bin/sh\nexec sleep 30\n", encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    hook = load_hook()
+    start = time.monotonic()
+    monkeypatch.setattr(hook, "GIT_DEADLINE", start + 0.5)
+
+    with pytest.raises(hook.Blocked, match="did not answer in time"):
+        hook.check_command("git one && git two && git three && git four")
+    assert time.monotonic() - start < 2
 
 
 def test_copilot_reason_escapes_quotes_and_newlines() -> None:

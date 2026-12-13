@@ -541,6 +541,24 @@ def test_paths_resolve_from_the_agents_directory(
         assert_allowed(result)
 
 
+@pytest.mark.parametrize(
+    ("cwd", "command"),
+    [
+        ("link", "rm -rf ."),
+        ("link/docs", "rm -rf .."),
+        (".", "rm -rf link"),
+        (".", "rm -rf link/"),
+    ],
+)
+def test_paths_through_symlinks_resolve_to_the_repository(
+    cwd: str, command: str, tmp_path: Path
+) -> None:
+    """Treat a path through a symbolic link to the checkout as the checkout."""
+    (tmp_path / "link").symlink_to(REPO_ROOT, target_is_directory=True)
+    command = command.replace("link", str(tmp_path / "link"))
+    assert_denied(run_hook(bash_payload(command, tmp_path / cwd)))
+
+
 @pytest.mark.parametrize("command", DENIED_POWERSHELL)
 def test_powershell_commands_near_protected_paths_are_denied(command: str) -> None:
     """Deny PowerShell commands other than reads on a line near protected paths."""
