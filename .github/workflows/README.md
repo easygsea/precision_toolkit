@@ -40,11 +40,15 @@ Two required checks run on every pull request and on pushes to `main`:
   excluded. Each affected suite and each explicitly skipped hook produces a `SKIP` line
   for the warning annotations. PNG checksum differences alone produce a warning because
   plots can render differently outside the release image.
-- `image` caches the final Apptainer image by architecture, tracked source, README,
-  Dockerfile, dependency files, Apptainer definition and build scripts. On a miss,
-  `src/test_image.sh` runs the Bamboo builder in an isolated checkout. A cached base SIF
-  skips both Docker and the conversion to Apptainer. The job shares the final image with
-  the test runners as a one-day artifact.
+- `image` checks the final Apptainer image cache first. A hit skips the entire build.
+  Both cache keys include the runner architecture, `Dockerfile`, `pyproject.toml`,
+  `uv.lock` and the
+  [Bamboo builder](../../deployment/bamboo/01-build-setup/05.build_apptainer_image.sh).
+  The final image key also includes `src/`, `README.md` and `apptainer.def`. When only
+  those files change, `src/test_image.sh` can reuse the cached base SIF and rebuild just
+  the final image. Only a miss on both caches triggers the disk space check, Docker
+  build and conversion to a base SIF. The job shares the final image with the test
+  runners as a one-day artifact.
 - `suite` runs standalone tests in the image with two workers and strict PNG checks,
   alongside a separate runner for each workflow test file. Each runner uploads
   `results.xml` as `workflow-test-results-<index>`, even if another suite fails.

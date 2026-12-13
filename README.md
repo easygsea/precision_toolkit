@@ -397,10 +397,11 @@ temporary Nextflow configuration and runs up to eight workflows in parallel.
 src/run_workflow_tests.sh /absolute/path/to/precision_toolkit.sif
 ```
 
-To build that image from the committed source, run `src/test_image.sh`, which needs
-Docker, Apptainer and `sudo`. It prints the image path, under `$RUNNER_TEMP` or
-`$HOME/.cache/precision_toolkit_image`, and keeps the base image there to reuse.
-Uncommitted changes are not included.
+Run `src/test_image.sh` to build the image from committed source with Apptainer and
+`sudo`. The script prints the image path under `$RUNNER_TEMP` or
+`$HOME/.cache/precision_toolkit_image`. It needs Docker only when the `base/`
+subdirectory has no matching image for the committed `Dockerfile`, `pyproject.toml` and
+`uv.lock`. Uncommitted source changes are excluded.
 
 For the direct pytest commands below, set `container` in
 [nextflow.config](./nextflow.config) to your local image before testing. Restore the

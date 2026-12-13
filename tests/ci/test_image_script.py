@@ -39,3 +39,25 @@ def test_image_cache(tmp_path: Path, mode: str) -> None:
         assert (out / "toolkit.sif").read_text().strip() == str(out / "base")
         if mode == "local":
             assert out.stat().st_mode & 0o777 == 0o700
+
+
+def test_restored_base_skips_docker(tmp_path: Path) -> None:
+    """A fresh runner with a restored base only builds the final SIF."""
+    builder = (
+        SCRIPT.parents[1]
+        / "deployment/bamboo/01-build-setup/05.build_apptainer_image.sh"
+    )
+    for name in ("Dockerfile", "pyproject.toml", "uv.lock", "cached_base.sif"):
+        (tmp_path / name).touch()
+    stubs = """
+    sha256sum() { cat >/dev/null; echo cached; }
+    docker() { echo docker >> calls; return 1; }
+    sed() { echo "$*" >> calls; }
+    sudo() { echo "$*" >> calls; }
+    source "$0" toolkit.sif .
+    """
+    subprocess.run(["/bin/bash", "-c", stubs, str(builder)], cwd=tmp_path, check=True)
+    assert (tmp_path / "calls").read_text().splitlines() == [
+        "-i s|^From:.*|From: ./cached_base.sif| apptainer.def",
+        "apptainer build toolkit.sif apptainer.def",
+    ]

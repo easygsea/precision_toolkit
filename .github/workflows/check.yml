@@ -58,15 +58,19 @@ jobs:
           rm core.deb suid.deb
           test -u "$(apptainer buildcfg LIBEXECDIR)/apptainer/bin/starter-suid"
       - uses: actions/cache@v6
+        id: base
         if: *build
         with:
           path: ${{ runner.temp }}/base
           key: base-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'pyproject.toml', 'uv.lock', 'deployment/bamboo/01-build-setup/05.build_apptainer_image.sh') }}
-      - if: *build
+      - name: Free disk space for Docker on a base image miss
+        if: steps.sif.outputs.cache-hit != 'true' && steps.base.outputs.cache-hit != 'true'
         run: |
           if (( $(df -Pk / | awk 'NR==2 {print $4}') < 40 * 1024 * 1024 )); then
             sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           fi
+      - if: *build
+        run: |
           src/test_image.sh
           apptainer inspect "$RUNNER_TEMP/toolkit.sif" >/dev/null
       - uses: actions/upload-artifact@v7
