@@ -102,9 +102,22 @@ BLOCKED = [
     "cat <<'EOF' > notes.md\ntext\nEOF\ngit push",
     "cat <<<'text'; git push",
     "let x=1<<2\ngit push",
+    "echo ok\t# don't push\ngit push",
+    "echo ok;#'\ngit push",
+    "echo a\\\t#; git push",
+    "git $'push'",
+    "$'git' push",
+    "git $'\\x70ush'",
+    "g$'it' push",
+    "echo $'it\\'s'; git push",
+    "sudo -u root git push",
 ]
 
 ALLOWED = [
+    "git status\t# then git push",
+    "echo '#'; git status",
+    "echo \\#; git status",
+    "echo $'git push'",
     "git status --short",
     "git log --oneline -5",
     "git diff -- .",

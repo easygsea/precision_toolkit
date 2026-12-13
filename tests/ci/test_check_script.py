@@ -32,7 +32,7 @@ case "$*" in *tests/ci*) exit 0 ;; esac
 for arg; do
   case "$arg" in --junit-xml=*) cp "$FAKE_JUNIT" "${arg#--junit-xml=}" ;; esac
 done
-exit 1
+exit "${FAKE_PYTEST_EXIT:-1}"
 """
 
 PNG_MISMATCH = (
@@ -139,6 +139,7 @@ def test_only_png_mismatches_warn(tmp_path: Path) -> None:
         (junit(PNG_MISMATCH, SETUP_ERROR), {}),
         ("", {}),
         (junit(PNG_MISMATCH), {"PT_STRICT_PLOTS": "1"}),
+        (junit(PNG_MISMATCH), {"FAKE_PYTEST_EXIT": "2"}),
     ],
     ids=[
         "PNG mismatch plus a real failure",
@@ -147,6 +148,7 @@ def test_only_png_mismatches_warn(tmp_path: Path) -> None:
         "PNG mismatch plus a setup error",
         "empty report after a pytest crash",
         "PNG mismatch with PT_STRICT_PLOTS=1",
+        "PNG mismatch in an interrupted run",
     ],
 )
 def test_other_test_failures_fail(

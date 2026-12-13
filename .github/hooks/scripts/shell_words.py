@@ -31,6 +31,45 @@ SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 REDIRECT_WITH_TARGET = re.compile(r"^(?:>|>>|<|<<|<<<|[0-9]>|[0-9]>>|[0-9]<)$")
 REDIRECT = re.compile(r"^[0-9]?[<>]")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+# Characters after which an unquoted "#" starts a comment.
+COMMENT_AFTER = " \t\n;&|("
+ANSI_C_BODY = re.compile(r"((?:[^'\\]|\\.)*)'", re.DOTALL)
+ANSI_C_ESCAPE = re.compile(r"\\([xX][0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.DOTALL)
+ANSI_C_ESCAPES = {
+    "a": "\a", "b": "\b", "e": "\x1b", "f": "\f", "n": "\n", "r": "\r",
+    "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"',
+}  # fmt: skip
+# Wrappers that run the command after their options, with the options each accepts:
+# those that take a value, those that do not, and how many operands come before the
+# command. Any other option, such as sudo -s or env -S, makes the command unknown.
+WRAPPER_OPTIONS: dict[str, tuple[set[str], set[str], int]] = {
+    "sudo": (
+        {"-u", "-g", "-C", "-D", "-p", "-r", "-t", "-U", "-T", "-R"},
+        {"-A", "-B", "-b", "-E", "-H", "-k", "-N", "-n", "-P", "-S"},
+        0,
+    ),
+    "doas": ({"-u", "-C"}, {"-n"}, 0),
+    "env": (
+        {"-u", "-C", "--unset", "--chdir"},
+        {"-i", "-0", "-", "--ignore-environment"},
+        0,
+    ),
+    "command": (set(), {"-p"}, 0),
+    "exec": ({"-a"}, {"-c", "-l"}, 0),
+    "nohup": (set(), set(), 0),
+    "nice": ({"-n", "--adjustment"}, set(), 0),
+    "ionice": ({"-c", "-n"}, {"-t"}, 0),
+    "timeout": (
+        {"-s", "-k", "--signal", "--kill-after"},
+        {"-v", "--verbose", "--foreground", "--preserve-status"},
+        1,
+    ),
+    "stdbuf": ({"-i", "-o", "-e"}, set(), 0),
+    "caffeinate": ({"-t", "-w"}, {"-d", "-i", "-m", "-s", "-u"}, 0),
+}
+# Wrappers that run a command the hooks do not model: they pass it to a shell or
+# take it in an option.
+OPAQUE_WRAPPERS = {"watch", "flock", "su", "chroot", "runuser", "setsid", "script"}
 
 
 @dataclass(frozen=True)
@@ -116,6 +155,8 @@ class _Splitter:
         self.stack: list[_Frame] = []
         self.pending: list[_Heredoc] = []
         self.heredoc: _Heredoc | None = None
+        # Whether the previous character ends a word, so that a "#" starts a comment.
+        self.boundary = True
 
     def finish(self) -> None:
         """End the current simple command."""
@@ -222,10 +263,25 @@ class _Splitter:
         s, n, i = self.s, len(self.s), 0
         while i < n:
             ch, nxt = s[i], s[i + 1 : i + 2]
+            boundary, self.boundary = self.boundary, False
             if self.quote == "'":
                 self.cur.append(ch)
                 if ch == "'":
                     self.quote = ""
+            elif self.quote == "$'":
+                # An ANSI-C string, where a backslash escapes the next character.
+                self.cur.append(s[i : i + 2] if ch == "\\" else ch)
+                i += ch == "\\"
+                if ch == "'":
+                    self.quote = ""
+            elif not self.quote and ch == "#" and boundary:
+                # A comment runs to the end of the line, quotes in it included.
+                end = s.find("\n", i)
+                i = (n if end < 0 else end) - 1
+            elif not self.quote and ch + nxt == "$'":
+                self.quote = "$'"
+                self.cur.append(ch + nxt)
+                i += 1
             elif ch == "\\":
                 if self.quote == "<<":
                     assert self.heredoc is not None
@@ -289,6 +345,8 @@ class _Splitter:
                 self.writes = self.writes or writes_file
             else:
                 self.cur.append(ch)
+            if not self.quote and ch in COMMENT_AFTER:
+                self.boundary = True
             i += 1
         self.unterminated = self.unterminated or self.quote == "<<"
         while self.stack:
@@ -306,8 +364,9 @@ def split_commands(line: str) -> list[Command]:
     Splits on ; & | ( ) and newlines outside quotes. A command substitution, $(...),
     `...` or <(...), is a command of its own with its own quoting, inside double quotes
     and unquoted here-documents too, and the command around it continues after it.
-    Single-quoted text is never split. A here-document body is not a command: it is
-    returned as the ``heredoc`` of the command that reads it.
+    Single-quoted text and ANSI-C $'...' strings are never split, and an unquoted "#"
+    at the start of a word starts a comment, which is dropped. A here-document body is
+    not a command: it is returned as the ``heredoc`` of the command that reads it.
     """
     splitter = _Splitter(line)
     commands = splitter.split()
@@ -318,11 +377,60 @@ def split_commands(line: str) -> list[Command]:
     return commands
 
 
+def decode_ansi_c(text: str) -> str:
+    """Decode the backslash escapes of an ANSI-C $'...' string, as printf %b does."""
+
+    def replace(match: re.Match[str]) -> str:
+        escape = match.group(1)
+        if escape[0] in "xX":
+            return chr(int(escape[1:], 16))
+        if escape[0] in "01234567":
+            return chr(int(escape, 8))
+        return ANSI_C_ESCAPES.get(escape, "\\" + escape)
+
+    return ANSI_C_ESCAPE.sub(replace, text)
+
+
+def expand_quoting(text: str) -> str:
+    """Rewrite Bash's ANSI-C $'...' and locale $"..." strings as plain quotes.
+
+    Only unquoted ones are rewritten: inside quotes a "$" is literal. The decoded text
+    is re-quoted, so the words it belongs to stay as Bash reads them.
+    """
+    out, i, n, quote = [], 0, len(text), ""
+    while i < n:
+        ch = text[i]
+        if quote == "'":
+            quote = "" if ch == "'" else quote
+        elif ch == "\\":
+            out.append(text[i : i + 2])
+            i += 2
+            continue
+        elif quote == '"':
+            quote = "" if ch == '"' else quote
+        elif ch in "'\"":
+            quote = ch
+        elif text.startswith("$'", i):
+            match = ANSI_C_BODY.match(text, i + 2)
+            if match:
+                out.append(shlex.quote(decode_ansi_c(match.group(1))))
+                i = match.end()
+                continue
+        elif text.startswith('$"', i):
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def words_of(text: str) -> list[str]:
     """Return the non-empty words of a shell command, with quotes removed.
 
-    When the quotes do not balance, splits on blanks and drops the quotes instead.
+    ANSI-C $'...' strings are decoded. When the quotes do not balance, splits on
+    blanks and drops the quotes instead.
     """
+    text = expand_quoting(text)
     try:
         words = shlex.split(text)
     except ValueError:
@@ -352,6 +460,42 @@ def command_index(words: list[str]) -> int:
         else:
             break
     return min(i, n)
+
+
+def unwrap(words: list[str]) -> list[str] | None:
+    """Return the command that a chain of wrappers such as ``sudo -u root`` runs.
+
+    Args:
+        words: the command word and its arguments.
+
+    Returns:
+        The innermost command, which is empty when a wrapper runs none, or None when
+        a wrapper's options are not ones it knows, so the command it runs is unknown.
+    """
+    while words:
+        name = basename(words[0])
+        if name in OPAQUE_WRAPPERS:
+            return None
+        if name not in WRAPPER_OPTIONS:
+            return words
+        value_options, flags, operands = WRAPPER_OPTIONS[name]
+        i = 1
+        while i < len(words) and words[i].startswith("-"):
+            if words[i] == "--":
+                i += 1
+                break
+            if words[i] in value_options:
+                i += 2
+            elif words[i] in flags:
+                i += 1
+            else:
+                return None
+        i += operands
+        if i > len(words):
+            return []
+        rest = words[i:]
+        words = rest[command_index(rest) :]
+    return words
 
 
 def nested_command(words: list[str]) -> str | None:

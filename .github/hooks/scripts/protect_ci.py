@@ -26,6 +26,7 @@ from shell_words import (
     read_payload,
     split_commands,
     tool_name,
+    unwrap,
     words_of,
 )
 
@@ -66,12 +67,6 @@ DOTDOT = re.compile(
 )
 GLOB_CHARS = re.compile(r"[*?\[]")
 BRACE = re.compile(r"\{[^}]*,[^}]*\}")
-ANSI_C_STRING = re.compile(r"\$'([^']*)'")
-ANSI_C_ESCAPE = re.compile(r"\\([xX][0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.DOTALL)
-ANSI_C_ESCAPES = {
-    "a": "\a", "b": "\b", "e": "\x1b", "f": "\f", "n": "\n", "r": "\r",
-    "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"',
-}  # fmt: skip
 
 READERS = {
     "cat", "head", "tail", "more", "grep", "egrep", "fgrep", "wc", "diff", "cmp",
@@ -144,6 +139,11 @@ MODIFIES_ANCESTOR = (
     "command may modify a directory that holds protected CI files. CI changes must"
     " be made by a human."
 )
+WRAPPED = (
+    "command runs another command through a wrapper whose options the hook does not"
+    " know, near protected CI files. Run it without the wrapper; CI changes must be"
+    " made by a human."
+)
 DATA_FLOW = (
     "command receives protected CI paths through a pipe or command substitution and"
     " may modify them. Run it without the pipe or substitution; CI changes must be"
@@ -182,8 +182,6 @@ class Checker:
         """
         if self.powershell:
             text = text.replace("`", "")
-        text = ANSI_C_STRING.sub(lambda m: f"'{decode_ansi_c(m.group(1))}'", text)
-        text = text.replace('$"', '"')
         return normalize(" ".join(words_of(text)))
 
     def names(self, text: str, ancestor: bool = False) -> bool:
@@ -345,7 +343,11 @@ class Checker:
         at = command_index(words)
         if at >= len(words):
             return
-        cmd = words[at:]
+        cmd = unwrap(words[at:])
+        if cmd is None:
+            deny(f"BLOCKED: {WRAPPED}")
+        if not cmd:
+            return
         nested = nested_command(cmd)
         if nested is not None:
             self.check_command(nested, data_flow)
@@ -380,20 +382,6 @@ def normalize(text: str) -> str:
         if match:
             text = match.group(1) + match.group(3)
     return text
-
-
-def decode_ansi_c(text: str) -> str:
-    """Decode the backslash escapes of an ANSI-C $'...' string, as printf %b does."""
-
-    def replace(match: re.Match[str]) -> str:
-        escape = match.group(1)
-        if escape[0] in "xX":
-            return chr(int(escape[1:], 16))
-        if escape[0] in "01234567":
-            return chr(int(escape, 8))
-        return ANSI_C_ESCAPES.get(escape, "\\" + escape)
-
-    return ANSI_C_ESCAPE.sub(replace, text)
 
 
 def git_subcommand(args: list[str]) -> str | None:

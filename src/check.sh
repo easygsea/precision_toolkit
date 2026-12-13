@@ -49,14 +49,16 @@ only_png_checksum_failures() {
 run_pytest_step() {
   local name="$1"
   shift
-  local log junit
+  local log junit status=0
   log="$(mktemp)"
   junit="$(mktemp)"
   echo "==> ${name}"
-  if "$@" --junit-xml="${junit}" >"${log}" 2>&1; then
+  "$@" --junit-xml="${junit}" >"${log}" 2>&1 || status=$?
+  if [[ ${status} -eq 0 ]]; then
     [[ "${PT_CHECK_VERBOSE:-0}" == "1" ]] && cat "${log}"
     echo "PASS ${name}"
-  elif [[ "${PT_STRICT_PLOTS:-0}" != "1" ]] && only_png_checksum_failures "${junit}"; then
+  elif [[ ${status} -eq 1 && "${PT_STRICT_PLOTS:-0}" != "1" ]] &&
+    only_png_checksum_failures "${junit}"; then
     grep '^FAILED' "${log}"
     echo "WARN ${name} (only PNG checksum mismatches; expected outside the release container)"
     WARNED+=("${name}")
