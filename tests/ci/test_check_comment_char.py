@@ -38,40 +38,26 @@ def run_check(repo: Path) -> subprocess.CompletedProcess[str]:
 
 
 @pytest.mark.parametrize(
-    "config",
+    ("config", "passes"),
     [
-        [],
-        [("core.commentChar", "#")],
-        [("core.commentChar", "auto")],
-        [("core.commentChar", ";"), ("core.commentString", "#")],
+        ([], False),
+        ([("core.commentChar", "#")], False),
+        ([("core.commentChar", "auto")], False),
+        ([("core.commentChar", ";"), ("core.commentString", "#")], False),
+        ([("core.commentChar", ";")], True),
+        ([("core.commentString", "//")], True),
+        ([("commit.cleanup", "scissors")], True),
     ],
 )
-def test_hash_comment_character_fails(
-    repo: Path, config: list[tuple[str, str]]
+def test_comment_character(
+    repo: Path, config: list[tuple[str, str]], passes: bool
 ) -> None:
-    """Fail while Git would read a '#<issue>' subject as a comment."""
+    """Fail, with the fix, while Git would read a '#<issue>' subject as a comment."""
     for key, value in config:
         git(repo, "config", key, value)
     result = run_check(repo)
-    assert result.returncode == 1
-    assert "git config core.commentChar ';'" in result.stderr
-
-
-@pytest.mark.parametrize(
-    "config",
-    [
-        [("core.commentChar", ";")],
-        [("core.commentString", "//")],
-        [("commit.cleanup", "scissors")],
-    ],
-)
-def test_other_comment_character_passes(
-    repo: Path, config: list[tuple[str, str]]
-) -> None:
-    """Pass once Git keeps lines that start with '#'."""
-    for key, value in config:
-        git(repo, "config", key, value)
-    assert run_check(repo).returncode == 0
+    assert (result.returncode == 0) is passes
+    assert passes or "git config core.commentChar ';'" in result.stderr
 
 
 def test_hook_runs_at_the_commit_msg_stage() -> None:

@@ -5,7 +5,7 @@
       {
         "type": "command",
         "matcher": "bash|powershell|edit|create",
-        "bash": "./scripts/protect-ci.sh",
+        "bash": "./scripts/agent-guard.sh",
         "cwd": ".github/hooks",
         "timeoutSec": 10
       }
@@ -14,7 +14,7 @@
       {
         "type": "command",
         "matcher": "Bash|Edit|Write|MultiEdit",
-        "bash": "./scripts/protect-ci.sh",
+        "bash": "./scripts/agent-guard.sh",
         "cwd": ".github/hooks",
         "timeoutSec": 10
       }

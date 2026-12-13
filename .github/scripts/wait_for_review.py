@@ -12,6 +12,9 @@ REQUEST_SECONDS = 30
 REVIEW_PAGE_SIZE = 100
 # Consecutive failed GitHub CLI polls after which the wait stops as BLOCKED.
 MAX_FAILED_POLLS = 3
+REVIEWERS = {"copilot-pull-request-reviewer", "copilot-pull-request-reviewer[bot]"}
+# Errors that end the wait as BLOCKED: GitHub CLI failures and unexpected JSON.
+FAILURES = (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError)
 
 
 def assess(pr: dict, sha: str, *, paginate: bool = False) -> str:
@@ -44,11 +47,8 @@ def assess(pr: dict, sha: str, *, paginate: bool = False) -> str:
         return job.get("completedAt") or ""
 
     # A sole active run can already have a failed job worth investigating.
-    last = (
-        active[0]
-        if active
-        else max(runs, key=lambda key: (max(map(completed, runs[key])), key))
-    )
+    newest = max(runs, key=lambda key: (max(map(completed, runs[key])), key))
+    last = active[0] if active else newest
     results = {
         job["name"]: job["conclusion"]
         for job in sorted(runs[last], key=completed)
@@ -65,10 +65,8 @@ def assess(pr: dict, sha: str, *, paginate: bool = False) -> str:
         if paginate and len(pr["reviews"]) >= REVIEW_PAGE_SIZE:
             return "FETCH_REVIEWS"
         for review in reversed(pr["reviews"]):
-            if (review.get("author") or {}).get("login") in {
-                "copilot-pull-request-reviewer",
-                "copilot-pull-request-reviewer[bot]",
-            } and (review.get("commit") or {}).get("oid") == sha:
+            author = (review.get("author") or {}).get("login")
+            if author in REVIEWERS and (review.get("commit") or {}).get("oid") == sha:
                 if review["state"] in {"COMMENTED", "APPROVED", "CHANGES_REQUESTED"}:
                     return "INSPECT"
                 break
@@ -88,13 +86,8 @@ def rest_author(user: dict) -> dict:
 
 def all_reviews(number: int, timeout: float) -> list[dict]:
     """Read all reviews in chronological order, mapping REST to gh pr view fields."""
-    command = [
-        "gh",
-        "api",
-        "--paginate",
-        "--slurp",
-        f"repos/{{owner}}/{{repo}}/pulls/{number}/reviews?per_page={REVIEW_PAGE_SIZE}",
-    ]
+    url = f"repos/{{owner}}/{{repo}}/pulls/{number}/reviews?per_page={REVIEW_PAGE_SIZE}"
+    command = ["gh", "api", "--paginate", "--slurp", url]
     pages = json.loads(subprocess.check_output(command, timeout=timeout))
     return [
         {
@@ -120,14 +113,8 @@ def wait(number: int, sha: str, minutes: int) -> str:
     offsets = [60 * minute for minute in range(minutes)]
     if minutes:
         offsets.append(60 * minutes - REQUEST_SECONDS)
-    command = [
-        "gh",
-        "pr",
-        "view",
-        str(number),
-        "--json",
-        "state,headRefOid,statusCheckRollup,reviews",
-    ]
+    fields = "state,headRefOid,statusCheckRollup,reviews"
+    command = ["gh", "pr", "view", str(number), "--json", fields]
     failures = 0
     for offset in offsets or [0]:
         delay = start + offset - time.monotonic()
@@ -169,13 +156,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         outcome = wait(args.pr, args.sha, args.minutes)
-    except (
-        OSError,
-        subprocess.SubprocessError,
-        ValueError,
-        KeyError,
-        TypeError,
-    ) as error:
+    except FAILURES as error:
         raise SystemExit(f"BLOCKED: {error}") from error
     print(outcome)
     raise SystemExit(0 if outcome == "INSPECT" else 1)

@@ -3,11 +3,6 @@ description: >
   Load the precision_toolkit base Docker image from the Actions cache,
   building it on a cache miss.
 
-outputs:
-  base-tag:
-    description: Docker tag of the base image.
-    value: ${{ steps.tag.outputs.tag }}
-
 runs:
   using: composite
   steps:
