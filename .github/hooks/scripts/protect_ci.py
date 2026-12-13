@@ -466,7 +466,7 @@ class Checker:
         if self.matches(name, "xxd"):
             return xxd_reads(args)
         if self.matches(name, "git"):
-            return self.git_reads(args)
+            return self.git_preserves_worktree(args)
         if self.matches(name, *INTERPRETERS):
             return self.runs_protected_script(args)
         if self.matches(name, "uv"):
@@ -522,11 +522,14 @@ class Checker:
         """Return whether a git option writes a file or runs another program."""
         return any(self.matches(arg, *GIT_OPTIONS_THAT_WRITE) for arg in args)
 
-    def git_reads(self, args: list[str]) -> bool:
-        """Return whether git runs a subcommand that only reads the repository."""
+    def git_preserves_worktree(self, args: list[str]) -> bool:
+        """Allow read commands and restores that update only the index."""
         if self.git_option_writes(args):
             return False
-        return git_subcommand(args) in GIT_READS
+        sub = git_subcommand(args)
+        if sub == "restore":
+            return unstages_only(args[git_subcommand_index(args) + 1 :])
+        return sub in GIT_READS
 
     def safe_script_args(self, args: list[str]) -> bool:
         """Check positional and --option=value paths passed to a trusted script."""

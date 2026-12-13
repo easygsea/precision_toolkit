@@ -37,7 +37,7 @@ SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 QUOTE_PREFIX = re.compile(r"^(?: {0,3}>[ \t]?)+")
 THEMATIC_BREAK = re.compile(r"([-*_])(?:[ \t]*\1){2,}")
 LIST_PREFIX = re.compile(
-    r"^(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\](?:[ \t]+|$))?"
+    r"^ {0,3}(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\](?:[ \t]+|$))?"
 )
 # The first header cell of the risk summary table; other tables, such as per-risk
 # score tables, are not risk rows.
@@ -91,10 +91,12 @@ def mask_fences(body: str) -> str:
                 and not marker.strip(fence[0])
             ):
                 fence = ""
-        elif match := re.match(r"^ {0,3}(`{3,}|~{3,})", content):
+            elif marker:
+                lines[-1] = "[code block]"
+        elif match := re.match(r"^ {0,3}(`{3,}|~{3,})", LIST_PREFIX.sub("", content)):
             fence = match[1]
             fence_depth = depth
-            lines.append("[code block]")
+            lines.append("")
         else:
             lines.append(line)
     return "\n".join(lines)

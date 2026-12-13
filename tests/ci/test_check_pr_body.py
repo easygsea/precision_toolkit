@@ -260,6 +260,7 @@ def test_risk_pipe(scope: str, valid: bool) -> None:
         f"``example `{CLOSING_LINK}` here``",
         f"```md\n{CLOSING_LINK}\n```",
         f"~~~~\n{CLOSING_LINK}\n~~~~",
+        f"- ~~~md\n  {CLOSING_LINK}\n  ~~~",
         f"> ~~~\n> {CLOSING_LINK}\n> ~~~",
         f"> ```md\n> {CLOSING_LINK}",
         f"> > ~~~md\n> > {CLOSING_LINK}\n> > ~~~~",
@@ -318,7 +319,41 @@ def test_duplicate_risk_numbers_fail(
 
 
 @pytest.mark.parametrize(
-    "rule", ["---", "  * * *", "____", "-", "*", "+", ">", "> -", "1.", "2)", "- [ ]"]
+    ("opening", "indent"),
+    [("- ```", "  "), ("1. ~~~", "   "), ("> - ```", ">   "), ("- [ ] ~~~", "  ")],
+)
+def test_list_fence_preserves_following_sections(opening: str, indent: str) -> None:
+    """Code in a list item cannot hide the risk summary or introduce a risk."""
+    block = f"{opening}md\n{indent}@@@ Risk 3:\n{indent}{opening[-3:]}".replace(
+        HASH, "#"
+    )
+    result = run_check(
+        GOOD_BODY.replace(
+            "Check the generated file against the expected counts.", block
+        )
+    )
+    assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "---",
+        "  * * *",
+        "____",
+        "-",
+        "*",
+        "+",
+        ">",
+        "> -",
+        "1.",
+        "2)",
+        "- [ ]",
+        "```\n```",
+        "~~~md\n   \n~~~",
+        "> ```\n>\n> ```",
+        "- ~~~\n  ~~~",
+    ],
 )
 def test_markdown_marker_cannot_describe_a_risk(rule: str) -> None:
     """Empty Markdown markers alone leave a risk undescribed."""
