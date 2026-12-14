@@ -137,15 +137,12 @@ caches saved from `main`. Branch rulesets and agent instructions refer to
 
 ### Release the tested SIF
 
-Push a new `vX.Y.Z` tag matching `pyproject.toml`. After all checks pass, only the
-publish job can write packages. Suites and publication verify the same artifact by ID
-and SHA-256. Keep Check as the sole writer. It serializes each tag and refuses existing
-tags or inconclusive lookups. Restart all checks if the one-day artifact expires.
-
-Set the GHCR package to **Public** on first publication and rerun failed verification
-only. Before announcing, compare the pre-test, upload and anonymous pull hashes and
-confirm signal correlation passes with cold and warm Nextflow caches. Check the manifest
-digest and SIF hash after duplicate attempts. Release fixes under new tags.
+1. Add a new `vX.Y.Z` tag matching the version in `pyproject.toml`. Published tags
+   cannot be reused.
+2. On first publication, open the `precision_toolkit` package on GitHub and select
+   **Package settings → Change visibility → Public**. If the anonymous pull failed,
+   rerun only `verify` in GitHub Actions.
+3. Announce the release once `publish` and `verify` pass.
 
 ## PR Body
 

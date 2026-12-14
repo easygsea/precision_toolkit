@@ -2,7 +2,7 @@
 
 ## Version History
 
-### v1.5.1
+### v1.5.1 - 2026-12-14
 - Improvement: Publish the Apptainer SIF tested by CI to GitHub Container Registry. Nextflow and standalone users can retrieve the same versioned file anonymously.
 
 ---
