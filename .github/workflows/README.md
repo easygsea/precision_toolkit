@@ -5,7 +5,7 @@ and prepare the Copilot coding agent.
 
 | Workflow                                       | Trigger                                                   | Purpose                                         |
 | ---------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
-| [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests |
+| [Check](check.yml)                             | PR, main or release tag push, manual                      | `src/check.sh` and the Apptainer workflow tests |
 | [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
 | [Copilot Setup Steps](copilot-setup-steps.yml) | Copilot session, workflow or setup action changes, manual | Install the toolchain the agent needs           |
 | [Issue interview](interview.yml)               | New issues and reporter replies                           | Interview the reporter with Copilot             |
@@ -134,6 +134,18 @@ logs. A missing JUnit report or check log fails the summary step.
 Pushes to `main` populate the image caches, since pull request branches can restore
 caches saved from `main`. Branch rulesets and agent instructions refer to
 `lint-and-python-tests` and `workflow-tests` by name, so keep both job names unchanged.
+
+### Release the tested SIF
+
+Push a new `vX.Y.Z` tag matching `pyproject.toml`. After all checks pass, only the
+publish job can write packages. Suites and publication verify the same artifact by ID
+and SHA-256. Keep Check as the sole writer. It serializes each tag and refuses existing
+tags or inconclusive lookups. Restart all checks if the one-day artifact expires.
+
+Set the GHCR package to **Public** on first publication and rerun failed verification
+only. Before announcing, compare the pre-test, upload and anonymous pull hashes and
+confirm signal correlation passes with cold and warm Nextflow caches. Check the manifest
+digest and SIF hash after duplicate attempts. Release fixes under new tags.
 
 ## PR Body
 

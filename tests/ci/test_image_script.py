@@ -35,8 +35,8 @@ def test_image_cache(tmp_path: Path, mode: str) -> None:
             assert "Refusing untrusted image cache" in result.stderr
             return
         result.check_returncode()
-        assert result.stdout.strip() == str(out / "toolkit.sif")
-        assert (out / "toolkit.sif").read_text().strip() == str(out / "base")
+        assert result.stdout.strip() == str(out / "precision_toolkit.sif")
+        assert (out / "precision_toolkit.sif").read_text().strip() == str(out / "base")
         if mode == "local":
             assert out.stat().st_mode & 0o777 == 0o700
 

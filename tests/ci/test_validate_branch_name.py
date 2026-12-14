@@ -65,5 +65,6 @@ def test_workflow_passes_branch_to_check() -> None:
     check = next(step for step in steps if "src/check.sh" in step.get("run", ""))
     assert (
         check.get("env", {}).get("BRANCH_NAME")
-        == "${{ github.head_ref || github.ref_name }}"
+        == "${{ github.head_ref || (github.ref_type == 'tag' && 'HEAD') "
+        "|| github.ref_name }}"
     )

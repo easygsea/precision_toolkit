@@ -19,18 +19,8 @@ Code quality and security checks are integrated into the development workflow th
 `pre-commit`. These checks promote consistent coding practices and help identify
 potential issues early.
 
-Every push to Bitbucket triggers the automated Bamboo build and verification plan. Each
-run:
-
-- Builds the Apptainer image used by the toolkit.
-- Runs Python unit and standalone utility tests with `pytest`.
-- Runs Nextflow workflow integration tests against the newly built local image.
-- Produces JUnit test reports for collection and analysis in Bamboo.
-- Runs configured formatters, linters, and security checks across the repository through
-  `pre-commit`.
-
-Together, these checks help detect regressions, flag potential security issues, and
-verify toolkit functionality and workflow integration before deployment.
+[GitHub Actions](.github/workflows/README.md) tests the same Apptainer image across
+standalone and Nextflow suites before publishing it on matching release tags.
 
 See [Developer Setup](#developer-setup) for relevant commands and key configuration
 files. For GitHub issue-driven agent work, see
@@ -45,8 +35,7 @@ See [deployment](./deployment/README.md) for details.
 
 ## Supported Architectures
 
-amd64, arm64v8, ppc64le, s390x
-([more info](https://github.com/docker-library/official-images#architectures-other-than-amd64))
+The CI-tested release SIF targets Linux on amd64 (x86-64).
 
 ## Dependencies
 
@@ -78,10 +67,10 @@ amd64, arm64v8, ppc64le, s390x
 
 ## Quick Start
 
-1. Clone the repository:
+1. Clone the [release](https://github.com/easygsea/precision_toolkit/tags) you need:
 
    ```bash
-   git clone https://github.com/easygsea/precision_toolkit.git
+   git clone --branch v1.5.1 https://github.com/easygsea/precision_toolkit.git
    ```
 
 2. Run specific workflow(s). Example:
@@ -95,8 +84,8 @@ amd64, arm64v8, ppc64le, s390x
        --output_dir output_precision_toolkit
    ```
 
-> **Note:** Nextflow saves Apptainer images to a `.apptainer` folder in each `work`
-> directory, using extra disk space. See
+> Nextflow pulls the tested SIF anonymously from GHCR starting with v1.5.1. Separate
+> work directories can each cache a copy. See
 > [Nextflow docs](https://nextflow.io/docs/latest/container.html).
 >
 > To avoid this, set a shared cache by exporting before running the workflow:
@@ -119,22 +108,18 @@ amd64, arm64v8, ppc64le, s390x
    > a cached Apptainer image (see notes above), so you may not need to download it
    > again.
 
-   For the latest version, run:
+   Match your checkout tag. From v1.5.1 onward, no login is needed.
 
    ```bash
-   apptainer pull docker://quay.io/easygsea/precision_toolkit
+   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.1
    ```
 
-   To get a specific version, use:
-
-   ```bash
-   apptainer pull docker://quay.io/easygsea/precision_toolkit:v1.5.0
-   ```
+   For older releases, use the matching Quay image from that tag’s README.
 
 2. Run specific tools inside the container. Example:
 
    ```bash
-   apptainer exec -B <data_path> </path/to/precision_toolkit_latest.sif> manual-diagnostic-metric-curation -h
+   apptainer exec -B <data_path> precision_toolkit.sif manual-diagnostic-metric-curation -h
    ```
 
    See the official
@@ -182,7 +167,7 @@ Demo of manual sensitivity curation:
 ```bash
 apptainer exec \
     -B <path/to/precision_toolkit> \
-    </path/to/precision_toolkit_latest.sif> \
+    precision_toolkit.sif \
     manual-diagnostic-metric-curation sensitivity \
     --input <path/to/precision_toolkit>/tests/standalone/data/sensitivity.csv \
     --curation "SNP:PASS:TP:100" "SNP:PASS:FN:50" \
@@ -349,7 +334,7 @@ The setup is defined by these files:
 | [.pre-commit-config.yaml](./.pre-commit-config.yaml)                                                                                                                                                   | Defines hook versions, stages, file filters, exclusions, and arguments. Checks cover branch names, Python linting and typing, dependency auditing and locking, Dockerfile and shell linting, structured file validation, whitespace, and security scanning. |
 | [.github/hooks/](./.github/hooks/)                                                                                                                                                                     | Defines Copilot pre-tool hooks.                                                                                                                                                                                                                             |
 | [.semgrep/](./.semgrep/), [.pre-commit/](./.pre-commit/), and [commit-message.yaml](./commit-message.yaml)                                                                                             | Enforce custom code-scanning, branch-naming, and commit-message rules.                                                                                                                                                                                      |
-| [Bamboo environment setup](./deployment/bamboo/01-build-setup/04.create_virtual_environment.sh) and [Bamboo linting task](./deployment/bamboo/02-testing_and_linting/01.run_formatters_and_linters.sh) | Install the development environment and run the repository-wide checks in CI.                                                                                                                                                                               |
+| [CI setup](.github/actions/setup-ci/action.yml), [Check workflow](.github/workflows/check.yml), [publishing](.github/scripts/publish_release.sh) and [verification](.github/scripts/verify_release.sh) | Install CI tools, run checks, publish the tested image and verify anonymous access.                                                                                                                                                                         |
 
 Some hooks modify files. Review the changes, rerun the checks, and restage the updated
 files before committing. If the audit hook reports a vulnerability, review the finding,
@@ -403,31 +388,12 @@ Run `src/test_image.sh` to build the image from committed source with Apptainer 
 subdirectory has no matching image for the committed `Dockerfile`, `pyproject.toml` and
 `uv.lock`. Uncommitted source changes are excluded.
 
-For the direct pytest commands below, set `container` in
-[nextflow.config](./nextflow.config) to your local image before testing. Restore the
-published image setting before committing.
-
-```groovy
-container = "file:///absolute/path/to/precision_toolkit.sif"
-```
-
-To run one workflow at a time:
+To test one suite with a local build or [release SIF](#using-containerized-tools), run
 
 ```bash
-uv run pytest tests/workflow/ --workflow-threads 1 --ga --symlink
+PT_WORKFLOW_TESTS=tests/workflow/test_signal_correlation.yaml \
+  src/run_workflow_tests.sh /absolute/path/to/precision_toolkit.sif --workflow-threads 1
 ```
-
-For targeted testing, run an individual Python test file or the workflow tests defined
-in a specific YAML file:
-
-```bash
-uv run pytest tests/unit/test_diagnostic_metrics.py
-uv run pytest tests/workflow/test_signal_correlation.yaml --workflow-threads 1 --ga --symlink
-```
-
-See the
-[Bamboo test task](./deployment/bamboo/02-testing_and_linting/02.run_unit_and_integration_tests.sh)
-for the CI commands, including workflow tests against the newly built local image.
 
 # Citation
 

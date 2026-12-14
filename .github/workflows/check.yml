@@ -1,7 +1,7 @@
 name: Check
 on:
   pull_request:
-  push: {branches: [main]}
+  push: {branches: [main], tags: ['v[0-9]+.[0-9]+.[0-9]+']}
   workflow_dispatch:
 permissions: {contents: read}
 concurrency:
@@ -13,6 +13,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - &checkout {uses: actions/checkout@v7, with: {persist-credentials: false}}
+      - if: github.ref_type == 'tag'
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          test "$GITHUB_REF_NAME" = "v$version"
       - run: node --test tests/ci/interview.test.mjs
       - uses: ./.github/actions/setup-ci
       - uses: actions/cache@v6
@@ -21,7 +25,7 @@ jobs:
           key: pre-commit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.pre-commit-config.yaml', '.venv/pyvenv.cfg') }}
       - run: src/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
         shell: bash
-        env: {BRANCH_NAME: "${{ github.head_ref || github.ref_name }}"}
+        env: {BRANCH_NAME: "${{ github.head_ref || (github.ref_type == 'tag' && 'HEAD') || github.ref_name }}"}
       - if: always()
         run: python3 .github/scripts/check_summary.py check-log "$RUNNER_TEMP/check.log" --summary "$GITHUB_STEP_SUMMARY"
   image:
@@ -29,6 +33,8 @@ jobs:
     timeout-minutes: 120
     outputs:
       suites: ${{ steps.inputs.outputs.suites }}
+      sha256: ${{ steps.hash.outputs.sha256 }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - *checkout
       - id: inputs
@@ -42,7 +48,7 @@ jobs:
           echo "key=sif-$RUNNER_ARCH-${digest%% *}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         id: sif
-        with: {path: "${{ runner.temp }}/toolkit.sif", key: "${{ steps.inputs.outputs.key }}"}
+        with: {path: "${{ runner.temp }}/precision_toolkit.sif", key: "${{ steps.inputs.outputs.key }}"}
       - if: &build steps.sif.outputs.cache-hit != 'true'
         run: &install |
           cd "$RUNNER_TEMP"
@@ -73,9 +79,15 @@ jobs:
       - if: *build
         run: |
           src/test_image.sh
-          apptainer inspect "$RUNNER_TEMP/toolkit.sif" >/dev/null
+          apptainer inspect "$RUNNER_TEMP/precision_toolkit.sif" >/dev/null
+      - id: hash
+        run: |
+          digest=$(sha256sum "$RUNNER_TEMP/precision_toolkit.sif")
+          echo "sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
+          echo "Pre-test SIF SHA-256: ${digest%% *}" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
-        with: {name: toolkit, path: "${{ runner.temp }}/toolkit.sif", compression-level: 0, retention-days: 1, if-no-files-found: error, overwrite: true}
+        id: upload
+        with: {name: precision_toolkit, path: "${{ runner.temp }}/precision_toolkit.sif", compression-level: 0, retention-days: 1, if-no-files-found: error, overwrite: true}
   suite:
     needs: image
     runs-on: ubuntu-latest
@@ -91,10 +103,16 @@ jobs:
       - if: matrix.test != 'standalone'
         uses: ./.github/actions/setup-ci
       - run: *install
-      - uses: actions/download-artifact@v5
-        with: {name: toolkit, path: "${{ runner.temp }}"}
+      - &download
+        uses: actions/download-artifact@v5
+        with: {artifact-ids: "${{ needs.image.outputs.artifact }}", merge-multiple: true, path: "${{ runner.temp }}"}
+      - &verify-sif
+        env: {SIF_SHA256: "${{ needs.image.outputs.sha256 }}"}
+        run: |
+          echo "$SIF_SHA256  $RUNNER_TEMP/precision_toolkit.sif" | sha256sum -c -
+          echo "Downloaded SIF SHA-256: $SIF_SHA256" >> "$GITHUB_STEP_SUMMARY"
       - run: |
-          sif="$RUNNER_TEMP/toolkit.sif"
+          sif="$RUNNER_TEMP/precision_toolkit.sif"
           report="$RUNNER_TEMP/results.xml"
           if [[ "$PT_WORKFLOW_TESTS" == standalone ]]; then
             apptainer exec --cleanenv --bind "$PWD" --pwd "$PWD" "$sif" python3.13 -m pytest tests/standalone \
@@ -113,3 +131,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ needs.image.result }}" = success && test "${{ needs.suite.result }}" = success
+  publish:
+    needs: [lint-and-python-tests, image, suite, workflow-tests]
+    if: success() && github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    permissions: {contents: read, packages: write}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - run: *install
+      - *download
+      - *verify-sif
+      - run: bash .github/scripts/publish_release.sh
+        env: {APPTAINER_DOCKER_USERNAME: "${{ github.actor }}", APPTAINER_DOCKER_PASSWORD: "${{ github.token }}"}
+  verify:
+    needs: [publish, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - *checkout
+      - uses: ./.github/actions/setup-ci
+      - run: *install
+      - run: bash .github/scripts/verify_release.sh
+        env: {SIF_SHA256: "${{ needs.image.outputs.sha256 }}"}
