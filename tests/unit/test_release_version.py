@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-IMAGE = "quay.io/easygsea/precision_toolkit"
+IMAGE = "oras://ghcr.io/easygsea/precision_toolkit"
 
 
 def _single_match(pattern: str, path: Path) -> str:
@@ -32,7 +32,7 @@ def _container_tag() -> str:
 
 def _readme_pull_tag() -> str:
     """Return the tag in the README versioned ``apptainer pull`` example."""
-    pattern = rf"apptainer pull docker://{re.escape(IMAGE)}:(\S+)"
+    pattern = rf"apptainer pull precision_toolkit\.sif {re.escape(IMAGE)}:(\S+)"
     return _single_match(pattern, REPO_ROOT / "README.md")
 
 
@@ -47,6 +47,8 @@ def _latest_changelog_version() -> str:
 def test_pyproject_version_is_plain_semver() -> None:
     """The package version carries no ``v`` prefix."""
     assert re.fullmatch(r"\d+\.\d+\.\d+", _pyproject_version())
+    clone = _single_match(r"git clone --branch (\S+)", REPO_ROOT / "README.md")
+    assert clone == f"v{_pyproject_version()}"
 
 
 @pytest.mark.parametrize(

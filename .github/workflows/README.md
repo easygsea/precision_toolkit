@@ -5,7 +5,7 @@ and prepare the Copilot coding agent.
 
 | Workflow                                       | Trigger                                                   | Purpose                                         |
 | ---------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
-| [Check](check.yml)                             | Pull request, push to `main`, manual                      | `src/check.sh` and the Apptainer workflow tests |
+| [Check](check.yml)                             | PR, main or release tag push, manual                      | `src/check.sh` and the Apptainer workflow tests |
 | [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
 | [Copilot Setup Steps](copilot-setup-steps.yml) | Copilot session, workflow or setup action changes, manual | Install the toolchain the agent needs           |
 | [Issue interview](interview.yml)               | New issues and reporter replies                           | Interview the reporter with Copilot             |
@@ -134,6 +134,15 @@ logs. A missing JUnit report or check log fails the summary step.
 Pushes to `main` populate the image caches, since pull request branches can restore
 caches saved from `main`. Branch rulesets and agent instructions refer to
 `lint-and-python-tests` and `workflow-tests` by name, so keep both job names unchanged.
+
+### Release the tested SIF
+
+1. Add a new `vX.Y.Z` tag matching the version in `pyproject.toml`. Published tags
+   cannot be reused.
+2. On first publication, open the `precision_toolkit` package on GitHub and select
+   **Package settings → Change visibility → Public**. If the anonymous pull failed,
+   rerun only `verify` in GitHub Actions.
+3. Announce the release once `publish` and `verify` pass.
 
 ## PR Body
 

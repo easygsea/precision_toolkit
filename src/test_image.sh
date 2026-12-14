@@ -19,5 +19,5 @@ builder="$PWD/deployment/bamboo/01-build-setup/05.build_apptainer_image.sh"
 cd "$stage"
 bash "$builder" toolkit.sif "$out/base"
 sudo chown "$(id -u):$(id -g)" toolkit.sif
-mv toolkit.sif "$out/"
-echo "$out/toolkit.sif"
+mv toolkit.sif "$out/precision_toolkit.sif"
+echo "$out/precision_toolkit.sif"

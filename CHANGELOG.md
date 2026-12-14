@@ -2,6 +2,11 @@
 
 ## Version History
 
+### v1.5.1 - 2026-12-14
+- Improvement: Publish the Apptainer SIF tested by CI to GitHub Container Registry. Nextflow and standalone users can retrieve the same versioned file anonymously.
+
+---
+
 ### v1.5.0 - 2026-12-13
 - Improvement: Add a Copilot pre-execution hook that denies destructive Git operations and changes to protected CI files, as a guardrail against agent mistakes; CODEOWNERS and branch protection enforce the boundary.
 - Improvement: Add a PR Body workflow that checks the summary, door value, blast radius, risk table headers, and scores. It requires a closing issue reference outside code blocks and a separate description and summary row for each numbered risk.
