@@ -95,7 +95,9 @@ or check results, or exhausted retries to a human. The implementer runs
 then waits for the `lint-and-python-tests` and `workflow-tests` checks on the current PR
 head, treats failures as review findings within the same revision limits, runs any
 specification-specific validation, and prepares the PR with the check results using the
-[PR template](../.github/pull_request_template.md). See
+[PR template](../.github/pull_request_template.md). Follow the
+[create-pr skill](../.agents/skills/create-pr/SKILL.md) or the
+[manual instructions](../README.md#creating-a-pull-request). See
 [GitHub Actions workflows](../.github/workflows/README.md) for what each check covers.
 Copilot may open a draft PR before work or checks are complete; review the final
 evidence rather than treating the existence of a PR as a pass.

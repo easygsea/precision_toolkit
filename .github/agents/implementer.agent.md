@@ -41,9 +41,4 @@ targeted command where the session allows, and say so when it cannot be reproduc
 locally, such as a workflow test or a PNG checksum that only matches inside the image.
 In the report, quote only the failing or warning lines of command output, not full logs.
 
-Return a concise report with:
-
-- **Status:** READY or BLOCKED.
-- **Changes:** files and behavior changed, including tests and documentation.
-- **Evidence:** commands run and results, including failures, warnings, and skips.
-- **Blockers:** unresolved requirements, approvals, or validation gaps.
+Return READY or BLOCKED with changes, evidence and blockers.

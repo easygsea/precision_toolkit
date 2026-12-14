@@ -62,15 +62,11 @@ human approval.
    escalate. Stop for human input on blockers, exhausted limits, or unavailable review
    or check results. Record each revision before delegating it. After a fix repeat from
    step 4.
-7. Once the current review is complete, both checks passed on the current head SHA, and
-   actionable findings are resolved or escalated, run any specification-specific
-   validation the checks do not cover. Do not rerun `src/check.sh` when
-   `lint-and-python-tests` passed on that SHA. CI ran the full suite. Report missing
-   tools, actual results, warnings, skips, and failures; do not claim readiness when
-   required checks or decisions remain unresolved. Use the PR template, which the PR
-   Body workflow checks, to summarize the issue, plan, review evidence, revision counts,
-   and risks. Leave the PR for human review; approval, merge, and deployment follow the
-   documented process.
+7. Require completed review, both checks passing on HEAD and findings resolved or
+   escalated. Run uncovered issue checks only. Report failures, warnings, skips and
+   blockers. Withhold readiness on gaps. Use
+   [create-pr](../../.agents/skills/create-pr/SKILL.md) with plan, review evidence and
+   revision counts. Leave for human review.
 
 ## Session checkpoint
 

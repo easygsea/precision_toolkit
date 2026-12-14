@@ -340,10 +340,21 @@ Some hooks modify files. Review the changes, rerun the checks, and restage the u
 files before committing. If the audit hook reports a vulnerability, review the finding,
 update the affected dependency manually, and rerun the checks.
 
-Before opening a pull request, follow the
-[PR template](.github/pull_request_template.md). See the
-[PR body checks](.github/workflows/README.md#pr-body) for issue link examples and the
-command to validate a draft locally.
+## Creating a pull request
+
+Use `$create-pr` or `/create-pr` to draft or open a PR.
+
+To prepare a PR manually, fill out the [PR template](.github/pull_request_template.md)
+in `BODY.md`, replace the example title, and run these commands.
+
+```bash
+uv run python .github/scripts/create_pr.py BODY.md &&
+  gh pr create --draft --title "Describe the change" --body-file BODY.md
+```
+
+For an existing PR, preserve reviewer edits, repeat the
+[body check](.github/workflows/README.md#pr-body) and use
+`gh pr edit NUMBER --body-file BODY.md`. Verify the posted body, base and head SHA.
 
 ## Running Tests
 
