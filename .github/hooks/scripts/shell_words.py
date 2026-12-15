@@ -246,7 +246,9 @@ def read_payload() -> tuple[dict[str, Any], dict[str, Any]]:
     payload = json.loads(sys.stdin.read())
     args = payload.get("tool_input")
     if not isinstance(args, dict):
-        args = json.loads(payload["toolArgs"])
+        args = payload["toolArgs"]
+        if isinstance(args, str):
+            args = json.loads(args)
     if not isinstance(args, dict):
         raise TypeError("tool arguments are not an object")
     return payload, args
