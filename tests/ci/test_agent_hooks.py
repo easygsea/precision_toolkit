@@ -436,3 +436,21 @@ def test_registrations_run_the_shim_without_arguments() -> None:
 def test_hook_scripts_parse_on_python_3_9(script: Path) -> None:
     """Keep the hooks runnable by the system ``python3`` on macOS, Python 3.9."""
     ast.parse(script.read_text(encoding="utf-8"), feature_version=(3, 9))
+
+
+@pytest.mark.parametrize(
+    ("args", "reason"),
+    [
+        ({"command": "echo hello"}, None),
+        ({"command": "git push"}, "prevented you from doing this"),
+        ({}, "requires a shell command"),
+        ({"command": 123}, "requires a shell command"),
+    ],
+)
+def test_object_tool_args(args: dict, reason: str | None) -> None:
+    """Apply the same rules when ``toolArgs`` is an object, as in the cloud agent."""
+    result = run_hook(json.dumps({"toolName": "bash", "toolArgs": args}))
+    if reason is None:
+        allowed(result)
+    else:
+        assert reason in denied(result)
