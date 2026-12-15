@@ -130,14 +130,29 @@ MODE=ok reject verify
 export GIT_DIR=$(git -C repo rev-parse --absolute-git-dir)
 export GITHUB_SHA=$(git rev-parse HEAD)
 export DEPLOYMENT_ROOT=$PWD GITHUB_REPOSITORY=org/pkg UV_OFFLINE=1
+export GITHUB_SERVER_URL=https://github.com
 stub gh <<'EOF'
 set -eu
 test "$1 $2 $3 $4 $5" = "release create $GITHUB_REF_NAME --verify-tag --draft"
+test "$6 $7 $8" = "--title $GITHUB_REF_NAME --notes-file"
 mkdir "$GITHUB_REF_NAME"
-cp "$7" "$8" "$GITHUB_REF_NAME/"
+cp "$9" "${10}" "${11}" "$GITHUB_REF_NAME/"
 EOF
-GITHUB_SHA=bad reject draft
-SIF_SHA256='' reject draft
+cat > CHANGELOG.md <<'EOF'
+### v1.10.0 - 2026-12-14
+- Improvement: Keep `Markdown` intact.
+- Bugfix: Fix paths.
+
+---
+
+### v1.9.0 - 2026-11-26
+- Feature: First example.
+EOF
+reject draft
+GITHUB_REF_NAME=v1.9.0 reject draft
+echo '### v1.8.0 - 2026-11-12' >> CHANGELOG.md
+GITHUB_REF_NAME=v1.10.0 GITHUB_SHA=bad reject draft
+GITHUB_REF_NAME=v1.10.0 SIF_SHA256='' reject draft
 # Include a tiny locked project in each real git archive.
 stub git <<'EOF'
 [[ $1 == archive ]] || exec "$GIT" "$@"
@@ -154,6 +169,14 @@ for v in 1.9.0 1.10.0; do
     .version==$v and .commit==env.GITHUB_SHA and
     .source_sha256==$sha and .sif_sha256==env.SIF_SHA256' "v$v/release-manifest.json"
 done
+diff -u - v1.10.0/release-notes.md <<'EOF'
+### v1.10.0 - 2026-12-14
+
+[Full changelog (v1.9.0 → v1.10.0)](https://github.com/org/pkg/compare/v1.9.0...v1.10.0)
+[Release notes](https://github.com/org/pkg/blob/main/CHANGELOG.md#v1100---2026-12-14)
+- Improvement: Keep `Markdown` intact.
+- Bugfix: Fix paths.
+EOF
 unset GIT_DIR
 base=precision_toolkit
 latest=$PWD/$base/1.10.0

@@ -142,7 +142,7 @@ caches saved from `main`. Branch rulesets and agent instructions refer to
 2. On first publication, open the `precision_toolkit` package on GitHub and select
    **Package settings → Change visibility → Public**. If the anonymous pull failed,
    rerun only `verify` in GitHub Actions.
-3. Review the draft archive, commit and SIF digests before publishing manually.
+3. Review the draft release, archive, commit and SIF digests before publishing manually.
 
 ## PR Body
 

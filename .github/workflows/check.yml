@@ -170,4 +170,27 @@ jobs:
           digest=$(sha256sum "$archive")
           jq -n --arg version "${GITHUB_REF_NAME#v}" --arg sha "${digest%% *}" \
             '{version:$version,commit:env.GITHUB_SHA,source_sha256:$sha,sif_sha256:env.SIF_SHA256}' > "$manifest"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes "$archive" "$manifest"
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v tag="$GITHUB_REF_NAME" -v repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '
+            /^### / {
+              if ($2 !~ /^v[0-9]+\.[0-9]+\.[0-9]+$/) exit
+              if (heading) { previous = $2; exit }
+              if ($2 == tag && $3 == "-" && $4 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) heading = $0
+            }
+            heading && /^- / { entries = entries $0 "\n" }
+            END {
+              if (!heading || !previous || !entries) {
+                print "Check CHANGELOG.md for " tag ", its entries and previous version" > "/dev/stderr"
+                exit 1
+              }
+              anchor = substr(heading, 5)
+              gsub(/[.]/, "", anchor)
+              gsub(/ /, "-", anchor)
+              print heading "\n"
+              print "[Full changelog (" previous " → " tag ")](" repo "/compare/" previous "..." tag ")"
+              print "[Release notes](" repo "/blob/main/CHANGELOG.md#" anchor ")"
+              printf "%s", entries
+            }
+          ' CHANGELOG.md > "$notes"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$GITHUB_REF_NAME" \
+            --notes-file "$notes" "$archive" "$manifest"
