@@ -15,7 +15,7 @@ inputs=(Dockerfile pyproject.toml uv.lock apptainer.def README.md src)
 git diff --quiet HEAD -- "${inputs[@]}" ||
   echo "Building from HEAD: uncommitted changes are not in the image." >&2
 git archive HEAD "${inputs[@]}" | tar -x -C "$stage"
-builder="$PWD/deployment/bamboo/01-build-setup/05.build_apptainer_image.sh"
+builder="$PWD/.github/scripts/build_apptainer_image.sh"
 cd "$stage"
 bash "$builder" toolkit.sif "$out/base"
 sudo chown "$(id -u):$(id -g)" toolkit.sif

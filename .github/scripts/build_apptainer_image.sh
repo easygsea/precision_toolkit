@@ -1,31 +1,5 @@
 #!/usr/bin/env bash
 
-: <<'BAMBOO_CONFIG_DOC'
-
-Task type:
-  SSH Task
-
-Task description:
-  Build Apptainer Image
-
-Hosts:
-  ${bamboo.HOST_CONTAINER}
-
-Authentication type:
-  Username and password
-
-Username:
-  ${bamboo.USER}
-
-Password:
-  ${bamboo.PASSWORD_CONTAINER}
-
-SSH command:
-cd ${bamboo.inject.BUILDING_DEPLOYMENT_DIRECTORY}
-bash 05.build_apptainer_image.sh ${bamboo.inject.IMAGE_NAME} ${bamboo.BASE_IMAGE_ROOT}
-
-BAMBOO_CONFIG_DOC
-
 set -euxo pipefail
 
 IMAGE_NAME="$1"

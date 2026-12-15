@@ -25,7 +25,7 @@ PROTECTED_PATHS = (
     ".github/CODEOWNERS",
     ".github/copilot-instructions.md",
     "AGENTS.md",
-    "deployment/bamboo",
+    "deployment",
     ".pre-commit",
     ".pre-commit-config.yaml",
     ".semgrep",

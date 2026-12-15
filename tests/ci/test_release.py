@@ -1,6 +1,10 @@
 """Exercise the release workflow offline."""
 
+import hashlib
+import json
+import os
 import subprocess
+import tarfile
 from pathlib import Path
 
 import yaml
@@ -103,3 +107,46 @@ MODE=retry reject verify
 printf xyz > payload
 MODE=ok reject verify
 """
+
+
+def test_draft(tmp_path: Path) -> None:
+    """Capture draft assets for a real git archive without publishing anything."""
+    draft = JOBS["draft"]
+    assert set(draft["needs"]) == {"verify", "image"}
+    assert draft["permissions"] == {"contents": "write"}
+    step = draft["steps"][-1]
+    assert step["env"]["SIF_SHA256"] == VERIFY["steps"][-1]["env"]["SIF_SHA256"]
+    stub = tmp_path / "gh"
+    stub.write_text(
+        "#!/bin/bash\nset -eu\n"
+        'test "$1 $2 $3 $4 $5 $6" = '
+        '"release create v2.3.4 --verify-tag --draft --generate-notes"\n'
+        'cp "$7" "$8" "$OUT/"\n'
+    )
+    stub.chmod(0o755)
+    commit = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+    ).strip()
+    sif = hashlib.sha256(b"tested").hexdigest()
+    env = dict(
+        os.environ,
+        PATH=f"{tmp_path}:{os.environ['PATH']}",
+        OUT=str(tmp_path),
+        GITHUB_SHA=commit,
+        GITHUB_REF_NAME="v2.3.4",
+        SIF_SHA256=sif,
+    )
+    cmd = ["bash", "-c", step["run"]]
+    for invalid in ({"GITHUB_SHA": "0" * 40}, {"SIF_SHA256": ""}):
+        assert subprocess.run(cmd, cwd=ROOT, env=env | invalid, check=False).returncode
+    subprocess.run(cmd, cwd=ROOT, env=env, check=True)
+    archive = tmp_path / "precision_toolkit.tar.gz"
+    with tarfile.open(archive) as source:
+        assert source.pax_headers["comment"] == commit
+        assert "main.nf" in source.getnames()
+    assert json.loads((tmp_path / "release-manifest.json").read_text()) == {
+        "version": "2.3.4",
+        "commit": commit,
+        "sif_sha256": sif,
+        "source_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+    }

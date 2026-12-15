@@ -43,10 +43,7 @@ def test_image_cache(tmp_path: Path, mode: str) -> None:
 
 def test_restored_base_skips_docker(tmp_path: Path) -> None:
     """A fresh runner with a restored base only builds the final SIF."""
-    builder = (
-        SCRIPT.parents[1]
-        / "deployment/bamboo/01-build-setup/05.build_apptainer_image.sh"
-    )
+    builder = SCRIPT.parents[1] / ".github/scripts/build_apptainer_image.sh"
     for name in ("Dockerfile", "pyproject.toml", "uv.lock", "cached_base.sif"):
         (tmp_path / name).touch()
     stubs = """

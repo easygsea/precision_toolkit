@@ -28,8 +28,9 @@ files. For GitHub issue-driven agent work, see
 
 ## Continuous Delivery
 
-Deployment remains a separate, manually triggered stage: a successful build does not
-automatically deploy the toolkit to the operational environment.
+GitHub Actions prepares a draft release after verification. Once a maintainer publishes
+it, a scheduled job can install the verified source and image. An administrator selects
+the production version manually and can switch back to a retained installation.
 
 See [deployment](./deployment/README.md) for details.
 
