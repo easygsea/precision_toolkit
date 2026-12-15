@@ -1,10 +1,7 @@
 """Exercise the release workflow offline."""
 
-import hashlib
-import json
-import os
+import fcntl
 import subprocess
-import tarfile
 from pathlib import Path
 
 import yaml
@@ -33,6 +30,13 @@ def test_release(tmp_path: Path) -> None:
     assert "artifact-ids" in PUBLISH["steps"][-3]["with"]
     assert set(VERIFY["needs"]) == {"publish", "image"}
     assert VERIFY["steps"][-1]["env"] == PUBLISH["steps"][-2]["env"]
+    draft = JOBS["draft"]
+    assert set(draft["needs"]) == {"verify", "image"}
+    assert draft["permissions"] == {"contents": "write"}
+    step = draft["steps"][-1]
+    assert step["env"]["SIF_SHA256"] == VERIFY["steps"][-1]["env"]["SIF_SHA256"]
+    (tmp_path / "draft").write_text(step["run"])
+    (tmp_path / "repo").symlink_to(ROOT)
     check = JOBS["lint-and-python-tests"]["steps"][1]
     assert check["if"] == "github.ref_type == 'tag'"
     (tmp_path / ".github").symlink_to(ROOT / ".github")
@@ -42,9 +46,14 @@ def test_release(tmp_path: Path) -> None:
     (tmp_path / "push").write_text(PUBLISH["steps"][-1]["run"])
     (tmp_path / "verify").write_text(VERIFY["steps"][-1]["run"])
     subprocess.run(["bash", "-eu", "-c", RELEASE], cwd=tmp_path, check=True)
+    with (tmp_path / "precision_toolkit/.lock").open() as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        cmd = "DEPLOYMENT_ROOT=$PWD python repo/deployment/deploy.py activate 1.9.0"
+        assert subprocess.call(["bash", "-c", cmd], cwd=tmp_path) != 0
 
 
 RELEASE = r"""
+export REAL_UV=$(command -v uv) GIT=$(command -v git)
 export PATH="$PWD:$PATH" RUNNER_TEMP="$PWD" GITHUB_REF_NAME=v2.3.4
 export GITHUB_STEP_SUMMARY=summary GITHUB_OUTPUT=output
 export APPTAINER_DOCKER_USERNAME=owner APPTAINER_DOCKER_PASSWORD=secret
@@ -74,6 +83,7 @@ else echo "$STATUS"; fi
 EOF
 stub apptainer <<'EOF'
 set -eu
+if [[ $2 == --disable-cache ]]; then printf abc > "$3"; exit; fi
 if [[ $2 == again ]]; then exit 0; fi
 if [[ $1 == push ]]; then echo "$@" >> pushed; exit; fi
 test "$3" = oras://ghcr.io/easygsea/precision_toolkit:v2.3.4
@@ -82,6 +92,15 @@ cp payload "$2"
 EOF
 stub uv <<'EOF'
 set -eu
+if [[ $1 == venv ]]; then exec "$REAL_UV" "$@"; fi
+if [[ $1 == sync ]]; then
+  [[ $2 == --locked && ${FAIL:-} != sync ]] || exit 1
+  "$REAL_UV" "$@"
+  "$REAL_UV" pip install --python .venv/bin/python --no-deps --link-mode=copy \
+    "$DEPLOYMENT_ROOT"/*.whl
+  if [[ ${FAIL:-} == launcher ]]; then chmod -x .venv/bin/convert-inversions; fi
+  exit
+fi
 [[ $* == *test_signal_correlation.yaml::signal_correlation_vaf* ]]
 image=$NXF_APPTAINER_CACHEDIR/ghcr.io-easygsea-precision_toolkit-v2.3.4.img
 if [[ -f $image ]]; then
@@ -106,47 +125,75 @@ MODE=wrong reject verify
 MODE=retry reject verify
 printf xyz > payload
 MODE=ok reject verify
+
+"$REAL_UV" build --wheel --offline --out-dir "$PWD" repo
+export GIT_DIR=$(git -C repo rev-parse --absolute-git-dir)
+export GITHUB_SHA=$(git rev-parse HEAD)
+export DEPLOYMENT_ROOT=$PWD GITHUB_REPOSITORY=org/pkg UV_OFFLINE=1
+stub gh <<'EOF'
+set -eu
+test "$1 $2 $3 $4 $5" = "release create $GITHUB_REF_NAME --verify-tag --draft"
+mkdir "$GITHUB_REF_NAME"
+cp "$7" "$8" "$GITHUB_REF_NAME/"
+EOF
+GITHUB_SHA=bad reject draft
+SIF_SHA256='' reject draft
+# Include a tiny locked project in each real git archive.
+stub git <<'EOF'
+[[ $1 == archive ]] || exec "$GIT" "$@"
+exec "$GIT" "$@" --add-file={main.nf,nextflow.config,pyproject.toml,uv.lock} README.md
+EOF
+touch main.nf
+for v in 1.9.0 1.10.0; do
+  printf 'container = "oras://ghcr.io/org/pkg:v%s"' "$v" > nextflow.config
+  printf '[project]\nname="fixture"\nversion="%s"\n' "$v" > pyproject.toml
+  "$REAL_UV" lock
+  GITHUB_REF_NAME=v$v bash -e draft
+  sha=$(sha256sum "v$v/precision_toolkit.tar.gz")
+  jq -e --arg v "$v" --arg sha "${sha%% *}" '
+    .version==$v and .commit==env.GITHUB_SHA and
+    .source_sha256==$sha and .sif_sha256==env.SIF_SHA256' "v$v/release-manifest.json"
+done
+unset GIT_DIR
+base=precision_toolkit
+latest=$PWD/$base/1.10.0
+deploy() { python repo/deployment/deploy.py "$@"; }
+fails() { if deploy "$@"; then echo "Unexpected success: $*"; exit 1; fi; }
+
+stub curl <<'EOF'
+[[ $6 == --url ]] && shift || exit 1
+case "$6" in
+  */releases\?*) jq -n '
+    def release($v): {tag_name:("v"+$v), published_at:"today", draft:false,
+      prerelease:false, assets:["precision_toolkit.tar.gz","release-manifest.json"] |
+      map({name:., state:"uploaded", browser_download_url:("v"+$v+"/"+.)})};
+    [release("1.9.0"),release("1.10.0"),release("2.0.0")+{draft:true},
+     release("3.0.0")+{prerelease:true},release("4.0.0")+{assets:[]}]';;
+  */commits/*) jq -n '{sha:env.GITHUB_SHA}';;
+  */release-manifest.json) jq "${CHANGE:-.}" "$6";;
+  *) cp "$6" "$8" && test "$FAIL" != download;;
+esac
+EOF
+deploy install 1.9.0
+mkdir "$base/main" && fails activate 1.9.0 && rmdir "$base/main"
+activate() { deploy activate "$1"; test "$(readlink "$base/main")" = "$1"; }
+activate 1.9.0
+for v in 2.0.0 3.0.0 4.0.0; do fails install "$v"; done
+for error in download sync launcher; do FAIL=$error fails install; done
+for field in source_sha256 sif_sha256 version commit; do
+  CHANGE=".$field |= gsub(\"[a-f0-9]\";\"0\")" fails install
+done
+CHANGE='.sif_sha256 = ("0"*64)' fails install 1.9.0
+test -z "$(find "$base" -maxdepth 1 \( -name '.stage-*' -o -name 1.10.0 \))"
+test "$(readlink "$base/main")" = 1.9.0
+deploy install
+deploy install | grep 'Already installed'
+grep -F "$latest/precision_toolkit.sif" "$latest/nextflow.config"
+test -z "$(find "$latest" ! -type l -perm -200)"
+for cmd in curl uv apptainer; do echo 'exit 1' | stub "$cmd"; done
+for v in 1.10.0 1.9.0; do activate "$v"; done
+for v in "" ../ 3.0.0; do fails activate $v; done
+chmod u+w "$latest/$base.sif" && echo corrupt > "$latest/$base.sif"
+fails activate 1.10.0
+test "$(readlink "$base/main")" = 1.9.0
 """
-
-
-def test_draft(tmp_path: Path) -> None:
-    """Capture draft assets for a real git archive without publishing anything."""
-    draft = JOBS["draft"]
-    assert set(draft["needs"]) == {"verify", "image"}
-    assert draft["permissions"] == {"contents": "write"}
-    step = draft["steps"][-1]
-    assert step["env"]["SIF_SHA256"] == VERIFY["steps"][-1]["env"]["SIF_SHA256"]
-    stub = tmp_path / "gh"
-    stub.write_text(
-        "#!/bin/bash\nset -eu\n"
-        'test "$1 $2 $3 $4 $5 $6" = '
-        '"release create v2.3.4 --verify-tag --draft --generate-notes"\n'
-        'cp "$7" "$8" "$OUT/"\n'
-    )
-    stub.chmod(0o755)
-    commit = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-    ).strip()
-    sif = hashlib.sha256(b"tested").hexdigest()
-    env = dict(
-        os.environ,
-        PATH=f"{tmp_path}:{os.environ['PATH']}",
-        OUT=str(tmp_path),
-        GITHUB_SHA=commit,
-        GITHUB_REF_NAME="v2.3.4",
-        SIF_SHA256=sif,
-    )
-    cmd = ["bash", "-c", step["run"]]
-    for invalid in ({"GITHUB_SHA": "0" * 40}, {"SIF_SHA256": ""}):
-        assert subprocess.run(cmd, cwd=ROOT, env=env | invalid, check=False).returncode
-    subprocess.run(cmd, cwd=ROOT, env=env, check=True)
-    archive = tmp_path / "precision_toolkit.tar.gz"
-    with tarfile.open(archive) as source:
-        assert source.pax_headers["comment"] == commit
-        assert "main.nf" in source.getnames()
-    assert json.loads((tmp_path / "release-manifest.json").read_text()) == {
-        "version": "2.3.4",
-        "commit": commit,
-        "sif_sha256": sif,
-        "source_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
-    }

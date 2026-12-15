@@ -109,12 +109,13 @@ Two required checks run on every pull request and on pushes to `main`:
   plots can render differently outside the release image.
 - `image` checks the final Apptainer image cache first. A hit skips the entire build.
   Both cache keys include the runner architecture, `Dockerfile`, `pyproject.toml`,
-  `uv.lock` and the [image builder](../../.github/scripts/build_apptainer_image.sh). The
-  final image key also includes `src/`, `README.md` and `apptainer.def`. When only those
-  files change, `src/test_image.sh` can reuse the cached base SIF and rebuild just the
-  final image. Only a miss on both caches triggers the disk space check, Docker build
-  and conversion to a base SIF. The job shares the final image with the test runners as
-  a one-day artifact.
+  `uv.lock` and the
+  [shared Docker and Apptainer image build script](../scripts/build_apptainer_image.sh).
+  The final image key also includes `src/`, `README.md` and `apptainer.def`. When only
+  those files change, `src/test_image.sh` can reuse the cached base SIF and rebuild just
+  the final image. Only a miss on both caches triggers the disk space check, Docker
+  build and conversion to a base SIF. The job shares the final image with the test
+  runners as a one-day artifact.
 - `suite` runs standalone tests in the image with two workers and strict PNG checks,
   alongside a separate runner for each workflow test file. Each runner uploads
   `results.xml` as `workflow-test-results-<index>`, even if another suite fails.
@@ -141,13 +142,7 @@ caches saved from `main`. Branch rulesets and agent instructions refer to
 2. On first publication, open the `precision_toolkit` package on GitHub and select
    **Package settings → Change visibility → Public**. If the anonymous pull failed,
    rerun only `verify` in GitHub Actions.
-3. After `verify` succeeds, `draft` archives the checked-out commit and attaches
-   `precision_toolkit.tar.gz` and `release-manifest.json` to a draft GitHub Release.
-   Only this job needs contents write access. Confirm the tag, commit, archive SHA-256
-   and tested image digest against the run. Review notes and both assets before
-   publishing manually. If uploading failed, inspect any partial draft before retrying
-   just the draft job. Never move or reuse a published tag.
-4. Follow the [installation and activation guide](../../deployment/README.md).
+3. Review the draft archive, commit and SIF digests before publishing manually.
 
 ## PR Body
 

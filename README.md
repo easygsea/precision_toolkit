@@ -28,9 +28,8 @@ files. For GitHub issue-driven agent work, see
 
 ## Continuous Delivery
 
-GitHub Actions prepares a draft release after verification. Once a maintainer publishes
-it, a scheduled job can install the verified source and image. An administrator selects
-the production version manually and can switch back to a retained installation.
+A scheduled job can install verified releases after publication. An administrator
+manually selects the production version and can reactivate any retained installation.
 
 See [deployment](./deployment/README.md) for details.
 

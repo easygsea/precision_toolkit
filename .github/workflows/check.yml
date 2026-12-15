@@ -160,5 +160,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - *checkout
-      - run: bash .github/scripts/draft_release.sh
-        env: {GH_TOKEN: "${{ github.token }}", SIF_SHA256: "${{ needs.image.outputs.sha256 }}"}
+      - env: {GH_TOKEN: "${{ github.token }}", SIF_SHA256: "${{ needs.image.outputs.sha256 }}"}
+        run: |
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $SIF_SHA256 =~ ^[a-f0-9]{64}$ ]] || exit 1
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]] || exit 1
+          archive="$RUNNER_TEMP/precision_toolkit.tar.gz"
+          manifest="$RUNNER_TEMP/release-manifest.json"
+          git archive --format=tar.gz -o "$archive" "$GITHUB_SHA"
+          digest=$(sha256sum "$archive")
+          jq -n --arg version "${GITHUB_REF_NAME#v}" --arg sha "${digest%% *}" \
+            '{version:$version,commit:env.GITHUB_SHA,source_sha256:$sha,sif_sha256:env.SIF_SHA256}' > "$manifest"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes "$archive" "$manifest"

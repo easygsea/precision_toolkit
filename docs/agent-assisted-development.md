@@ -71,15 +71,16 @@ starts, provided the workflow is on the default branch. The setup installs proje
 dependencies, Nextflow, shell linters, and the configured `pre-commit` and `commit-msg`
 Git hooks with their environments, so `src/check.sh` does not download hook tools during
 the session. The hooks run for local Git commits in that checkout, but commits made
-through other mechanisms may not run them; they do not replace PR checks. Copilot code
-review uses the same setup by default in its separate environment. These setup steps do
-not apply to cloud-sandbox sessions. If setup fails, Copilot may still start; agents
-must report missing prerequisites and must not treat unrun checks as passing.
+through other mechanisms may not run them; they do not replace pull request checks.
+Copilot code review uses the same setup by default in its separate environment. These
+setup steps do not apply to cloud-sandbox sessions. If setup fails, Copilot may still
+start; agents must report missing prerequisites and must not treat unrun checks as
+passing.
 
 The agent does not run workflow tests in its session. The `workflow-tests` job in the
 **Check** workflow runs them on every PR. It reuses the finished Apptainer image when
 the [image inputs](../.github/workflows/README.md#check) match. On a miss it builds the
-image with the shared build script. A PR should not be merged until the tests pass.
+image with the shared builder. A PR should not be merged until the tests pass.
 
 The [Orchestrator](../.github/agents/orchestrator.agent.md) delegates planning and
 implementation to specialist agents. GitHub's built-in Copilot reviewer reviews the
