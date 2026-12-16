@@ -70,7 +70,7 @@ The CI-tested release SIF targets Linux on amd64 (x86-64).
 1. Clone the [release](https://github.com/easygsea/precision_toolkit/tags) you need:
 
    ```bash
-   git clone --branch v1.5.1 https://github.com/easygsea/precision_toolkit.git
+   git clone --branch v1.5.2 https://github.com/easygsea/precision_toolkit.git
    ```
 
 2. Run specific workflow(s). Example:
@@ -111,7 +111,7 @@ The CI-tested release SIF targets Linux on amd64 (x86-64).
    Match your checkout tag. From v1.5.1 onward, no login is needed.
 
    ```bash
-   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.1
+   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.2
    ```
 
    For older releases, use the matching Quay image from that tag’s README.
