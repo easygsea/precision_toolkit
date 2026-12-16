@@ -1,7 +1,7 @@
 name: PR Body
 on:
   pull_request: {types: [opened, edited, reopened, synchronize]}
-permissions: {contents: read}
+permissions: {contents: read, pull-requests: read}
 jobs:
   pr-body:
     runs-on: ubuntu-latest
@@ -10,3 +10,10 @@ jobs:
       - uses: actions/checkout@v7
       - run: printf '%s' "$PR_BODY" | python3 .github/scripts/check_pr_body.py
         env: {PR_BODY: "${{ github.event.pull_request.body }}"}
+      - run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+          if ! grep -qx CHANGELOG.md <<<"$files"; then
+            echo "::error::Add an entry for this change to CHANGELOG.md"
+            exit 1
+          fi
+        env: {GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}"}

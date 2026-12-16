@@ -3,6 +3,7 @@
 ## Version History
 
 ### v1.5.2 - 2026-12-15
+- Improvement: Fail the PR Body workflow when a pull request does not update `CHANGELOG.md`.
 - Bugfix: Accept `toolArgs` as a JSON object in the agent hook, which is the form the Copilot cloud agent sends.
 
 ---
