@@ -23,7 +23,21 @@ SOURCE, SIF = "precision_toolkit.tar.gz", "precision_toolkit.sif"
 MANIFEST, RECEIPT = "release-manifest.json", ".installed-sha256"
 PAGE_SIZE = 100
 SYNC = ["uv", "sync", "--locked", "--no-dev", "--no-editable", "--link-mode=copy"]
-SMOKE = [".venv/bin/python", "-IB", "-c", "import precision_toolkit"]
+PYTHON = [".venv/bin/python", "-IB", "-c"]
+SMOKE = [*PYTHON, "import precision_toolkit"]
+CHECK_SCRIPTS = """
+import json, os, sys
+from importlib.metadata import EntryPoint
+from pathlib import Path
+import precision_toolkit
+
+for name, target in json.loads(sys.argv[1]).items():
+    launcher = Path(sys.executable).with_name(name)
+    if not launcher.is_file() or not os.access(launcher, os.X_OK):
+        sys.exit(f"Missing or non-executable launcher: {launcher}")
+    if not callable(EntryPoint(name, target, "console_scripts").load()):
+        sys.exit(f"Non-callable entry point: {name} -> {target}")
+"""
 ERRORS = (OSError, ValueError, LookupError, TypeError, tarfile.TarError)
 
 
@@ -33,19 +47,22 @@ def require(ok: object, message: str) -> None:
         sys.exit(message)
 
 
-def check_call(
-    cmd: Sequence[str | Path], cwd: Path | None = None, env: dict | None = None
-) -> bytes:
+def check_call(cmd: Sequence[str | Path], cwd: Path | None = None) -> bytes:
     """Run approved commands without a shell and capture curl responses."""
     tool, *args = cmd
     path = shutil.which(str(tool)) if tool in {"curl", "apptainer", "uv"} else None
-    if cwd and tool in {".venv/bin/python", ".venv/bin/convert-inversions"}:
+    if cwd and tool == PYTHON[0]:
         path = str(cwd / tool)
     if not path or not os.path.isabs(path):
         sys.exit(f"Unsupported command or missing absolute path: {tool}")
     out = PIPE if tool == "curl" else None
-    result = run([path, *args], cwd=cwd, env=env, check=True, stdout=out)  # nosec B603
+    result = run([path, *args], cwd=cwd, check=True, stdout=out)  # nosec B603
     return result.stdout or b""
+
+
+def fetch_json(url: str) -> dict | list:
+    """Read GitHub metadata using the same HTTPS options as the archive download."""
+    return json.loads(check_call([*CURL, url]))
 
 
 def release(requested: str | None) -> tuple[dict, str]:
@@ -53,7 +70,9 @@ def release(requested: str | None) -> tuple[dict, str]:
     candidates = {}
     for page in range(1, sys.maxsize):
         url = f"{API}/releases?per_page={PAGE_SIZE}&page={page}"
-        rows = json.loads(check_call([*CURL, url]))
+        rows = fetch_json(url)
+        if not isinstance(rows, list):
+            sys.exit("Expected a release list")
         for row in rows:
             if row["draft"] or row["prerelease"] or not row["published_at"]:
                 continue
@@ -69,8 +88,10 @@ def release(requested: str | None) -> tuple[dict, str]:
     require(candidates, f"No eligible published release for {requested or 'latest'}")
     version = max(candidates, key=lambda v: tuple(map(int, v.split("."))))
     assets = candidates[version]
-    data = json.loads(check_call([*CURL, assets[MANIFEST]]))
-    tag = json.loads(check_call([*CURL, f"{API}/commits/v{version}"]))
+    data = fetch_json(assets[MANIFEST])
+    tag = fetch_json(f"{API}/commits/v{version}")
+    if not isinstance(data, dict) or not isinstance(tag, dict):
+        sys.exit("Invalid release metadata")
     require(data["version"] == version, "Release version mismatch")
     for key, size in (("commit", 40), ("source_sha256", 64), ("sif_sha256", 64)):
         require(re.fullmatch(f"[a-f0-9]{{{size}}}", data[key]), f"Invalid {key}")
@@ -133,12 +154,7 @@ def install(target: Path, temp: Path, data: dict, url: str) -> None:
     stage.rename(target)
     try:
         target.chmod(0o555)
-        check_call(SMOKE, cwd=target)
-        check_call(
-            [".venv/bin/convert-inversions", os.devnull, os.devnull, os.devnull],
-            cwd=target,
-            env={"PATH": os.defpath, "PYTHONDONTWRITEBYTECODE": "1"},
-        )
+        check_call([*PYTHON, CHECK_SCRIPTS, json.dumps(project["scripts"])], cwd=target)
     except BaseException:
         target.chmod(0o755)
         target.rename(stage)

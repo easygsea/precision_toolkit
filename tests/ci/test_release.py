@@ -98,7 +98,18 @@ if [[ $1 == sync ]]; then
   "$REAL_UV" "$@"
   "$REAL_UV" pip install --python .venv/bin/python --no-deps --link-mode=copy \
     "$DEPLOYMENT_ROOT"/*.whl
-  if [[ ${FAIL:-} == launcher ]]; then chmod -x .venv/bin/convert-inversions; fi
+  tool=.venv/bin/future-tool
+  sed 's/convertInversions/future/' .venv/bin/convert-inversions > "$tool"
+  chmod +x "$tool"
+  packages=(.venv/lib/python*/site-packages)
+  module=${packages[0]}/third_party/future.py
+  case ${FAIL:-} in
+    launcher) chmod -x "$tool";;
+    missing) unlink "$tool";;
+    module) exit 0;;
+    noncallable) echo 'main = None' > "$module"; exit 0;;
+  esac
+  echo 'def main(): raise RuntimeError("Do not run during deployment")' > "$module"
   exit
 fi
 [[ $* == *test_signal_correlation.yaml::signal_correlation_vaf* ]]
@@ -162,6 +173,11 @@ touch main.nf
 for v in 1.9.0 1.10.0; do
   printf 'container = "oras://ghcr.io/org/pkg:v%s"' "$v" > nextflow.config
   printf '[project]\nname="fixture"\nversion="%s"\n' "$v" > pyproject.toml
+  cat >> pyproject.toml <<'EOF'
+[project.scripts]
+convert-inversions = "third_party.convertInversions:main"
+future-tool = "third_party.future:main"
+EOF
   "$REAL_UV" lock
   GITHUB_REF_NAME=v$v bash -e draft
   sha=$(sha256sum "v$v/precision_toolkit.tar.gz")
@@ -185,7 +201,13 @@ fails() { if deploy "$@"; then echo "Unexpected success: $*"; exit 1; fi; }
 
 stub curl <<'EOF'
 [[ $6 == --url ]] && shift || exit 1
+api=https://api.github.com/repos/easygsea/precision_toolkit
 case "$6" in
+  "$api"/contents/deployment/deploy.py\?ref=v1.5.[23])
+    test "$PWD" = "$DEPLOYMENT_ROOT/agent" || exit 1
+    file=../repo/deployment/deploy.py
+    jq -n --arg sha "$(git hash-object "$file")" --rawfile src "$file" \
+      '{sha:$sha, content:($src | @base64)}' > "$8";;
   */releases\?*) jq -n '
     def release($v): {tag_name:("v"+$v), published_at:"today", draft:false,
       prerelease:false, assets:["precision_toolkit.tar.gz","release-manifest.json"] |
@@ -202,19 +224,57 @@ mkdir "$base/main" && fails activate 1.9.0 && rmdir "$base/main"
 activate() { deploy activate "$1"; test "$(readlink "$base/main")" = "$1"; }
 activate 1.9.0
 for v in 2.0.0 3.0.0 4.0.0; do fails install "$v"; done
-for error in download sync launcher; do FAIL=$error fails install; done
+for error in download sync launcher missing module noncallable; do
+  FAIL=$error fails install
+  test ! -e "$latest"
+done
 for field in source_sha256 sif_sha256 version commit; do
   CHANGE=".$field |= gsub(\"[a-f0-9]\";\"0\")" fails install
 done
 CHANGE='.sif_sha256 = ("0"*64)' fails install 1.9.0
 test -z "$(find "$base" -maxdepth 1 \( -name '.stage-*' -o -name 1.10.0 \))"
 test "$(readlink "$base/main")" = 1.9.0
-deploy install
-deploy install | grep 'Already installed'
+for task in download install; do
+  sed -e "s|\${bamboo.DEPLOYMENT_ROOT}|$PWD|g" \
+      -e "s|\${bamboo.PYTHON_EXECUTABLE}|$(command -v python)|g" \
+      -e 's/${bamboo.SCRIPT_VERSION}/1.5.2/g' -e 's/${bamboo.buildNumber}/42/g' \
+      "repo/deployment/bamboo/$task.sh" > "$task"
+done
+mkdir agent
+(cd agent && bash ../download)
+script="$base/deploy/1.5.2/deploy.py"
+mkdir -p "$base/deploy/1.5.2"
+echo previous > "$script"
+jq '.sha = ("0"*40)' agent/deploy-42.json > deploy-42.json
+reject install
+grep -Fx previous "$script"
+test ! -e "$latest"
+cp agent/deploy-42.json .
+bash install
+cmp "$script" repo/deployment/deploy.py
+"$latest/.venv/bin/convert-inversions" /dev/null /dev/null /dev/null
+test ! -e deploy-42.json
+test "$(readlink "$base/main")" = 1.9.0
+ln "$script" cached
+cp agent/deploy-42.json .
+bash install | grep 'Already installed'
+test "$script" -ef cached
+chmod u+w "$script"
+head -c 80 repo/deployment/deploy.py > "$script"
+cp agent/deploy-42.json .
+bash install
+cmp "$script" repo/deployment/deploy.py
+for task in download install; do sed 's/1\.5\.2/1.5.3/g' "$task" > "$task-new"; done
+(cd agent && bash ../download-new)
+cp agent/deploy-42.json .
+bash install-new
+cmp "$script" "$base/deploy/1.5.3/deploy.py"
 grep -F "$latest/precision_toolkit.sif" "$latest/nextflow.config"
 test -z "$(find "$latest" ! -type l -perm -200)"
 for cmd in curl uv apptainer; do echo 'exit 1' | stub "$cmd"; done
-for v in 1.10.0 1.9.0; do activate "$v"; done
+activate 1.10.0
+python "$script" activate 1.9.0
+test "$(readlink "$base/main")" = 1.9.0
 for v in "" ../ 3.0.0; do fails activate $v; done
 chmod u+w "$latest/$base.sif" && echo corrupt > "$latest/$base.sif"
 fails activate 1.10.0
