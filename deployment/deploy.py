@@ -167,13 +167,14 @@ def install(target: Path, temp: Path, data: dict, url: str) -> None:
     receipt = stage / RECEIPT
     receipt.write_text(fingerprint(stage, seal=True))
     receipt.chmod(0o444)
-    stage.rename(target)
     try:
+        stage.rename(target)
         target.chmod(0o555)
         check_call([*PYTHON, CHECK_SCRIPTS, json.dumps(project["scripts"])], cwd=target)
     except BaseException:
-        target.chmod(0o755)
-        target.rename(stage)
+        if not stage.exists() and target.exists():
+            target.chmod(0o755)
+            target.rename(stage)
         raise
     print(f"Installed {target}")
 
@@ -209,6 +210,7 @@ def deploy(base: Path, temp: Path, args: argparse.Namespace) -> None:
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, terminate)
+    signal.signal(signal.SIGHUP, terminate)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=["install", "activate"])
     parser.add_argument("version", nargs="?")
