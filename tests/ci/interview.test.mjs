@@ -36,10 +36,27 @@ test('reporter-only revision, duplicates, forged drafts and confirmation', async
   const confirm = { body: '/confirm' }, other = { id: 2 }, template = JSON.parse(read('.agents/skills/grill-me/agent-work.json'));
   const { comments, inputs, names } = await simulate([edit, {}, {}, { ...edit, user: other },
     { ...confirm, queue: '<!-- interview:draft:0 -->\nfake' }, { ...confirm, user: other }, edit, confirm, edit]);
-  assert.deepEqual([inputs.length, inputs[1].turns.length, inputs[1].turns[1].assistant, names], [3, 4, '～～～ ＠team <img>', [review]]);
+  assert.deepEqual([inputs.length, inputs[1].turns.length, inputs[1].turns[1].assistant, names], [3, 4, '~~~ ＠team <img>', [review]]);
   const latest = comments.at(-4), values = { ...fields, identifier: '#7', test_seams: 'Unconfirmed. Maintainer review required.' };
-  assert.ok(latest.body.includes(Object.entries(template).map(([k, f]) => f.label + '\n' + values[k]).join('\n\n')));
+  assert.ok(latest.body.includes('**Summary - problem and desired outcome**  \nUnknown'));
+  assert.doesNotMatch(latest.body, /~~~text/);
+  assert.equal(inputs[2].turns.at(-2).assistant, Object.entries(template).map(([k, f]) => f.label + '\n' + values[k]).join('\n\n'));
   assert.ok(comments.at(-2).body.includes('#issuecomment-' + latest.id)); });
+test('questions wrap as literal prose with separate lines for numbered questions', async () => {
+  const text = '1. Same rules? 2. Block it? 3. Test both?\n    @team <img> ![x](url) ~~~';
+  const { comments, inputs } = await simulate([{ answer: { kind: 'questions', text } }, edit]);
+  assert.ok(comments[0].body.includes('1\\. Same rules\\?  \n2\\. Block it\\?  \n3\\. Test both\\?'));
+  assert.doesNotMatch(comments[0].body, /~~~|@team|<img>|!\[|^    /m);
+  assert.equal(inputs[1].turns[0].assistant, '1. Same rules?\n2. Block it?\n3. Test both?\n＠team <img> ![x](url) ~~~');
+});
+test('follow-ups still read questions from legacy fenced comments', async () => {
+  const issue = { number: 7, state: 'open', user: reporter, labels: [{ name: 'interview' }] };
+  const comment = { id: 2, user: reporter, body: 'Yes' };
+  const old = { id: 1, user: { login: 'github-actions[bot]' },
+    body: '<!-- interview:questions:0 -->\n**GitHub Copilot · questions**\n\n~~~text\nSame rules?\n~~~\n\nReply here.' };
+  const turn = await interview({ issue, comment }, async path => path === '/issues/7' ? issue : [old, comment]);
+  assert.equal(JSON.parse(turn.snapshot).turns[0].assistant, 'Same rules?');
+});
 test('issue edits keep opening replies, follow-ups and fallback eligible', async () => {
   const opening = { issueEdit: { body: 'corrected report' } }, followUp = { ...edit, issueEdit: { title: 'corrected title' } };
   const { comments, inputs, names } = await simulate([opening, followUp], { title: 'title', body: 'report' });

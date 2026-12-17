@@ -10,14 +10,29 @@ export function safeReply({ items }) {
   const replies = items.filter(item => item.type === 'interview_reply');
   if (replies.length !== 1) throw Error('Expected one reply'); return JSON.parse(replies[0].response);
 }
+function prose(text) {
+  return text.split(/\r\n?|\n/).map(line => line.trim().replaceAll('@', '＠')
+    .replace(/[!-/:-@\x5b-\x60{-~]/g, '\\$&')).join('  \n');
+}
+function assistantText(body) {
+  const legacy = body.match(/\n~~~text\n([\s\S]*?)\n~~~\n/);
+  if (legacy) return legacy[1];
+  return body.split('\n\n').slice(1, -1).join('\n\n')
+    .replace(/^\*\*(.+)\*\*  $/gm, '$1').replace(/  \n/g, '\n').replace(/\\(.)/g, '$1');
+}
 function render({ kind, fields: values, text }, number, last) {
-  if (kind === 'questions' && typeof text === 'string') return text;
+  if (kind === 'questions' && typeof text === 'string') {
+    if (!text.trim() || text.length > 12000) throw Error('Invalid questions');
+    return prose(text.replace(/\?\s+(?=\d+[.)]\s)/g, '?\n'));
+  }
   if (!last || kind !== 'draft' || Object.keys(values).length !== requested.length) throw Error('Invalid draft');
-  return fields.map(([key, field]) => {
+  const sections = fields.map(([key, field]) => {
     const value = field.issueNumber ? `#${number}` : field.interviewValue ?? values[key];
     if (typeof value !== 'string' || !value.trim() || (field.options && !field.options.includes(value))) throw Error(key);
-    return `${field.label}\n${value.trim()}`;
-  }).join('\n\n');
+    return [field.label, value.trim()];
+  });
+  if (sections.map(section => section.join('\n')).join('\n\n').length > 12000) throw Error('Draft too long');
+  return sections.map(([label, value]) => `**${label}**  \n${prose(value)}`).join('\n\n');
 }
 export async function interview({ issue, comment }, api, ask, expected) {
   if (!eligible(issue) || (comment && (comment.user.id !== issue.user.id || !active(issue)))) return;
@@ -36,7 +51,7 @@ export async function interview({ issue, comment }, api, ask, expected) {
   for (const { user, body, id } of comments) {
     const mark = user.login === 'github-actions[bot]' && body.match(/^<!-- interview:(questions|draft|confirmed|manual):(\d+) -->\n/);
     if (mark) { rounds.push({ id, kind: mark[1], source: Number(mark[2]) });
-      turns.push({ assistant: body.match(/\n~~~text\n([\s\S]*?)\n~~~\n/)?.[1] ?? body.slice(mark[0].length) });
+      turns.push({ assistant: assistantText(body) });
     } else if (user.id === issue.user.id) { turns.push({ reporter: body }); replies.push({ id, command: body.trim().toLowerCase() }); }
   }
   const last = rounds.at(-1), pending = replies.filter(r => r.id > (last?.source ?? 0)), source = pending.at(-1)?.id ?? 0;
@@ -63,10 +78,8 @@ export async function interview({ issue, comment }, api, ask, expected) {
   }
   try {
     const answer = await ask(input), value = render(answer, issue.number, last);
-    if (!value.trim() || value.length > 12000) throw Error('Invalid response');
-    const plain = value.replaceAll('@', '＠').replaceAll('`', 'ˋ').replaceAll('~', '～');
     const next = answer.kind === 'draft' ? 'Reply with `/confirm` alone or describe corrections.' : 'Reply here. “I don’t know” is fine.';
-    return post(answer.kind, `**GitHub Copilot · ${answer.kind}**\n\n~~~text\n${plain}\n~~~\n\n${next} Reporter only. Avoid sensitive data. Use \`/stop\` for manual review.`);
+    return post(answer.kind, `**GitHub Copilot · ${answer.kind}**\n\n${value}\n\n${next} Reporter only. Avoid sensitive data. Use \`/stop\` for manual review.`);
   } catch { return finish(fallback); }
 }
 async function github(path, body, method = body ? 'POST' : 'GET') {
