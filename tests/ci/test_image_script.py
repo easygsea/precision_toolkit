@@ -41,20 +41,30 @@ def test_image_cache(tmp_path: Path, mode: str) -> None:
             assert out.stat().st_mode & 0o777 == 0o700
 
 
-def test_restored_base_skips_docker(tmp_path: Path) -> None:
-    """A fresh runner with a restored base only builds the final SIF."""
+def test_base_cache(tmp_path: Path) -> None:
+    """Reuse a saved base across version bumps, invalidate on dependency changes."""
     builder = SCRIPT.parents[1] / ".github/scripts/build_apptainer_image.sh"
-    for name in ("Dockerfile", "pyproject.toml", "uv.lock", "cached_base.sif"):
-        (tmp_path / name).touch()
+    (tmp_path / "Dockerfile").touch()
     stubs = """
-    sha256sum() { cat >/dev/null; echo cached; }
-    docker() { echo docker >> calls; return 1; }
-    sed() { echo "$*" >> calls; }
-    sudo() { echo "$*" >> calls; }
-    source "$0" toolkit.sif .
+    docker() { echo docker >> calls; }
+    sed() { if [[ $1 != -i ]]; then command sed "$@"; fi; }
+    sudo() { echo "$3" >> calls; touch "$3"; }
+    source "$0" toolkit.sif . "$@"
     """
-    subprocess.run(["/bin/bash", "-c", stubs, str(builder)], cwd=tmp_path, check=True)
-    assert (tmp_path / "calls").read_text().splitlines() == [
-        "-i s|^From:.*|From: ./cached_base.sif| apptainer.def",
-        "apptainer build toolkit.sif apptainer.def",
-    ]
+
+    def build(version: str, dep: str, *args: str) -> list[str]:
+        toolkit = f'name = "precision-toolkit"\nversion = "{version}"\n'
+        (tmp_path / "pyproject.toml").write_text(f"[project]\n{toolkit}")
+        (tmp_path / "uv.lock").write_text(
+            f'[[package]]\n{toolkit}[[package]]\nname = "example"\nversion = "{dep}"\n'
+        )
+        calls = tmp_path / "calls"
+        calls.write_text("")
+        cmd = ["/bin/bash", "-c", stubs, str(builder), *args]
+        subprocess.run(cmd, cwd=tmp_path, check=True)
+        return calls.read_text().splitlines()
+
+    assert build("1", "1", "--base-only")[0] == "docker"
+    assert not (tmp_path / "toolkit.sif").exists()
+    assert build("2", "1") == ["toolkit.sif"]
+    assert build("2", "2")[0] == "docker"

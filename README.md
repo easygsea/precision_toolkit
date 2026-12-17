@@ -396,8 +396,9 @@ src/run_workflow_tests.sh /absolute/path/to/precision_toolkit.sif
 Run `src/test_image.sh` to build the image from committed source with Apptainer and
 `sudo`. The script prints the image path under `$RUNNER_TEMP` or
 `$HOME/.cache/precision_toolkit_image`. It needs Docker only when the `base/`
-subdirectory has no matching image for the committed `Dockerfile`, `pyproject.toml` and
-`uv.lock`. Uncommitted source changes are excluded.
+subdirectory has no matching image for the builder, `Dockerfile`, `pyproject.toml` and
+`uv.lock`. The base cache ignores the toolkit's own version in both metadata files.
+Uncommitted source changes are excluded.
 
 To test one suite with a local build or [release SIF](#using-containerized-tools), run
 

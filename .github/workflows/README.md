@@ -115,11 +115,11 @@ Two required checks run on every pull request and on pushes to `main`:
   Both cache keys include the runner architecture, `Dockerfile`, `pyproject.toml`,
   `uv.lock` and the
   [shared Docker and Apptainer image build script](../scripts/build_apptainer_image.sh).
-  The final image key also includes `src/`, `README.md` and `apptainer.def`. When only
-  those files change, `src/test_image.sh` can reuse the cached base SIF and rebuild just
-  the final image. Only a miss on both caches triggers the disk space check, Docker
-  build and conversion to a base SIF. The job shares the final image with the test
-  runners as a one-day artifact.
+  The base key ignores the toolkit's own version in both metadata files. The final key
+  includes the full metadata files, `src/`, `README.md` and `apptainer.def`. Only a miss
+  on both caches triggers the disk space check, Docker build and conversion to a base
+  SIF. The job saves a new base immediately, then builds the final image with the
+  current metadata and shares it as a one-day artifact.
 - `suite` runs standalone tests in the image with two workers and strict PNG checks,
   alongside a separate runner for each workflow test file. Each runner uploads
   `results.xml` as `workflow-test-results-<index>`, even if another suite fails.

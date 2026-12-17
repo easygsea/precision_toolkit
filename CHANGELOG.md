@@ -4,6 +4,7 @@
 
 ### v1.5.2 - 2026-12-16
 - Improvement: Require each pull request to increase the project version and add a new changelog entry. Branch names no longer need a version.
+- Improvement: Reuse the base image across toolkit version bumps and cache it before building the final Apptainer image.
 - Improvement: Simplify Bamboo deployment, stop build subprocesses on termination or SSH hangup and roll back interrupted version moves.
 - Improvement: Wrap Copilot interview comments on GitHub, separate numbered questions and bold draft headings.
 

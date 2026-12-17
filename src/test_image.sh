@@ -17,7 +17,8 @@ git diff --quiet HEAD -- "${inputs[@]}" ||
 git archive HEAD "${inputs[@]}" | tar -x -C "$stage"
 builder="$PWD/.github/scripts/build_apptainer_image.sh"
 cd "$stage"
-bash "$builder" toolkit.sif "$out/base"
+bash "$builder" toolkit.sif "$out/base" "$@"
+[[ ${1:-} != --base-only ]] || exit 0
 sudo chown "$(id -u):$(id -g)" toolkit.sif
 mv toolkit.sif "$out/precision_toolkit.sif"
 echo "$out/precision_toolkit.sif"
