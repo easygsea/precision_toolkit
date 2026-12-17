@@ -232,7 +232,14 @@ case "$6" in
      release("3.0.0")+{prerelease:true},release("4.0.0")+{assets:[]}]';;
   */commits/*) jq -n '{sha:env.GITHUB_SHA}';;
   */release-manifest.json) jq "${CHANGE:-.}" "$6";;
-  *) cp "$6" "$8" && test "$FAIL" != download;;
+  *)
+    if [[ $FAIL == sigterm ]]; then
+      printf partial > "$8" || exit 1
+      echo "$$" > download.pid
+      kill -TERM "$PPID"
+      exec sleep 30
+    fi
+    cp "$6" "$8" && test "$FAIL" != download;;
 esac
 EOF
 deploy install 1.9.0
@@ -248,6 +255,11 @@ for field in source_sha256 sif_sha256 version commit; do
   CHANGE=".$field |= gsub(\"[a-f0-9]\";\"0\")" fails install
 done
 CHANGE='.sif_sha256 = ("0"*64)' fails install 1.9.0
+status=0
+FAIL=sigterm deploy install || status=$?
+test "$status" = 143
+child=$(cat download.pid)
+if kill -0 "$child" 2>/dev/null; then kill -KILL "$child"; exit 1; fi
 test -z "$(find "$base" -maxdepth 1 \( -name '.stage-*' -o -name 1.10.0 \))"
 test "$(readlink "$base/main")" = 1.9.0
 for task in download install; do

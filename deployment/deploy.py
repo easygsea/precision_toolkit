@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import sys
 import tarfile
 import tomllib
@@ -39,6 +40,12 @@ for name, target in json.loads(sys.argv[1]).items():
         sys.exit(f"Non-callable entry point: {name} -> {target}")
 """
 ERRORS = (OSError, ValueError, LookupError, TypeError, tarfile.TarError)
+
+
+def terminate(signum: int, _frame: object) -> None:
+    """Interrupt subprocess.run so it kills and reaps its child before cleanup."""
+    signal.signal(signum, signal.SIG_IGN)
+    sys.exit(128 + signum)
 
 
 def require(ok: object, message: str) -> None:
@@ -192,6 +199,7 @@ def deploy(base: Path, temp: Path, args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, terminate)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=["install", "activate"])
     parser.add_argument("version", nargs="?")
