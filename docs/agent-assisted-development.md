@@ -53,7 +53,7 @@ finish clarifying the requirements with the reporter before approval.
    label once under **Issues → Labels → New label**. The label records maintainer
    approval. It does not assign Copilot or start work.
 
-Every change starts from a GitHub issue. Use its number in the branch name and
+Put the version in the issue. Use a branch like `improvement/11.update_ci` and
 `#<number>` in commit subjects. Never invent an identifier. Changes to dependencies,
 containers, CI scripts, and metric definitions need human approval; `src/check.sh` and
 the Git hooks enforce the other repository rules.
@@ -156,8 +156,7 @@ changed version, so review changes to those files with care.
 1. Confirm the PR's current head has human approval, with no outstanding changes
    requested, and that `lint-and-python-tests` and `workflow-tests` passed on that exact
    commit. Inspect their warnings and skips rather than relying on the green status.
-2. Check the branch name and commit subjects: the Git hooks validate them locally, but
-   the PR checks do not.
+2. Check commit subjects locally. CI validates branch names and version bumps.
 3. A human merges the PR under the branch protection and review rules configured for
    `main`, then closes the issue when the team considers the work complete.
 

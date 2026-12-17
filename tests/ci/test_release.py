@@ -37,10 +37,15 @@ def test_release(tmp_path: Path) -> None:
     assert step["env"]["SIF_SHA256"] == VERIFY["steps"][-1]["env"]["SIF_SHA256"]
     (tmp_path / "draft").write_text(step["run"])
     (tmp_path / "repo").symlink_to(ROOT)
-    check = JOBS["lint-and-python-tests"]["steps"][1]
+    checkout, check, bump = JOBS["lint-and-python-tests"]["steps"][:3]
     assert check["if"] == "github.ref_type == 'tag'"
     (tmp_path / ".github").symlink_to(ROOT / ".github")
     (tmp_path / "version").write_text(check["run"])
+    assert checkout["with"]["fetch-depth"] == 2
+    assert bump["if"] == "github.event_name == 'pull_request'"
+    assert bump["env"]["BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
+    assert bump["shell"] == "python"
+    (tmp_path / "bump.py").write_text(bump["run"])
     (tmp_path / "hash").write_text(JOBS["image"]["steps"][-2]["run"])
     (tmp_path / "download").write_text(PUBLISH["steps"][-2]["run"])
     (tmp_path / "push").write_text(PUBLISH["steps"][-1]["run"])
@@ -58,7 +63,18 @@ export PATH="$PWD:$PATH" RUNNER_TEMP="$PWD" GITHUB_REF_NAME=v2.3.4
 export GITHUB_STEP_SUMMARY=summary GITHUB_OUTPUT=output
 export APPTAINER_DOCKER_USERNAME=owner APPTAINER_DOCKER_PASSWORD=secret
 reject() { if bash -e "$1"; then echo "Unexpected success: $1"; exit 1; fi; }
-printf '[project]\nversion = "2.3.4"\n' > pyproject.toml
+git init -q
+project_version() { printf '[project]\nversion = "%s"\n' "$1" > pyproject.toml; }
+project_version 1.9.9
+git add pyproject.toml
+export BASE_SHA=$(git write-tree)
+for v in 1.9.10 1.10.0 2.0.0; do project_version "$v"; python bump.py; done
+for v in 1.9.9 1.8.99 1.10 1.10.01; do
+  project_version "$v"
+  if python bump.py 2>error; then exit 1; fi
+  grep -F "$v" error
+done
+project_version 2.3.4
 for tag in v2.3.5 v2.3.4rc1 2.3.4; do GITHUB_REF_NAME=$tag reject version; done
 bash -e version
 export SIF_SHA256=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
