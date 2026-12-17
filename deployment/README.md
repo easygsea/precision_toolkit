@@ -10,30 +10,24 @@ atomic rename. The default GitHub repository is `easygsea/precision_toolkit`.
 Set one daily trigger for 01:00 in Bamboo's time zone. Use one build at a time, without
 a linked repository or environment file. Set these Bamboo variables in the plan.
 
-- `HOST`, `USER` and `PASSWORD` configure both remote tasks. Store the password as a
-  secret. Use Bash on the host and install Git and jq there.
+- `HOST`, `USER` and `PASSWORD` configure the SSH task. Store the password as a secret.
+  Use Bash on the host and install curl, Git and jq there.
 - `DEPLOYMENT_ROOT` is an existing writable directory on the host, such as
   `/srv/releases`, with no spaces in the absolute path.
 - `PYTHON_EXECUTABLE` is the absolute path to Python 3.13 on the host.
 - `SCRIPT_VERSION` selects the trusted GitHub tag for the script. Use X.Y.Z without the
   leading `v`. Restrict changes to administrators.
 
-Run these tasks in order, stopping on failure.
-
-1. **Script Task** on the Bamboo agent. Paste [download.sh](bamboo/download.sh) as
-   inline Bash, including the shebang. The agent uses curl to fetch
-   `deployment/deploy.py` and its blob SHA together from the
-   [GitHub Contents API](https://docs.github.com/en/rest/repos/contents).
-2. **SCP Task**. Use the connection settings in [install.sh](bamboo/install.sh). Set
-   **Local Path** to `deploy-${bamboo.buildNumber}.json` and **Remote Path** to
-   `${bamboo.DEPLOYMENT_ROOT}`.
-3. **SSH Task**. Copy the settings from the `BAMBOO_CONFIG_DOC` block in
-   [install.sh](bamboo/install.sh). Paste the lines from `set -euo pipefail` onward into
-   **SSH command**. The host checks the Git blob SHA of
-   `$DEPLOYMENT_ROOT/precision_toolkit/deploy/$SCRIPT_VERSION/deploy.py` against
-   GitHub's SHA. A match skips script installation. For a missing or damaged script, the
-   task verifies a temporary copy before moving it into place atomically. A failed check
-   stops the job and preserves the existing file.
+Add one **SSH Task** that runs on the host. Copy the settings from the
+`BAMBOO_CONFIG_DOC` block in [install.sh](bamboo/install.sh). Paste the script into
+**SSH command**. The host uses curl to fetch `deployment/deploy.py` and its blob SHA
+together from the [GitHub Contents API](https://docs.github.com/en/rest/repos/contents)
+into a temporary file under `DEPLOYMENT_ROOT`. It checks the Git blob SHA of
+`$DEPLOYMENT_ROOT/precision_toolkit/deploy/$SCRIPT_VERSION/deploy.py` against GitHub's
+SHA. A match skips script installation. For a missing or damaged script, the task
+verifies a temporary copy before moving it into place atomically. A failed check stops
+the job and preserves the existing file. Remove any Script Task or SCP Task left from an
+earlier version of this plan.
 
 Each run still fetches GitHub's response and runs the verified script with `install` to
 check for new releases. Changing `SCRIPT_VERSION` keeps older scripts available.
