@@ -278,6 +278,13 @@ python interrupted.py install || status=$?
 test "$status" = 143
 test -z "$(find "$base" -maxdepth 1 \( -name '.stage-*' -o -name 1.10.0 \))"
 test "$(readlink "$base/main")" = 1.9.0
+sed 's/CHECK_SCRIPTS, json.*/&; os.kill(os.getpid(), signal.SIGKILL)/' \
+  repo/deployment/deploy.py > killed.py
+python killed.py install || status=$?
+test "$status" = 137
+fails install
+fails activate 1.10.0
+rm -rf "$latest" "$base"/.stage-*
 for task in download install; do
   sed -e "s|\${bamboo.DEPLOYMENT_ROOT}|$PWD|g" \
       -e "s|\${bamboo.PYTHON_EXECUTABLE}|$(command -v python)|g" \

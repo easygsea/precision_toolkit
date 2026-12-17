@@ -140,7 +140,7 @@ def fingerprint(root: Path, *, seal: bool = False) -> str:
 
 
 def install(target: Path, temp: Path, data: dict, url: str) -> None:
-    """Verify both downloads before extraction and roll back a failed relocation."""
+    """Verify downloads and relocated commands before sealing, or roll back."""
     archive, image, stage = temp / SOURCE, temp / SIF, temp / "tree"
     uri = f"oras://ghcr.io/{REPO.lower()}:v{target.name}"
     check_call([*CURL, url, "-o", archive])
@@ -164,13 +164,13 @@ def install(target: Path, temp: Path, data: dict, url: str) -> None:
     check_call(["uv", "venv", "--relocatable"], cwd=stage)
     check_call(SYNC, cwd=stage)
     check_call(SMOKE, cwd=stage)
-    receipt = stage / RECEIPT
-    receipt.write_text(fingerprint(stage, seal=True))
-    receipt.chmod(0o444)
     try:
         stage.rename(target)
-        target.chmod(0o555)
         check_call([*PYTHON, CHECK_SCRIPTS, json.dumps(project["scripts"])], cwd=target)
+        receipt = target / RECEIPT
+        receipt.write_text(fingerprint(target, seal=True))
+        receipt.chmod(0o444)
+        target.chmod(0o555)
     except BaseException:
         if not stage.exists() and target.exists():
             target.chmod(0o755)
