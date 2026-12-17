@@ -12,11 +12,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - &checkout {uses: actions/checkout@v7, with: {persist-credentials: false}}
+      - {uses: actions/checkout@v7, with: {persist-credentials: false, fetch-depth: 2}}
       - if: github.ref_type == 'tag'
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
           test "$GITHUB_REF_NAME" = "v$version"
+      - name: Require a version bump and a new changelog entry
+        if: github.event_name == 'pull_request'
+        env: {BASE_SHA: "${{ github.event.pull_request.base.sha }}"}
+        shell: python
+        run: |
+          import os, re, subprocess, sys, tomllib
+
+          def version(value):
+              if not re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", value):
+                  sys.exit(f"Expected a plain X.Y.Z version in pyproject.toml, got {value!r}")
+              return tuple(map(int, value.split(".")))
+
+          def base_file(path):
+              return subprocess.check_output(["git", "show", os.environ["BASE_SHA"] + ":" + path], text=True)
+
+          base = tomllib.loads(base_file("pyproject.toml"))["project"]["version"]
+          current = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          if version(current) <= version(base):
+              sys.exit(f"Bump pyproject.toml from {current} to a version higher than {base}.")
+
+          def descriptions(text):
+              entries = re.findall(r"^- [A-Za-z ]+: (.+)$", text, re.MULTILINE)
+              return {" ".join(entry.split()).casefold() for entry in entries if entry.strip()}
+
+          with open("CHANGELOG.md", encoding="utf-8") as changelog:
+              sections = re.split(r"^### ", changelog.read(), maxsplit=2, flags=re.MULTILINE)
+          if len(sections) < 2 or descriptions(sections[1]) <= descriptions(base_file("CHANGELOG.md")):
+              sys.exit(f"Add a new CHANGELOG.md entry describing this PR under v{current}.")
       - run: node --test tests/ci/interview.test.mjs
       - uses: ./.github/actions/setup-ci
       - uses: actions/cache@v6
@@ -36,7 +64,7 @@ jobs:
       sha256: ${{ steps.hash.outputs.sha256 }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - *checkout
+      - &checkout {uses: actions/checkout@v7, with: {persist-credentials: false}}
       - id: inputs
         shell: bash
         run: |
@@ -44,8 +72,10 @@ jobs:
             split("\u0000") | map(select(test("/(test[^/]*\\.ya?ml|test_.*\\.py|.*_test\\.py)$")))
             | select(length > 0) | ["standalone"] + .')
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
-          digest=$(git ls-tree HEAD -- Dockerfile pyproject.toml uv.lock apptainer.def README.md src deployment/bamboo/01-build-setup/05.build_apptainer_image.sh | sha256sum)
+          digest=$(git ls-tree HEAD -- Dockerfile pyproject.toml uv.lock apptainer.def README.md src .github/scripts/build_apptainer_image.sh | sha256sum)
           echo "key=sif-$RUNNER_ARCH-${digest%% *}" >> "$GITHUB_OUTPUT"
+          base=$(bash .github/scripts/build_apptainer_image.sh --base-key)
+          echo "base=base-$RUNNER_ARCH-$base" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         id: sif
         with: {path: "${{ runner.temp }}/precision_toolkit.sif", key: "${{ steps.inputs.outputs.key }}"}
@@ -64,18 +94,24 @@ jobs:
           sudo apt-get install -y --no-install-recommends ./core.deb ./suid.deb
           rm core.deb suid.deb
           test -u "$(apptainer buildcfg LIBEXECDIR)/apptainer/bin/starter-suid"
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         id: base
         if: *build
         with:
           path: ${{ runner.temp }}/base
-          key: base-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'pyproject.toml', 'uv.lock', 'deployment/bamboo/01-build-setup/05.build_apptainer_image.sh') }}
-      - name: Free disk space for Docker on a base image miss
-        if: steps.sif.outputs.cache-hit != 'true' && steps.base.outputs.cache-hit != 'true'
+          key: ${{ steps.inputs.outputs.base }}
+      - name: Build the base image on a cache miss
+        if: &cold steps.sif.outputs.cache-hit != 'true' && steps.base.outputs.cache-hit != 'true'
         run: |
           if (( $(df -Pk / | awk 'NR==2 {print $4}') < 40 * 1024 * 1024 )); then
             sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           fi
+          src/test_image.sh --base-only
+      - uses: actions/cache/save@v6
+        if: *cold
+        with:
+          path: ${{ runner.temp }}/base
+          key: ${{ steps.inputs.outputs.base }}
       - if: *build
         run: |
           src/test_image.sh
@@ -154,3 +190,43 @@ jobs:
       - run: *install
       - run: bash .github/scripts/verify_release.sh
         env: {SIF_SHA256: "${{ needs.image.outputs.sha256 }}"}
+  draft:
+    needs: [verify, image]
+    permissions: {contents: write}
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - env: {GH_TOKEN: "${{ github.token }}", SIF_SHA256: "${{ needs.image.outputs.sha256 }}"}
+        run: |
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $SIF_SHA256 =~ ^[a-f0-9]{64}$ ]] || exit 1
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]] || exit 1
+          archive="$RUNNER_TEMP/precision_toolkit.tar.gz"
+          manifest="$RUNNER_TEMP/release-manifest.json"
+          git archive --format=tar.gz -o "$archive" "$GITHUB_SHA"
+          digest=$(sha256sum "$archive")
+          jq -n --arg version "${GITHUB_REF_NAME#v}" --arg sha "${digest%% *}" \
+            '{version:$version,commit:env.GITHUB_SHA,source_sha256:$sha,sif_sha256:env.SIF_SHA256}' > "$manifest"
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v tag="$GITHUB_REF_NAME" -v repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '
+            /^### / {
+              if ($2 !~ /^v[0-9]+\.[0-9]+\.[0-9]+$/) exit
+              if (heading) { previous = $2; exit }
+              if ($2 == tag && $3 == "-" && $4 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) heading = $0
+            }
+            heading && /^- / { entries = entries $0 "\n" }
+            END {
+              if (!heading || !previous || !entries) {
+                print "Check CHANGELOG.md for " tag ", its entries and previous version" > "/dev/stderr"
+                exit 1
+              }
+              anchor = substr(heading, 5)
+              gsub(/[.]/, "", anchor)
+              gsub(/ /, "-", anchor)
+              print heading "\n"
+              print "[Full changelog (" previous " → " tag ")](" repo "/compare/" previous "..." tag ")"
+              print "[Release notes](" repo "/blob/main/CHANGELOG.md#" anchor ")"
+              printf "%s", entries
+            }
+          ' CHANGELOG.md > "$notes"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$GITHUB_REF_NAME" \
+            --notes-file "$notes" "$archive" "$manifest"

@@ -28,8 +28,8 @@ files. For GitHub issue-driven agent work, see
 
 ## Continuous Delivery
 
-Deployment remains a separate, manually triggered stage: a successful build does not
-automatically deploy the toolkit to the operational environment.
+A scheduled job can install verified releases after publication. An administrator
+manually selects the production version and can reactivate any retained installation.
 
 See [deployment](./deployment/README.md) for details.
 
@@ -70,7 +70,7 @@ The CI-tested release SIF targets Linux on amd64 (x86-64).
 1. Clone the [release](https://github.com/easygsea/precision_toolkit/tags) you need:
 
    ```bash
-   git clone --branch v1.5.1 https://github.com/easygsea/precision_toolkit.git
+   git clone --branch v1.5.2 https://github.com/easygsea/precision_toolkit.git
    ```
 
 2. Run specific workflow(s). Example:
@@ -111,7 +111,7 @@ The CI-tested release SIF targets Linux on amd64 (x86-64).
    Match your checkout tag. From v1.5.1 onward, no login is needed.
 
    ```bash
-   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.1
+   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.2
    ```
 
    For older releases, use the matching Quay image from that tag’s README.
@@ -396,8 +396,9 @@ src/run_workflow_tests.sh /absolute/path/to/precision_toolkit.sif
 Run `src/test_image.sh` to build the image from committed source with Apptainer and
 `sudo`. The script prints the image path under `$RUNNER_TEMP` or
 `$HOME/.cache/precision_toolkit_image`. It needs Docker only when the `base/`
-subdirectory has no matching image for the committed `Dockerfile`, `pyproject.toml` and
-`uv.lock`. Uncommitted source changes are excluded.
+subdirectory has no matching image for the builder, `Dockerfile`, `pyproject.toml` and
+`uv.lock`. The base cache ignores the toolkit's own version in both metadata files.
+Uncommitted source changes are excluded.
 
 To test one suite with a local build or [release SIF](#using-containerized-tools), run
 

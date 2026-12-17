@@ -44,7 +44,7 @@ repos:
         entry: '\A#!'
         language: pygrep
         types: [python]
-        files: ^(src/precision_toolkit/|tests/)
+        files: ^(src/precision_toolkit|tests|deployment)/
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -89,7 +89,7 @@ repos:
         types: [python]
         args: ["-r", "-c", "pyproject.toml"]
         additional_dependencies: ["bandit[toml]"]
-        files: "^src/"
+        files: "^(src|deployment)/"
 
   - repo: https://github.com/semgrep/pre-commit
     rev: v1.157.0
@@ -100,7 +100,7 @@ repos:
         stages: [commit-msg]
       - id: semgrep
         args: ["--config", ".semgrep", "--error", "--quiet"]
-        files: '^(src/|tests/|\.github/.*\.py$)'
+        files: '^(src/|tests/|(\.github|deployment)/.*\.py$)'
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.11.0.1-1

@@ -98,6 +98,10 @@ replaces the interview label and no agent is assigned.
 
 ## Check
 
+PRs must increase the major, minor or patch version in `pyproject.toml` relative to the
+base commit and add a new changelog entry under that version. If another PR takes the
+same version, update the branch and bump again.
+
 Two required checks run on every pull request and on pushes to `main`:
 
 - `lint-and-python-tests` installs Nextflow and caches pre-commit environments.
@@ -110,12 +114,12 @@ Two required checks run on every pull request and on pushes to `main`:
 - `image` checks the final Apptainer image cache first. A hit skips the entire build.
   Both cache keys include the runner architecture, `Dockerfile`, `pyproject.toml`,
   `uv.lock` and the
-  [Bamboo builder](../../deployment/bamboo/01-build-setup/05.build_apptainer_image.sh).
-  The final image key also includes `src/`, `README.md` and `apptainer.def`. When only
-  those files change, `src/test_image.sh` can reuse the cached base SIF and rebuild just
-  the final image. Only a miss on both caches triggers the disk space check, Docker
-  build and conversion to a base SIF. The job shares the final image with the test
-  runners as a one-day artifact.
+  [shared Docker and Apptainer image build script](../scripts/build_apptainer_image.sh).
+  The base key ignores the toolkit's own version in both metadata files. The final key
+  includes the full metadata files, `src/`, `README.md` and `apptainer.def`. Only a miss
+  on both caches triggers the disk space check, Docker build and conversion to a base
+  SIF. The job saves a new base immediately, then builds the final image with the
+  current metadata and shares it as a one-day artifact.
 - `suite` runs standalone tests in the image with two workers and strict PNG checks,
   alongside a separate runner for each workflow test file. Each runner uploads
   `results.xml` as `workflow-test-results-<index>`, even if another suite fails.
@@ -142,7 +146,7 @@ caches saved from `main`. Branch rulesets and agent instructions refer to
 2. On first publication, open the `precision_toolkit` package on GitHub and select
    **Package settings → Change visibility → Public**. If the anonymous pull failed,
    rerun only `verify` in GitHub Actions.
-3. Announce the release once `publish` and `verify` pass.
+3. Review the draft release, archive, commit and SIF digests before publishing manually.
 
 ## PR Body
 

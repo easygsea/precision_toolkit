@@ -2,6 +2,8 @@ Bootstrap: localimage
 From: <BASE_IMAGE_PLACEHOLDER>
 
 %files
+    pyproject.toml /app/pyproject.toml
+    uv.lock /app/uv.lock
     src/ /app/
     README.md /app/
 
