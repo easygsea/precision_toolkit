@@ -66,8 +66,16 @@ reject() { if bash -e "$1"; then echo "Unexpected success: $1"; exit 1; fi; }
 git init -q
 project_version() { printf '[project]\nversion = "%s"\n' "$1" > pyproject.toml; }
 project_version 1.9.9
-git add pyproject.toml
+printf '### v1.9.9\n- Improvement: Old change.\n' > CHANGELOG.md
+git add pyproject.toml CHANGELOG.md
 export BASE_SHA=$(git write-tree)
+project_version 1.9.10
+for entry in '' '- Improvement: Old change.' '- Bugfix: OLD  change.'; do
+  printf '### v1.9.10\n%s\n### v1.9.9\n- Bugfix: Edit.\n' "$entry" > CHANGELOG.md
+  if python bump.py 2>error; then exit 1; fi
+  grep -F 'Add a new CHANGELOG.md entry' error
+done
+printf '### v1.9.10\n- Improvement: New change.\n' > CHANGELOG.md
 for v in 1.9.10 1.10.0 2.0.0; do project_version "$v"; python bump.py; done
 for v in 1.9.9 1.8.99 1.10 1.10.01; do
   project_version "$v"

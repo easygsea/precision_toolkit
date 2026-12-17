@@ -99,7 +99,8 @@ replaces the interview label and no agent is assigned.
 ## Check
 
 PRs must increase the major, minor or patch version in `pyproject.toml` relative to the
-base commit. If another PR takes the same version, update the branch and bump again.
+base commit and add a new changelog entry under that version. If another PR takes the
+same version, update the branch and bump again.
 
 Two required checks run on every pull request and on pushes to `main`:
 

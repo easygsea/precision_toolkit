@@ -11,9 +11,8 @@ findings. Follow `AGENTS.md`, preserve unrelated work, and keep changes within t
 confirmed scope. Do not invent requirements or approvals. Stop when clinical decisions,
 metric definitions, dependencies, containers, CI, or other protected changes require
 human approval. A version bump, including the `container` tag in `nextflow.config`, is
-not protected. Return BLOCKED unless the issue specifies a version above the PR base.
-Update `uv.lock` and all files `tests/unit/test_release_version.py` checks. A human
-confirms the release date. Do not merge or deploy.
+not protected. Follow the version rules in `AGENTS.md`. A human confirms the release
+date. Do not merge or deploy.
 
 For every behavior change, including fixes prompted by review, work test-first at a
 public interface, with expected values from an independent source such as a literal or

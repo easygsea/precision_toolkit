@@ -2,6 +2,12 @@
 
 ## Version History
 
+### v1.5.2 - 2026-12-16
+- Improvement: Require each pull request to increase the project version and add a new changelog entry. Branch names no longer need a version.
+- Improvement: Simplify Bamboo deployment and clean up staged downloads when deployment is interrupted.
+
+---
+
 ### v1.5.1 - 2026-12-14
 - Improvement: Publish the Apptainer SIF tested by CI to GitHub Container Registry. Nextflow and standalone users can retrieve the same versioned file anonymously.
 

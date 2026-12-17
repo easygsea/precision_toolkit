@@ -53,10 +53,13 @@ finish clarifying the requirements with the reporter before approval.
    label once under **Issues → Labels → New label**. The label records maintainer
    approval. It does not assign Copilot or start work.
 
-Put the version in the issue. Use a branch like `improvement/11.update_ci` and
-`#<number>` in commit subjects. Never invent an identifier. Changes to dependencies,
-containers, CI scripts, and metric definitions need human approval; `src/check.sh` and
-the Git hooks enforce the other repository rules.
+Specify a version in the issue to override the default patch bump. The agent keeps an
+existing valid bump when the issue omits the version.
+
+Use a branch like `improvement/11.update_ci` and `#<number>` in commit subjects. Never
+invent an identifier. Changes to dependencies, containers, CI scripts, and metric
+definitions need human approval; `src/check.sh` and the Git hooks enforce the other
+repository rules.
 
 ## 2. Implement and review on GitHub
 
