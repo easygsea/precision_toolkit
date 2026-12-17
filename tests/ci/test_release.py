@@ -228,9 +228,9 @@ stub curl <<'EOF'
 api=https://api.github.com/repos/easygsea/precision_toolkit
 case "$6" in
   "$api"/contents/deployment/deploy.py\?ref=v1.5.[23])
-    test "$PWD" = "$DEPLOYMENT_ROOT/agent" || exit 1
-    file=../repo/deployment/deploy.py
-    jq -n --arg sha "$(git hash-object "$file")" --rawfile src "$file" \
+    [[ $8 == "$DEPLOYMENT_ROOT"/.deploy-response.* && $FAIL != response ]] || exit 1
+    file=repo/deployment/deploy.py
+    jq -n --arg sha "${SHA:-$(git hash-object "$file")}" --rawfile src "$file" \
       '{sha:$sha, content:($src | @base64)}' > "$8";;
   */releases\?*) jq -n '
     def release($v): {tag_name:("v"+$v), published_at:"today", draft:false,
@@ -285,41 +285,34 @@ test "$status" = 137
 fails install
 fails activate 1.10.0
 rm -rf "$latest" "$base"/.stage-*
-for task in download install; do
-  sed -e "s|\${bamboo.DEPLOYMENT_ROOT}|$PWD|g" \
-      -e "s|\${bamboo.PYTHON_EXECUTABLE}|$(command -v python)|g" \
-      -e 's/${bamboo.SCRIPT_VERSION}/1.5.2/g' -e 's/${bamboo.buildNumber}/42/g' \
-      "repo/deployment/bamboo/$task.sh" > "$task"
-done
-mkdir agent
-(cd agent && bash ../download)
+sed -e "s|\${bamboo.DEPLOYMENT_ROOT}|$PWD|g" \
+    -e "s|\${bamboo.PYTHON_EXECUTABLE}|$(command -v python)|g" \
+    -e 's/${bamboo.SCRIPT_VERSION}/1.5.2/g' repo/deployment/bamboo/install.sh > install
+no_response() { test -z "$(find . -maxdepth 1 -name '.deploy-response.*')"; }
 script="$base/deploy/1.5.2/deploy.py"
 mkdir -p "$base/deploy/1.5.2"
 echo previous > "$script"
-jq '.sha = ("0"*40)' agent/deploy-42.json > deploy-42.json
-reject install
+FAIL=response reject install
+SHA=$(printf '%040d' 0) reject install
 grep -Fx previous "$script"
 test ! -e "$latest"
-cp agent/deploy-42.json .
+no_response
 bash install
 cmp "$script" repo/deployment/deploy.py
 "$latest/.venv/bin/convert-inversions" /dev/null /dev/null /dev/null
-test ! -e deploy-42.json
+no_response
 test "$(readlink "$base/main")" = 1.9.0
 ln "$script" cached
-cp agent/deploy-42.json .
 bash install | grep 'Already installed'
 test "$script" -ef cached
 chmod u+w "$script"
 head -c 80 repo/deployment/deploy.py > "$script"
-cp agent/deploy-42.json .
 bash install
 cmp "$script" repo/deployment/deploy.py
-for task in download install; do sed 's/1\.5\.2/1.5.3/g' "$task" > "$task-new"; done
-(cd agent && bash ../download-new)
-cp agent/deploy-42.json .
+sed 's/1\.5\.2/1.5.3/g' install > install-new
 bash install-new
 cmp "$script" "$base/deploy/1.5.3/deploy.py"
+no_response
 grep -F "$latest/precision_toolkit.sif" "$latest/nextflow.config"
 test -z "$(find "$latest" ! -type l -perm -200)"
 for cmd in curl uv apptainer; do echo 'exit 1' | stub "$cmd"; done
