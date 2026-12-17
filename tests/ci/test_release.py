@@ -244,6 +244,8 @@ case "$6" in
     if [[ $FAIL == sigterm ]]; then
       printf partial > "$8" || exit 1
       echo "$$" > download.pid
+      sleep 30 &
+      echo "$!" > worker.pid
       kill -TERM "$PPID"
       exec sleep 30
     fi
@@ -268,6 +270,8 @@ FAIL=sigterm deploy install || status=$?
 test "$status" = 143
 child=$(cat download.pid)
 if kill -0 "$child" 2>/dev/null; then kill -KILL "$child"; exit 1; fi
+worker=$(cat worker.pid)
+if ps -o stat= -p "$worker" | grep -q '^[^Z]'; then kill -KILL "$worker"; exit 1; fi
 test -z "$(find "$base" -maxdepth 1 \( -name '.stage-*' -o -name 1.10.0 \))"
 test "$(readlink "$base/main")" = 1.9.0
 for task in download install; do

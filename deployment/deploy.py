@@ -12,8 +12,9 @@ import sys
 import tarfile
 import tomllib
 from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path
-from subprocess import PIPE, CalledProcessError, run  # nosec B404
+from subprocess import PIPE, CalledProcessError, Popen  # nosec B404
 from tempfile import TemporaryDirectory
 
 VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
@@ -43,7 +44,7 @@ ERRORS = (OSError, ValueError, LookupError, TypeError, tarfile.TarError)
 
 
 def terminate(signum: int, _frame: object) -> None:
-    """Interrupt subprocess.run so it kills and reaps its child before cleanup."""
+    """Interrupt the active command before staging cleanup."""
     signal.signal(signum, signal.SIG_IGN)
     sys.exit(128 + signum)
 
@@ -63,8 +64,16 @@ def check_call(cmd: Sequence[str | Path], cwd: Path | None = None) -> bytes:
     if not path or not os.path.isabs(path):
         sys.exit(f"Unsupported command or missing absolute path: {tool}")
     out = PIPE if tool == "curl" else None
-    result = run([path, *args], cwd=cwd, check=True, stdout=out)  # nosec B603
-    return result.stdout or b""
+    with Popen([path, *args], cwd=cwd, stdout=out, start_new_session=True) as proc:  # nosec B603
+        try:
+            stdout, _ = proc.communicate()
+        except BaseException:
+            with suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            raise
+        if proc.returncode:
+            raise CalledProcessError(proc.returncode, proc.args, output=stdout)
+        return stdout or b""
 
 
 def fetch_json(url: str) -> dict | list:

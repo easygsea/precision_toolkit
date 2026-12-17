@@ -4,7 +4,7 @@
 
 ### v1.5.2 - 2026-12-16
 - Improvement: Require each pull request to increase the project version and add a new changelog entry. Branch names no longer need a version.
-- Improvement: Simplify Bamboo deployment and clean up staged downloads when deployment is interrupted.
+- Improvement: Simplify Bamboo deployment and stop build subprocesses before cleaning up interrupted installations.
 - Improvement: Wrap Copilot interview comments on GitHub, separate numbered questions and bold draft headings.
 
 ---
