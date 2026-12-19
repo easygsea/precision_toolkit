@@ -200,9 +200,15 @@ test('safe outputs, permissions, triggers and disclosure', () => {
   assert.ok(JSON.parse(guide(true)).fields === null && guide(false).includes('# Grill Me'));
   const [lock, workflow] = ['interview.lock.yml', 'interview.yml'].map(file => read('.github/workflows/' + file));
   assert.match(lock, /workflow_call:[\s\S]*interview_reply:\n[\s\S]*needs.detection.result == 'success'[\s\S]*interview.mjs reply/);
-  assert.doesNotMatch(lock.split('\n  agent:\n')[1].split('\n  conclusion:')[0], /issues: write/);
+  const agent = lock.split('\n  agent:\n')[1].split('\n  conclusion:')[0];
+  assert.doesNotMatch(agent, /issues: write/);
   assert.match(lock, /"GITHUB_READ_ONLY": "1",\n\s+"GITHUB_TOOLSETS": "issues"[\s\S]+"repos": \[\n\s+"\$\{\{ github.repository \}\}"/);
-  assert.deepEqual(lock.match(/--allow-tool github\([^)]*\)/g), ['--allow-tool github(issue_read)']);
+  const commands = [...agent.matchAll(/^\s*-- \/bin\/bash -c .*\/copilot_harness\.cjs" "[^"]+\/bin\/copilot" (.+)$/gm)];
+  assert.equal(commands.length, 1, 'Expected one Copilot harness command in the agent job');
+  const args = commands[0][1].replaceAll("'\\''", "'");
+  assert.deepEqual(args.match(/--allow-tool\s+\S+|--allow\S*/g), [
+    "--allow-tool 'github(issue_read)'", '--allow-tool safeoutputs', '--allow-tool write', '--allow-all-paths',
+  ]);
   assert.match(workflow, /issues: \{types: \[opened\]\}[\s\S]+uses: .\/.github\/workflows\/interview.lock.yml[\s\S]+secrets.INTERVIEW_COPILOT_TOKEN/);
   assert.doesNotMatch(workflow, /npm install|github.event.issue.body/);
   assert.match(workflow, /\|\| contains\(github.event.comment.body, '\/retry'\)\)/);
