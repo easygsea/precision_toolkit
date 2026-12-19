@@ -3,6 +3,7 @@
 ## Version History
 
 ### v1.5.5 - 2026-12-19
+- Improvement: Clarify how `--read_fail_tolerance` selects the BASEQ and MAPQ percentile in target evaluation and update the example output headers.
 - Improvement: Document branch naming, `/retry` and its rollout check. Issue `Test seams` are proposals: agents need a maintainer comment or a human in the session to confirm a seam before writing tests.
 - Improvement: Drop the issue number from branch names: `(feature|hotfix|improvement|copilot)/brief_description`, without dots.
 - Improvement: Prefill proposed test seams in Copilot interview drafts under `Test seams` instead of Open questions.

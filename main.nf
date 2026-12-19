@@ -105,17 +105,17 @@ def helpMessage() {
         Fine-Tuning Parameters:
             --cohort_percent_library_fail_threshold Maximum tolerable percentage of libraries failing at a base for cohort-level PASS per base (default: 0.25)
             --coverage_threshold                    Minimum acceptable coverage per base (default: 25)
-            --baseq_threshold                       Minimum acceptable first-quartile(Q1) of BASEQ scores per base (default: 30)
-            --mapq_threshold                        Minimum acceptable first-quartile(Q1) of MAPQ scores per base (default: 30)
-            --read_fail_tolerance                   Maximum tolerable percentage of reads per base failing baseq and mapq thresholds (default: 0.25)
+            --baseq_threshold                       Minimum passing per-base BASEQ percentile score (default: 30)
+            --mapq_threshold                        Minimum passing per-base MAPQ percentile score (default: 30)
+            --read_fail_tolerance                   Percentile for per-base BASEQ and MAPQ, expressed as a fraction (default: 0.25, the 25th percentile)
             --target_fail_tolerance                 Maximum tolerable percentage of bases failed for target-level PASS per sample (default: 0.25)
             --tract_gap_tolerance                   Maximum gap tolerance between fail regions when building tracts (default: 2)
             --min_bq_per_read.coverage_analysis     Minimum BASEQ for read to be included in coverage count at each position (default: 10)
-            --min_bq_per_read.mapq_analysis         Minimum BASEQ for read to be included in MAPQ Q1 analysis at each position (default: 10)
-            --min_bq_per_read.baseq_analysis        Minimum BASEQ for read to be included in BASEQ Q1 analysis at each position (default: 0)
+            --min_bq_per_read.mapq_analysis         Minimum BASEQ for read to be included in MAPQ analysis at each position (default: 10)
+            --min_bq_per_read.baseq_analysis        Minimum BASEQ for read to be included in BASEQ analysis at each position (default: 0)
             --min_mq_per_read.coverage_analysis     Minimum MAPQ for read to be included in coverage count at each position (default: 1)
-            --min_mq_per_read.mapq_analysis         Minimum MAPQ for read to be included in MAPQ Q1 analysis at each position (default: 0)
-            --min_mq_per_read.baseq_analysis        Minimum MAPQ for read to be included in BASEQ Q1 analysis at each position (default: 1)
+            --min_mq_per_read.mapq_analysis         Minimum MAPQ for read to be included in MAPQ analysis at each position (default: 0)
+            --min_mq_per_read.baseq_analysis        Minimum MAPQ for read to be included in BASEQ analysis at each position (default: 1)
 
     ====================
     Resource Management
