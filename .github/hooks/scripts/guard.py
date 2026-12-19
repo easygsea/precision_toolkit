@@ -7,6 +7,7 @@ prints a JSON denial, with exit status 0, or nothing to allow the request. Run t
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -14,11 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import block_dangerous_git
 import protect_ci
-from shell_words import deny, read_payload, split_commands, tool_name
+from shell_words import PATCH_TOOLS, deny, read_payload, split_commands, tool_name
 
 SHELL_TOOLS = {"bash", "Bash", "powershell"}
 EDIT_TOOLS = {"edit", "create", "Edit", "Write", "MultiEdit", ""}
 READ_TOOLS = {"view", "Read", "Grep", "Glob", "LS"}
+PATCH_PATH = re.compile(r"^\*\*\* (?:\w+ File|Move to): *(.*?)\s*$", re.MULTILINE)
 
 
 def main() -> None:
@@ -30,9 +32,19 @@ def main() -> None:
     except (ValueError, TypeError, KeyError, AttributeError):
         deny("BLOCKED: agent hook received an invalid payload.")
     tool = tool_name(payload)
-    if tool in READ_TOOLS:
+    if tool in READ_TOOLS or (
+        tool == "str_replace_editor" and args.get("command") == "view"
+    ):
         return
     cwd = protect_ci.start_directory(str(payload.get("cwd") or ""))
+    if tool in PATCH_TOOLS:
+        text = "\n".join(v for v in args.values() if isinstance(v, str))
+        paths = PATCH_PATH.findall(text)
+        if not paths or not all(path.strip() for path in paths):
+            deny("BLOCKED: agent hook requires a patch that names the files it edits.")
+        for path in paths:
+            protect_ci.check_edit(path, cwd)
+        return
     if tool not in SHELL_TOOLS:
         paths = [args[key] for key in ("path", "file_path", "filePath") if key in args]
         if not paths and tool not in EDIT_TOOLS:

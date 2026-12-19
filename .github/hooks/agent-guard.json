@@ -4,7 +4,7 @@
     "preToolUse": [
       {
         "type": "command",
-        "matcher": "bash|powershell|edit|create",
+        "matcher": "bash|powershell|edit|create|apply_patch",
         "bash": "./scripts/agent-guard.sh",
         "cwd": ".github/hooks",
         "timeoutSec": 10
@@ -13,7 +13,7 @@
     "PreToolUse": [
       {
         "type": "command",
-        "matcher": "Bash|Edit|Write|MultiEdit",
+        "matcher": "Bash|Edit|Write|MultiEdit|apply_patch",
         "bash": "./scripts/agent-guard.sh",
         "cwd": ".github/hooks",
         "timeoutSec": 10

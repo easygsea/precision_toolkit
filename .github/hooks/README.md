@@ -2,9 +2,9 @@
 
 [`agent-guard.json`](./agent-guard.json) runs
 [`agent-guard.sh`](./scripts/agent-guard.sh) before shell commands and file edits, for
-both the Copilot CLI `preToolUse` event and the `PreToolUse` event. The shim runs
-[`guard.py`](./scripts/guard.py) with the system `python3` (3.9 or later), which applies
-two policies:
+both the Copilot CLI `preToolUse` event and the `PreToolUse` event, and before
+`apply_patch` edits. The shim runs [`guard.py`](./scripts/guard.py) with the system
+`python3` (3.9 or later), which applies two policies:
 
 - [`block_dangerous_git.py`](./scripts/block_dangerous_git.py) denies `git push` (and
   `send-pack`, `subtree push`, `lfs push`, `svn dcommit`, `p4 submit`), `reset --hard`,
@@ -29,7 +29,8 @@ two policies:
   require a direct pipe from a recognized literal path list or a `grep -l` search with
   explicit roots outside protected paths. The hook follows `cd` along the line from the
   payload's `cwd`. PowerShell lines get the same checks, with `Remove-Item`,
-  `Set-Content` and similar cmdlets treated as destructive.
+  `Set-Content` and similar cmdlets treated as destructive. An `apply_patch` patch, raw
+  or in JSON, is checked by every file path it names.
 
 [`shell_words.py`](./scripts/shell_words.py) splits each line into simple commands with
 `shlex`, after dropping comments and here-document bodies (so a commit message may say

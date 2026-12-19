@@ -20,6 +20,7 @@ OPERATORS = ";&|()<>\n"
 SUBSTITUTION = "$SUB"
 HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)[ \t]*(['\"]?)([A-Za-z0-9_.-]+)\2")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+PATCH_TOOLS = {"apply_patch"}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "pwsh", "powershell"}
 WRAPPERS = {
     "sudo": {"-u", "-g", "-C", "-D", "-p", "-r", "-t", "-U", "-T", "-R"},
@@ -239,16 +240,22 @@ def deny(reason: str) -> NoReturn:
 def read_payload() -> tuple[dict[str, Any], dict[str, Any]]:
     """Read the hook payload and its tool arguments from standard input.
 
-    The arguments come from ``tool_input`` (``PreToolUse``) or the JSON string
-    ``toolArgs`` (Copilot CLI). A malformed payload raises ValueError, TypeError,
-    KeyError or AttributeError.
+    The arguments come from ``tool_input`` (``PreToolUse``) or ``toolArgs`` (Copilot),
+    a JSON object or a string holding one. ``apply_patch`` may instead send the patch
+    text itself, returned as ``{"input": text}``. A malformed payload raises
+    ValueError, TypeError, KeyError or AttributeError.
     """
     payload = json.loads(sys.stdin.read())
     args = payload.get("tool_input")
     if not isinstance(args, dict):
-        args = payload["toolArgs"]
+        args = (payload.get("toolArgs") or {}) if args is None else args
         if isinstance(args, str):
-            args = json.loads(args)
+            try:
+                args = json.loads(args)
+            except ValueError:
+                if tool_name(payload) not in PATCH_TOOLS:
+                    raise
+                args = {"input": args}
     if not isinstance(args, dict):
         raise TypeError("tool arguments are not an object")
     return payload, args
