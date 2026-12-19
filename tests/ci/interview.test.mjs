@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict'; import { readFileSync, readdirSync } from 'node:fs'; import test from 'node:test';
 import { guide, interview, safeReply } from '../../.github/scripts/interview.mjs';
 const read = file => readFileSync(file, 'utf8'), review = 'needs maintainer review', reporter = { type: 'User', id: 1 };
@@ -63,6 +64,16 @@ test('confirmation folds the original report once, keeps it out of retry input a
   Object.assign(long.issue, { labels: [{ name: 'interview' }], body: 'x'.repeat(70000) }); const patch = long.api;
   await interview({ issue: long.issue, comment: long.comments[1] }, async (path, data, method) => method === 'PATCH' ? Object.assign(long.issue, data) : patch(path, data, method));
   assert.ok(long.issue.body.length <= 65000 && /x\n```\n\n_Shortened\. The full report is in this description's edit history\._\n\n<\/details>$/.test(long.issue.body));
+});
+test('copied or edited confirmation sections remain part of the full report', async () => {
+  const once = await simulate([{}, edit, confirm], { body: 'original' });
+  const copied = await simulate([{}, edit, confirm], { body: once.body });
+  assert.equal(copied.inputs[0].report, once.body);
+  assert.ok(copied.body.includes(once.body));
+  const report = 'Additional steps\n' + once.body;
+  const edited = await simulate([{}, edit, confirm, retry(reporter, { report }), confirm], { body: 'original' });
+  assert.equal(edited.inputs.at(-1).report, report);
+  assert.ok(edited.body.includes(report));
 });
 test('a longer confirmed draft shortens the original fold and keeps it out of the next retry', async () => {
   const report = 'Original steps ``` ' + 'x'.repeat(64000), marker = '<!-- interview:original -->';
@@ -202,12 +213,13 @@ test('safe outputs, permissions, triggers and disclosure', () => {
   assert.match(lock, /workflow_call:[\s\S]*interview_reply:\n[\s\S]*needs.detection.result == 'success'[\s\S]*interview.mjs reply/);
   const agent = lock.split('\n  agent:\n')[1].split('\n  conclusion:')[0];
   assert.doesNotMatch(agent, /issues: write/);
-  assert.match(lock, /"GITHUB_READ_ONLY": "1",\n\s+"GITHUB_TOOLSETS": "issues"[\s\S]+"repos": \[\n\s+"\$\{\{ github.repository \}\}"/);
+  assert.doesNotMatch(agent, /github-mcp-server|issue_read/);
+  assert.match(agent, /INTERVIEWx095HISTORY_ISSUE_URL: \$\{\{ github.event.issue.url \}\}/);
   const commands = [...agent.matchAll(/^\s*-- \/bin\/bash -c .*\/copilot_harness\.cjs" "[^"]+\/bin\/copilot" (.+)$/gm)];
   assert.equal(commands.length, 1, 'Expected one Copilot harness command in the agent job');
   const args = commands[0][1].replaceAll("'\\''", "'");
   assert.deepEqual(args.match(/--allow-tool\s+\S+|--allow\S*/g), [
-    "--allow-tool 'github(issue_read)'", '--allow-tool safeoutputs', '--allow-tool write', '--allow-all-paths',
+    '--allow-tool mcpscripts', '--allow-tool safeoutputs', '--allow-tool write', '--allow-all-paths',
   ]);
   assert.match(workflow, /issues: \{types: \[opened\]\}[\s\S]+uses: .\/.github\/workflows\/interview.lock.yml[\s\S]+secrets.INTERVIEW_COPILOT_TOKEN/);
   assert.doesNotMatch(workflow, /npm install|github.event.issue.body/);
@@ -215,4 +227,20 @@ test('safe outputs, permissions, triggers and disclosure', () => {
   assert.deepEqual(readdirSync('.github/ISSUE_TEMPLATE').sort(), ['01-report.yml', 'config.yml']);
   assert.match(read('.github/ISSUE_TEMPLATE/config.yml'), /blank_issues_enabled: false/);
   assert.match(read('.github/ISSUE_TEMPLATE/01-report.yml'), /^(?![\s\S]*checkboxes)[\s\S]*GitHub Copilot automatically receives/);
+});
+
+test('the compiled history tool always reads the event issue, even with extra arguments', async () => {
+  const lock = read('.github/workflows/interview.lock.yml');
+  const handler = lock.match(/interview_history\.cjs" << [^\n]+\n([\s\S]+?)module.exports/)[1];
+  const issue = 'https://api.github.com/repos/o/r/issues/7';
+  const execute = runInNewContext(handler + '\nexecute', {
+    process: { env: { ISSUE_URL: issue } },
+    fetch: async (url, options) => {
+      assert.equal(url, issue + '/comments?per_page=100');
+      assert.equal(options.redirect, 'error');
+      return { ok: true, json: async () => [{ user: { login: 'reporter' }, body: 'steps' }] };
+    },
+  });
+  const history = await execute({ issue_number: 8, url: issue + '8' });
+  assert.equal(history[0].body, 'steps');
 });

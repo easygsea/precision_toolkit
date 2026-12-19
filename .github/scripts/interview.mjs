@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs'; import { pathToFileURL } from 'node:url';
 const read = file => readFileSync(file, 'utf8'), env = process.env;
 const fields = Object.entries(JSON.parse(read('.agents/skills/grill-me/agent-work.json')));
@@ -27,13 +28,20 @@ function draftMarkdown(body) {
 }
 const shortened = '_Shortened. The full report is in this description\'s edit history._';
 const foldedSection = new RegExp(String.raw`\n\n---\n\n_Reporter confirmed \[this draft\]\(\S+#issuecomment-\d+\)\._\n\n(${folded}\n<details><summary>Original report</summary>\n\n(\`{3,})text\n([\s\S]*)\n\2(?:\n\n${shortened.replace(/[.()]/g, '\\$&')})?\n\n</details>)$`);
-function foldedReport(body) {
+function receipt(body) {
+  return '<!-- interview:body-sha256:' + createHash('sha256').update(body.trimEnd()).digest('hex') + ' -->';
+}
+function foldedReport(body, comments) {
   const match = body?.trimEnd().match(foldedSection), runs = match?.[3].match(/`+/g) ?? [];
   if (!match || match[2].length !== Math.max(3, ...runs.map(run => run.length + 1))) return;
+  // An editable description alone cannot establish that the interview wrote it.
+  const proof = '\n' + receipt(body);
+  if (!comments.some(c => c.user.login === 'github-actions[bot]' &&
+    /^<!-- interview:confirmed:\d+ -->\n/.test(c.body) && c.body.endsWith(proof))) return;
   return { start: match.index + match[0].length - match[1].length, section: match[1], text: match[3] };
 }
-function confirmedBody(spec, link, report) {
-  const head = `${spec}\n\n---\n\n_Reporter confirmed ${link}._`, limit = 65000, prior = foldedReport(report);
+function confirmedBody(spec, link, report, prior) {
+  const head = `${spec}\n\n---\n\n_Reporter confirmed ${link}._`, limit = 65000;
   if (prior && head.length + prior.section.length + 2 <= limit) return `${head}\n\n${prior.section}`;
   const full = prior?.text ?? report?.trim() ?? '';
   const note = shortened, room = limit - head.length - note.length - 200;
@@ -117,7 +125,7 @@ export async function interview({ issue, comment }, api, ask, expected, retryMar
   }
   if (ended.includes(last?.kind)) return finish();
   if (((comment || last || expected) && !active(current)) || (last && !resumed && !pending.length)) return;
-  const prior = foldedReport(current.body);
+  const prior = foldedReport(current.body, comments);
   const input = { number: issue.number, title: current.title, report: prior ? current.body.slice(0, prior.start).trimEnd() : current.body, turns, ...segments.length && { history: current.html_url } };
   const previous = last?.id;
   if (expected !== undefined) {
@@ -127,9 +135,10 @@ export async function interview({ issue, comment }, api, ask, expected, retryMar
   if (comments.length >= 100 || pending.some(r => r.command === '/stop')) return finish(`Interview stopped. Please continue with a maintainer. ${retryHelp}`);
   if (last?.kind === 'draft' && source > last.id && pending.length === 1 && pending[0].command === '/confirm') {
     const link = `[this draft](${current.html_url}#issuecomment-${last.id})`, spec = draftMarkdown(comments.find(c => c.id === last.id).body);
-    const updated = await api(path, { body: confirmedBody(spec, link, current.body) }, 'PATCH')
+    const body = confirmedBody(spec, link, current.body, prior);
+    const updated = await api(path, { body }, 'PATCH')
       .then(() => true, error => void console.error(`Issue description update failed (${error.status})`));
-    return finish(`Reporter confirmed ${link}. ${updated ? 'The issue description now holds the confirmed draft.' : 'The issue description could not be updated; copy the draft manually.'} Maintainer review is required before implementation.`, 'confirmed');
+    return finish(`Reporter confirmed ${link}. ${updated ? 'The issue description now holds the confirmed draft.' : 'The issue description could not be updated; copy the draft manually.'} Maintainer review is required before implementation.${updated ? '\n' + receipt(body) : ''}`, 'confirmed');
   }
   const fallback = `Thanks for your report. A maintainer will need to continue this interview. Avoid sensitive information. ${retryHelp}`;
   if (rounds.filter(r => r.kind !== 'retry').length >= 8 || JSON.stringify(input).length > 32000) return finish(fallback, 'failed');

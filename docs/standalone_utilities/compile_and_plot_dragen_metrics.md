@@ -280,33 +280,32 @@ implemented within other workflow orchestration frameworks.
 set -euo pipefail
 
 if [ $# -ne 2 ]; then
-    echo "Usage: $(basename "$0") <directory to search for *_MetricsOutput.tsv> <output directory>" >&2
+    echo "Usage: $(basename $0) <path to recursively search for backbone metric files> <output directory>"
     exit 1
 fi
-search_dir=$1
+
+# Parse arguments
+backbone_analysis_dir=$1
 out_dir=$2
 
-tmp_dir=$(mktemp -d)
-trap 'rm -rf "${tmp_dir}"' EXIT
-find "${search_dir}" -type f -name '*_MetricsOutput.tsv' | sort > "${tmp_dir}/reports.txt"
-first_report=$(head -n 1 "${tmp_dir}/reports.txt")
-if [ -z "${first_report}" ]; then
-    echo "No *_MetricsOutput.tsv files found under ${search_dir}" >&2
-    exit 1
-fi
+# Define variables
+aggregate_metrics_tsv="${out_dir}/MetricsOutput.tsv"
+tmp_dir="${out_dir}/tmp"
+mkdir -p "${tmp_dir}"
 
-# Keep the section header, metric names and LSL/USL guidelines from the first report
-mkdir -p "${out_dir}"
-head -n 2 "${first_report}" > "${out_dir}/MetricsOutput.tsv"
-tail -n +2 "${first_report}" | cut -f1-3 > "${tmp_dir}/metrics.txt"
+# For each sample, extract metrics from <RGSM>_MetricsOutput.tsv
+while IFS= read -r sample_qc_report_dir; do
+    sample=$(basename "${sample_qc_report_dir}"/*_MetricsOutput.tsv _MetricsOutput.tsv)
+    cut -f2 "${sample_qc_report_dir}"/*_MetricsOutput.tsv > "${tmp_dir}/${sample}_values.txt"
+done < <(find "${backbone_analysis_dir}" -type d -name "QC_report")
 
-# Add each sample's value column (the fourth column, headed by its RGSM)
-n=0
-while IFS= read -r report; do
-    n=$((n + 1))
-    tail -n +2 "${report}" | cut -f4 > "${tmp_dir}/value_$(printf '%05d' "${n}").txt"
-done < "${tmp_dir}/reports.txt"
-paste "${tmp_dir}/metrics.txt" "${tmp_dir}"/value_*.txt >> "${out_dir}/MetricsOutput.tsv"
+# Extract metric names from first file found
+first_file=$(find "${backbone_analysis_dir}" -type d -name "QC_report" | head -1)
+cut -f1 "${first_file}"/*_MetricsOutput.tsv > "${tmp_dir}/metric_names.txt"
+
+# Paste all samples' metrics into a single MetricsOutput.tsv, then cleanup
+paste "${tmp_dir}/metric_names.txt" "${tmp_dir}"/*_values.txt > "${aggregate_metrics_tsv}"
+rm -r "${tmp_dir}"
 ```
 
 ### 3. Generate plots

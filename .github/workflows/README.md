@@ -62,14 +62,15 @@ and threat detection. Copilot receives the issue number, title, body, reporter c
 previous assistant content, grill-me skill and README overview. The opening turn only
 asks questions. Subsequent prompts include the
 [specification template](../../.agents/skills/grill-me/agent-work.json), which defines
-the draft fields, order and allowed options. The agent's only GitHub tool is read-only
-`issue_read` on this repository. After threat detection, a custom safe output job
-validates one proposed reply before posting it. A new reporter comment or interview
-reply supersedes the pending turn. Title and body edits reach Copilot on the next turn.
-The fallback job checks for an unanswered turn and routes it to manual review. No model
-output can assign work or approve it. Invalid drafts, a missing token, eight model turns
-without confirmation, 100 comments or input over 32,000 characters route the report to
-`needs maintainer review`. Check Actions logs for GitHub API failures.
+the draft fields, order and allowed options. The `interview_history` tool reads comments
+from the triggering issue URL supplied by GitHub. Copilot cannot choose a different
+issue. After threat detection, a custom safe output job validates one proposed reply
+before posting it. A new reporter comment or interview reply supersedes the pending
+turn. Title and body edits reach Copilot on the next turn. The fallback job checks for
+an unanswered turn and routes it to manual review. No model output can assign work or
+approve it. Invalid drafts, a missing token, eight model turns without confirmation, 100
+comments or input over 32,000 characters route the report to `needs maintainer review`.
+Check Actions logs for GitHub API failures.
 
 Removing `interview` pauses an unfinished interview. Re-add it to resume on the
 reporter's next comment. Label changes alone do not trigger a reply.
@@ -79,7 +80,9 @@ link to it and the original report as literal text in a collapsed section. Repor
 long for the description are shortened there; the description's edit history keeps the
 full text. A later confirmation keeps the first collapsed report. If the update fails,
 the confirmation comment says so and the handoff continues. A later `/retry` gives
-Copilot the confirmed draft without the collapsed report.
+Copilot the confirmed draft without the collapsed report when the description matches
+the checksum in a bot confirmation on this issue. Edited or older descriptions without a
+matching checksum are treated as full reports.
 
 Draft confirmation or a manual handoff ends the automated interview for that issue. If
 you replace `needs maintainer review` with `interview` after either outcome, the
