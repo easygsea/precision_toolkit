@@ -2,6 +2,11 @@
 
 ## Version History
 
+### v1.5.5 - 2026-12-20
+- Improvement: Drop the issue number from branch names. Use `(feature|hotfix|improvement|copilot)/brief_description`, without dots.
+
+---
+
 ### v1.5.4 - 2026-12-19
 - Bugfix: Accept `apply_patch` edits, sent as raw patch text, in the agent hook and check every path they name.
 - Bugfix: Let agents read protected files with the `str_replace_editor` view command in the agent hook.
