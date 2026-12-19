@@ -30,8 +30,14 @@ function confirmedBody(spec, link, report) {
   const note = '_Shortened. The full report is in this description\'s edit history._', room = limit - head.length - note.length - 200;
   if (prior >= 0) return head.length + full.length - prior + 2 <= limit ? `${head}\n\n${full.slice(prior)}` : `${head}\n\n${note}`;
   if (!full) return head;
-  const kept = Array.from(full).slice(0, Math.max(room, 0)).join(''), fence = '`'.repeat(Math.max(3, ...(kept.match(/`+/g) ?? []).map(run => run.length + 1)));
-  return `${head}\n\n${folded}\n<details><summary>Original report</summary>\n\n${fence}text\n${kept}\n${fence}${kept.length < full.length ? '\n\n' + note : ''}\n\n</details>`;
+  let kept = Array.from(full).slice(0, Math.max(room, 0)).join('');
+  while (true) {
+    const fence = '`'.repeat(Math.max(3, ...(kept.match(/`+/g) ?? []).map(run => run.length + 1)));
+    const body = `${head}\n\n${folded}\n<details><summary>Original report</summary>\n\n${fence}text\n${kept}\n${fence}${kept.length < full.length ? '\n\n' + note : ''}\n\n</details>`;
+    if (body.length <= limit || !kept) return body;
+    const chars = Array.from(kept);
+    kept = chars.slice(0, Math.max(0, chars.length - (body.length - limit))).join('');
+  }
 }
 function render({ kind, fields: values, text }, number, last) {
   if (kind === 'questions' && typeof text === 'string') {
