@@ -72,8 +72,8 @@ nextflow run main.nf \
 ```
 
 Custom large variant benchmark using Truvari bench + refine. Refine runs only when
-`--truvari_bench_options` leaves out `--sizemax -1`, so Truvari's default maximum size
-filter applies:
+`--truvari_bench_options` leaves out `--sizemax -1` (or `--sizemax=-1`), so Truvari's
+default maximum size filter applies:
 
 ```bash
 nextflow run main.nf \
@@ -159,8 +159,7 @@ will be used.
     [Performance issues](https://github.com/ACEnglish/truvari/issues/287#issuecomment-3085666675)
     have been noted previously, thus `--sizemax -1` cannot be used together with
     `--enable_refine`: the workflow logs a warning and skips refine when
-    `--truvari_bench_options` contains `--sizemax -1`. Write it with a space, as in the
-    default; the check does not recognize `--sizemax=-1`.
+    `--truvari_bench_options` contains `--sizemax -1` or `--sizemax=-1`.
 - `--truvari_refine_options`: Additional Truvari refine options (default:
   `--use-original-vcfs`). Must quote the string and use = to assign the value.
 - `--enable_refine`: Option to run Truvari refine after Truvari bench (default:
@@ -197,7 +196,7 @@ will be used.
 - [hap.py parameters](https://github.com/Illumina/hap.py/blob/master/doc/happy.md#command-line-options)
 - [som.py parameters](https://github.com/Illumina/hap.py/blob/master/doc/sompy.md)
 - [Truvari parameters](https://github.com/acenglish/truvari/wiki)
-- [witty.er parameters](https://github.com/EBIvariation/witty.er/wiki/Configuration-Parameters)
+- [witty.er parameters](https://github.com/Illumina/witty.er#parameters)
 
 ### VCF Comparison Engine Selection Guidelines
 

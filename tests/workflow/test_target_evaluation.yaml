@@ -170,7 +170,7 @@
     --baseq_threshold 24
     --mapq_threshold 40
     --target_fail_tolerance 0.5
-    --base_fail_tolerance 0.75
+    --cohort_percent_library_fail_threshold 0.75
     --visualize
   files:
     - path: target_evaluation_test_metric_parameters_and_thresholds/target_evaluation/library_level/PacBio_MSH3_1_reads_GM24385_IX00001.mpileup.per_base.parsed.labelled.scored.txt
