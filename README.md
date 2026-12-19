@@ -293,10 +293,7 @@ It supports seamless integration with HPC environments:
      ```bash
      nextflow log <run_id>
      ```
-   - View detailed resource usage statistics
-
-For optimal performance, ensure your system meets the minimum requirements and consider
-these recommendations when configuring your execution environment.
+   - Add `-with-report report.html` to a run for per-task CPU, memory and time usage
 
 # Developer Setup
 

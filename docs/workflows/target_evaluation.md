@@ -251,5 +251,3 @@ processing)._
 
 Note: the scoring here is used to build tracts that identify failing regions with some
 gap tolerance as defined by `--tract_gap_tolerance`.
-
-#### D) Cohort-level, per-target (in-development)

@@ -25,7 +25,6 @@ def helpMessage() {
         variant_benchmark    Run variant benchmark diagnostic metrics (concordance, sensitivity, precision, f1_score)
         signal_correlation   Run signal (e.g. VAF, log-ratio) correlation analysis
         target_evaluation    Run target evaluation to generate per-base coverage, MAPQ, and BASEQ metrics for target space
-        (more workflows to come...)
 
     ====================
     Detailed Usage
