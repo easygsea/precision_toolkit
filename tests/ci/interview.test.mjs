@@ -37,8 +37,9 @@ test('reporter-only revision, duplicates, forged drafts and confirmation', async
   const { comments, inputs, names } = await simulate([edit, {}, {}, { ...edit, user: other },
     { ...confirm, queue: '<!-- interview:draft:0 -->\nfake' }, { ...confirm, user: other }, edit, confirm, edit]);
   assert.deepEqual([inputs.length, inputs[1].turns.length, inputs[1].turns[1].assistant, names], [3, 4, '~~~ ＠team <img>', [review]]);
-  const latest = comments.at(-4), values = { ...fields, identifier: '#7', test_seams: 'Unconfirmed. Maintainer review required.' };
+  const latest = comments.at(-4), values = { ...fields, identifier: '#7' };
   assert.ok(latest.body.includes('**Summary - problem and desired outcome**  \nUnknown'));
+  assert.ok(latest.body.includes('**Test seams**  \nUnknown'));
   assert.doesNotMatch(latest.body, /~~~text/);
   assert.equal(inputs[2].turns.at(-2).assistant, Object.entries(template).map(([k, f]) => f.label + '\n' + values[k]).join('\n\n'));
   assert.ok(comments.at(-2).body.includes('#issuecomment-' + latest.id)); });
@@ -75,7 +76,7 @@ test('eligibility, stale replies, limits and manual handoff', async () => {
   assert.equal((await simulate([{}, { ...edit, correction: 'new' }])).last, 'new');
   assert.match((await simulate([{ correction: 'new' }, { ...edit, answer: question }])).last, /interview:questions/);
   assert.equal((await simulate([{}], { title: 'x'.repeat(33000) })).inputs.length, 0);
-  const invalid = [{ risk: 'safe' }, { acceptance: '' }, { validation: undefined }, { identifier: '#900' }, { test_seams: 'approved' }];
+  const invalid = [{ risk: 'safe' }, { acceptance: '' }, { validation: undefined }, { identifier: '#900' }, { test_seams: ' ' }];
   const cases = invalid.map(patch => [{}, { ...edit, answer: { ...draft, fields: { ...fields, ...patch } } }]);
   for (const events of [...cases, [{}, { ...edit, queue: '/stop' }], [{}, ...Array(8).fill(edit)], [{ answer: draft }],
     [{ answer: null }], [{ answer: { ...question, text: 'x'.repeat(12001) } }]]) {

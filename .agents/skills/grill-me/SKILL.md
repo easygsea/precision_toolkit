@@ -26,8 +26,7 @@ conversation. Do not implement the change during this process.
 
 4. Summarize the proposal using [the specification template](agent-work.json). Follow
    its labels, order, descriptions and options. The GitHub interview workflow supplies
-   the issue number and marks test boundaries unconfirmed. In a maintainer session,
-   record only explicitly confirmed boundaries.
+   the issue number.
 
    Reassess merge danger and risks for the actual change in the PR; the PR template
    remains authoritative for PR content. For test-first work, confirm the test

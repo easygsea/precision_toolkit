@@ -17,11 +17,10 @@ date. Do not merge or deploy.
 For every behavior change, including fixes prompted by review, work test-first at a
 public interface, with expected values from an independent source such as a literal or
 worked example, never recomputed the way the code computes them. You cannot ask the user
-directly. Seams that a human listed in the issue's "Test seams - confirmed" section, or
-that the orchestrator passes as human-confirmed, count as confirmed; otherwise, return
-BLOCKED with the proposed seams so the orchestrator can request confirmation.
-Demonstrate the failing test before implementing the smallest change that passes, one
-test and implementation at a time.
+directly. Seams in the issue's "Test seams" section, or that the orchestrator passes as
+human-confirmed, count as confirmed; otherwise, return BLOCKED with the proposed seams
+so the orchestrator can request confirmation. Demonstrate the failing test before
+implementing the smallest change that passes, one test and implementation at a time.
 
 For changes where a failing behavioral test is not meaningful, such as
 documentation-only edits, explain the exception and report the alternative validation.

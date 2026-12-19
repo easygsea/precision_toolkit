@@ -20,8 +20,9 @@ To refine an idea before filing, use `/grill-me` in an interactive agent session
 1. Open an issue labeled `needs maintainer review`. Follow **this draft** in the bot's
    confirmation comment. If there's no confirmation, finish the interview manually.
 2. Check the draft against the report, code and tests. Resolve clinical decisions,
-   acceptance criteria and validation requirements. Record only human-confirmed test
-   boundaries under `Test seams - confirmed`.
+   acceptance criteria and validation requirements. The bot proposes test boundaries
+   under `Test seams`. Correct them, or write `None` if the change needs no behavioral
+   test. Agents treat the seams in an approved issue as confirmed.
 3. Put the [approved specification](../.agents/skills/grill-me/agent-work.json) at the
    top of the issue body. Keep the original report below in a collapsible **Original
    report** section. Specify a version if needed. Otherwise the agent keeps a version

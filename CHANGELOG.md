@@ -4,6 +4,7 @@
 
 ### v1.5.5 - 2026-12-20
 - Improvement: Drop the issue number from branch names. Use `(feature|hotfix|improvement|copilot)/brief_description`, without dots.
+- Improvement: Prefill proposed test seams in Copilot interview drafts under a `Test seams` heading.
 
 ---
 

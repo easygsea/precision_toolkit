@@ -27,8 +27,7 @@ human approval.
    itself. Evaluate the plan against the specification and repository rules. Request at
    most one plan revision; if still deficient or blocked, stop for a human decision. For
    behavior changes, stop and request human confirmation of the planned test boundaries
-   unless the issue's "Test seams - confirmed" section, written by a human, already
-   covers them.
+   unless the issue's "Test seams" section already covers them.
 3. Delegate to `implementer` with the issue link or acceptance criteria, the plan's
    ordered steps and file list, and constraints; do not forward the full planner report.
    Require a report of changes, checks, results, and blockers. If the report is missing

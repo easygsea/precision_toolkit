@@ -1,7 +1,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'; import { pathToFileURL } from 'node:url';
 const read = file => readFileSync(file, 'utf8'), env = process.env;
 const fields = Object.entries(JSON.parse(read('.agents/skills/grill-me/agent-work.json')));
-const requested = fields.filter(([, f]) => !f.issueNumber && !f.interviewValue);
+const requested = fields.filter(([, f]) => !f.issueNumber);
 const review = 'needs maintainer review', active = i => i.labels.some(l => l.name === 'interview');
 const eligible = i => !i.pull_request && i.state === 'open' && i.user.type === 'User' && !i.labels.some(l => l.name === review);
 export const guide = opening => JSON.stringify({ skill: read('.agents/skills/grill-me/SKILL.md'),
