@@ -66,14 +66,14 @@ threat detection. Copilot receives the issue number, title, body, reporter comme
 previous assistant content, grill-me skill and README overview. The opening turn only
 asks questions. Subsequent prompts include the
 [specification template](../../.agents/skills/grill-me/agent-work.json), which defines
-the draft fields, order and allowed options. The agent has no GitHub tools. After threat
-detection, a custom safe output job validates one proposed reply before posting it. A
-new reporter comment or interview reply supersedes the pending turn. Title and body
-edits reach Copilot on the next turn. The fallback job checks for an unanswered turn and
-routes it to manual review. No model output can assign work or approve it. Invalid
-drafts, a missing token, eight model turns without confirmation, 100 comments or input
-over 32,000 characters route the report to `needs maintainer review`. Check Actions logs
-for GitHub API failures.
+the draft fields, order and allowed options. The agent's only GitHub tool is read-only
+`issue_read` on this repository. After threat detection, a custom safe output job
+validates one proposed reply before posting it. A new reporter comment or interview
+reply supersedes the pending turn. Title and body edits reach Copilot on the next turn.
+The fallback job checks for an unanswered turn and routes it to manual review. No model
+output can assign work or approve it. Invalid drafts, a missing token, eight model turns
+without confirmation, 100 comments or input over 32,000 characters route the report to
+`needs maintainer review`. Check Actions logs for GitHub API failures.
 
 Removing `interview` pauses an unfinished interview. Re-add it to resume on the
 reporter's next comment. Label changes alone do not trigger a reply.
@@ -84,7 +84,8 @@ reporter's next comment restores `needs maintainer review` and removes `intervie
 without a bot reply. Continue the discussion manually on the issue.
 
 The reporter or a writer can post `/retry` alone to resume a failed, stopped or
-confirmed interview here, up to three counted times. Copilot gets only post-retry turns.
+confirmed interview here, up to three counted times. Copilot gets post-retry turns and
+can read earlier ones.
 
 Edit `interview.md` and regenerate [interview.lock.yml](interview.lock.yml) with `gh aw`
 v1.4.8 and the corresponding pinned `github/gh-aw-actions` commit. Commit both files

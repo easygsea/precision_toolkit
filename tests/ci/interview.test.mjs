@@ -99,6 +99,35 @@ test('retry resumes failed, stopped and confirmed interviews, refuses running on
   const fail = { answer: null }, limited = await simulate([fail, retry(reporter, fail), retry(writer, fail), retry(), retry(), stop, retry(), stop, retry(), stop, retry()]);
   assert.deepEqual([kinds(limited.comments).filter(k => k === 'retry').length, limited.names, /\nThe limit of three retries/.test(limited.last)], [5, [review], true]);
 });
+function retried(bodies, fail = () => false) {
+  const issue = { id: 5, number: 7, state: 'open', user: reporter, labels: [], html_url: 'https://github.com/o/r/issues/7' }, bot = { login: 'github-actions[bot]' };
+  const comments = bodies.map((body, i) => ({ body, user: body.startsWith('<!--') ? bot : reporter, id: i + 1 })), calls = [];
+  const add = (body, user = reporter) => comments[comments.length] = { body, user, id: comments.length + 1 };
+  async function api(path, data, method) { calls.push(path); if (fail(path, calls)) throw { status: 502 };
+    if (path === '/issues/7') return issue; if (path === '/issues/7/comments?per_page=100') return [...comments];
+    if (path === '/issues/7/comments') return add(data.body, bot); if (path.startsWith('/labels/')) return {};
+    if (path === '/issues/7/labels') return issue.labels.push({ name: data.labels[0] });
+    assert.equal(method, 'DELETE'); const name = decodeURIComponent(path.split('/').at(-1)); issue.labels = issue.labels.filter(l => l.name !== name);
+  } return { issue, comments, add, api };
+}
+const failedRound = ['<!-- interview:questions:0 -->\n**GitHub Copilot · questions**\n\nWhy?\n\nReply here.', 'early', '<!-- interview:failed:2 -->\nfailed'];
+test('retry keeps reporter replies posted between /retry and its marker', async () => {
+  const { issue, comments, add, api } = retried([...failedRound, 'before retry', '/retry']), slow = async (path, ...rest) => {
+    if (path === '/issues/7/comments' && rest[0].body.includes(':retry:')) add('during retry'); return api(path, ...rest); };
+  const turn = await interview({ issue, comment: comments[4] }, slow);
+  assert.match(comments.at(-1).body, /^<!-- interview:retry:5 -->\nInterview resumed \(retry 1 of 3\)/);
+  assert.deepEqual(JSON.parse(turn.snapshot).turns, [{ reporter: 'during retry' }]);
+});
+test('retry hands off to a maintainer when the resumed interview throws, and can be retried again', async () => {
+  const broken = retried([...failedRound, '/retry'], (path, calls) => path === '/issues/7' && calls.filter(p => p === path).length === 2);
+  assert.equal(await interview({ issue: broken.issue, comment: broken.comments[3] }, broken.api), undefined);
+  assert.deepEqual(broken.comments.slice(4).map(c => c.body.split('\n')[0]), ['<!-- interview:retry:4 -->', '<!-- interview:failed:4 -->']);
+  assert.match(broken.comments.at(-1).body, /could not resume[\s\S]+`\/retry`/);
+  assert.deepEqual(broken.issue.labels.map(l => l.name), [review]);
+  const again = broken.add('/retry'), turn = await interview({ issue: broken.issue, comment: again }, broken.api);
+  assert.match(broken.comments.at(-1).body, /^<!-- interview:retry:7 -->\nInterview resumed \(retry 1 of 3\)/);
+  assert.deepEqual(broken.issue.labels.map(l => l.name), ['interview']); assert.ok(turn.snapshot);
+});
 test('safe outputs, permissions, triggers and disclosure', () => {
   for (const items of [[], [item(draft), item(draft)], [{ type: 'add_comment' }], [{ ...item(draft), response: 'invalid' }]])
     assert.throws(() => safeReply({ items }));
@@ -106,9 +135,11 @@ test('safe outputs, permissions, triggers and disclosure', () => {
   const [lock, workflow] = ['interview.lock.yml', 'interview.yml'].map(file => read('.github/workflows/' + file));
   assert.match(lock, /workflow_call:[\s\S]*interview_reply:\n[\s\S]*needs.detection.result == 'success'[\s\S]*interview.mjs reply/);
   assert.doesNotMatch(lock.split('\n  agent:\n')[1].split('\n  conclusion:')[0], /issues: write/);
+  assert.match(lock, /"GITHUB_READ_ONLY": "1",\n\s+"GITHUB_TOOLSETS": "issues"[\s\S]+"repos": \[\n\s+"\$\{\{ github.repository \}\}"/);
+  assert.deepEqual(lock.match(/--allow-tool github\([^)]*\)/g), ['--allow-tool github(issue_read)']);
   assert.match(workflow, /issues: \{types: \[opened\]\}[\s\S]+uses: .\/.github\/workflows\/interview.lock.yml[\s\S]+secrets.INTERVIEW_COPILOT_TOKEN/);
   assert.doesNotMatch(workflow, /npm install|github.event.issue.body/);
-  assert.match(workflow, /\|\| startsWith\(github.event.comment.body, '\/retry'\)\)/);
+  assert.match(workflow, /\|\| contains\(github.event.comment.body, '\/retry'\)\)/);
   assert.deepEqual(readdirSync('.github/ISSUE_TEMPLATE').sort(), ['01-report.yml', 'config.yml']);
   assert.match(read('.github/ISSUE_TEMPLATE/config.yml'), /blank_issues_enabled: false/);
   assert.match(read('.github/ISSUE_TEMPLATE/01-report.yml'), /^(?![\s\S]*checkboxes)[\s\S]*GitHub Copilot automatically receives/);

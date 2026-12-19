@@ -5,7 +5,7 @@
 ### v1.5.5 - 2026-12-20
 - Improvement: Drop the issue number from branch names. Use `(feature|hotfix|improvement|copilot)/brief_description`, without dots.
 - Improvement: Prefill proposed test seams in Copilot interview drafts under a `Test seams` heading.
-- Improvement: Resume a failed, stopped or confirmed Copilot interview on the same issue with `/retry` from the reporter or a user with write access. Allow three counted retries per issue. Refused retries and retries that fail again don't count. Leave earlier history in place and send only turns since the retry to Copilot.
+- Improvement: Resume a failed, stopped or confirmed Copilot interview on the same issue with `/retry` from the reporter or a user with write access. Allow three counted retries per issue. Refused retries and retries that fail again don't count. Send Copilot only turns since the retry; it can read earlier ones on demand.
 
 ---
 

@@ -53,7 +53,9 @@ export async function interview({ issue, comment }, api, ask, expected) {
   for (const { user, body, id } of comments) {
     const mark = user.login === 'github-actions[bot]' && body.match(/^<!-- interview:(questions|draft|confirmed|manual|failed|retry|rejected):(\d+) -->\n/);
     if (mark) { const round = { id, kind: mark[1], source: Number(mark[2]) }; if (round.kind === 'rejected') { handled.add(round.source); continue; }
-      if (round.kind === 'retry') { handled.add(round.source); segments.push(round); turns = []; rounds = []; }
+      if (round.kind === 'retry') { handled.add(round.source); segments.push(round);
+        turns = comments.filter(c => c.id > round.source && c.id < round.id && c.user.id === issue.user.id && command(c.body) !== '/retry')
+          .map(c => ({ reporter: c.body })); rounds = []; }
       else { turns.push({ assistant: assistantText(body) }); if (segments.length) segments.at(-1).end = round.kind; } rounds.push(round);
     } else if (user.id === issue.user.id && command(body) !== '/retry') { turns.push({ reporter: body }); replies.push({ id, command: command(body) }); }
   }
@@ -63,8 +65,16 @@ export async function interview({ issue, comment }, api, ask, expected) {
     const refusal = !(comment.user.id === issue.user.id || await api(`/collaborators/${encodeURIComponent(comment.user.login)}/permission`)
       .then(p => ['admin', 'maintain', 'write'].includes(p.permission), e => { if (e.status === 404) return false; throw e; })) ? 'Only the reporter or a user with write access can use `/retry`.'
       : !ended.includes(last?.kind) ? (active(current) ? 'An interview is already in progress.' : 'There is no failed, stopped or confirmed interview to retry.') + ' `/retry` was ignored.'
-      : counted >= 3 ? 'The limit of three retries was reached. Please continue with a maintainer.' : comments.length >= 99 ? 'Too many comments to resume. Please continue with a maintainer.' : null; if (refusal) return void await say('rejected', refusal); await say('retry', `Interview resumed (retry ${counted + 1} of 3). Earlier history stays above.`);
-    if (reviewed(current)) await api(labels + '/' + encodeURIComponent(review), undefined, 'DELETE'); if (!active(current)) await label('interview'); return interview({ issue: current, comment }, api); }
+      : counted >= 3 ? 'The limit of three retries was reached. Please continue with a maintainer.' : comments.length >= 99 ? 'Too many comments to resume. Please continue with a maintainer.' : null; if (refusal) return void await say('rejected', refusal);
+    if (reviewed(current)) await api(labels + '/' + encodeURIComponent(review), undefined, 'DELETE'); if (!active(current)) await label('interview'); await say('retry', `Interview resumed (retry ${counted + 1} of 3). Earlier history stays above.`);
+      try { return await interview({ issue: current, comment }, api); }
+      catch {
+        await say('failed', `The interview could not resume. Please continue with a maintainer. ${retryHelp}`);
+        await label(review);
+        await api(labels + '/interview', undefined, 'DELETE');
+      }
+      return;
+    }
   if ((retry && !(resumed && last.source === comment.id)) || !eligible(current)) return;
   const post = (kind, text) => api(path + '/comments', { body: `<!-- interview:${kind}:${source} -->\n${text}` });
   async function finish(text, kind = 'manual') { if (text) await post(kind, text);
