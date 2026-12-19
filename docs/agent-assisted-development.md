@@ -9,11 +9,11 @@ Open a GitHub issue with a fictional example. Copilot receives the report and in
 replies. Leave out patient data, credentials and other sensitive information.
 
 The [interview](../.github/workflows/README.md#issue-interview) starts automatically.
-Only new comments from the reporter trigger replies. Answer questions, request
-corrections, then post `/confirm` on its own to accept the latest draft. It becomes the
-issue body. Use `/stop` to switch to manual review. After a failure, a stop or a
-confirmation, the reporter or a user with write access can post `/retry` on its own to
-resume on the same issue.
+Only new comments from the reporter, and `/retry`, trigger replies. Answer questions,
+request corrections, then post `/confirm` on its own to accept the latest draft. It
+becomes the issue body. Use `/stop` to switch to manual review. After a failure, a stop
+or a confirmation, the reporter or a user with write access can post `/retry` on its own
+to resume on the same issue.
 
 To refine an idea before filing, use `/grill-me` in an interactive agent session.
 
@@ -22,7 +22,8 @@ To refine an idea before filing, use `/grill-me` in an interactive agent session
 1. Open an issue labeled `needs maintainer review`. If there's no confirmation, finish
    the interview manually.
 2. Check the draft against the report, code and tests. Resolve requirements and
-   decisions.
+   decisions. Agents treat the `Test seams` section as confirmed, so keep only seams you
+   accept.
 3. Edit the [specification](../.agents/skills/grill-me/agent-work.json) in the issue
    body. `/confirm` puts it there, above a collapsed **Original report**; without a
    confirmation, add both yourself. Specify a version if needed. Otherwise the agent
@@ -36,9 +37,9 @@ To refine an idea before filing, use `/grill-me` in an interactive agent session
 ## Implementation
 
 The Orchestrator plans small changes directly and delegates larger plans. For behavior
-changes, a human confirms test boundaries before the implementer writes a failing test.
-Changes to dependencies, containers, CI scripts or metric definitions require human
-approval.
+changes, test boundaries come from the approved issue's `Test seams` or a human confirms
+them before the implementer writes a failing test. Changes to dependencies, containers,
+CI scripts or metric definitions require human approval.
 
 The implementer runs targeted tests and `src/check.sh --quick`. Copilot cloud pushes the
 changes to a draft PR. In Copilot CLI, the [Git hook](../.github/hooks/README.md) blocks

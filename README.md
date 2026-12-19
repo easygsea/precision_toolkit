@@ -319,8 +319,9 @@ git config core.commentChar ';'
 uv run pre-commit run --all-files
 ```
 
-Commit subjects start with `#<issue>`. Setting `core.commentChar` keeps Git from
-discarding such a subject as a comment when you write the message in an editor.
+Name branches `(feature|hotfix|improvement|copilot)/brief_description`. Commit subjects
+start with `#<issue>`. Setting `core.commentChar` keeps Git from discarding such a
+subject as a comment when you write the message in an editor.
 
 The first run downloads hook environments and requires network access. Use a `uv`
 version that supports the audit and malware-check features configured in

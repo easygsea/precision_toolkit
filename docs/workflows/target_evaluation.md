@@ -149,7 +149,7 @@ For example, when `--output_raw_mpileup` and `--visualize` is flagged:
     │   ├── plot_TARGET_P25(BASE_COV).png
     │   ├── plot_TARGET_P25(BASE_BQ_P25).png
     │   └── plot_TARGET_P25(BASE_MQ_P25).png
-    ├── raw_mpileups    # Raw mpileup output per-library (if '--output_raw_mpilups' enabled)
+    ├── raw_mpileups    # Raw mpileup output per-library (if '--output_raw_mpileup' enabled)
     │   ├── PacBio_MSH3_1_reads_GM24385_IX00001.mpileup.raw.txt
     │   └── WGS_HCP_MSH3_2_reads_GM24385_IX00000.mpileup.raw.txt
     └── tracts          # Tracts build from analysis of all libraries at each base

@@ -59,10 +59,10 @@ those opened without the form. Existing threads without an interview stay untouc
 Copilot is unavailable, the workflow posts a fallback reply and routes the report to a
 maintainer.
 
-The [script](../scripts/interview.mjs) handles confirmation, stop requests and duplicate
-events without calling Copilot. For other turns it prepares the context for the
-[agentic workflow](interview.md). GitHub Agentic Workflows manages the Copilot CLI and
-threat detection. Copilot receives the issue number, title, body, reporter comments,
+The [script](../scripts/interview.mjs) handles confirmation, stop requests, `/retry` and
+duplicate events without calling Copilot. For other turns it prepares the context for
+the [agentic workflow](interview.md). GitHub Agentic Workflows manages the Copilot CLI
+and threat detection. Copilot receives the issue number, title, body, reporter comments,
 previous assistant content, grill-me skill and README overview. The opening turn only
 asks questions. Subsequent prompts include the
 [specification template](../../.agents/skills/grill-me/agent-work.json), which defines
@@ -91,8 +91,10 @@ reporter's next comment restores `needs maintainer review` and removes `intervie
 without a bot reply. Continue the discussion manually on the issue.
 
 The reporter or a writer can post `/retry` alone to resume a failed, stopped or
-confirmed interview here, up to three counted times. Copilot gets post-retry turns and
-can read earlier ones.
+confirmed interview here, up to three counted times. The script swaps
+`needs maintainer review` back to `interview`. Copilot gets post-retry turns and can
+read earlier ones. Refused retries get a short reply and don't count, nor do retries
+that fail again. Issues with 99 or more comments can't be retried.
 
 Edit `interview.md` and regenerate [interview.lock.yml](interview.lock.yml) with `gh aw`
 v1.4.8 and the corresponding pinned `github/gh-aw-actions` commit. Commit both files
@@ -106,7 +108,7 @@ Run `node --test tests/ci/interview.test.mjs` for offline tests. After rollout, 
 issue with fictional data, answer a question, request a correction and reply with
 `/confirm` to the draft. Verify the final comment links that draft, the issue
 description holds it, the review label replaces the interview label and no agent is
-assigned.
+assigned. Then post `/retry` and verify the interview resumes with the next question.
 
 ## Check
 

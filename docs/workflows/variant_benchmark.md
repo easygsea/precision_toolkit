@@ -78,7 +78,7 @@ nextflow run main.nf \
 --query_dir <path/to/query_vcf_dir> \
 --variant_benchmark_engine truvari \
 --diagnostic_metrics "sensitivity precision" \
---truvari_bench_options "--passonly --refdist=5000 --chunksize=10000 --sizemax=-1"
+--truvari_bench_options "--passonly --refdist=5000 --chunksize=10000 --sizemax=-1" \
 --enable_refine
 ```
 
@@ -143,8 +143,8 @@ will be used.
 - `--sompy_options`: Additional som.py options (default: `--include-nonpass`). Must
   quote the string and use = to assign the value.
 - `--truvari_bench_options`: Additional Truvari bench options (default:
-  `--passonly --refdist=5000 --chunksize=10000 --sizemax=-1`). Must quote the string and
-  use = to assign the value.
+  `--refdist 5000 --chunksize 10000 --sizemax -1`). Must quote the string and use = to
+  assign the value.
   - Note that Truvari performs
     [size filtering](https://github.com/ACEnglish/truvari/wiki/bench#size-filtering)
     before benchmarking. Variants that do not meet the thresholds will be filtered out
