@@ -297,7 +297,7 @@ fi
 
 # Keep the section header, metric names and LSL/USL guidelines from the first report
 mkdir -p "${out_dir}"
-head -n 1 "${first_report}" > "${out_dir}/MetricsOutput.tsv"
+head -n 2 "${first_report}" > "${out_dir}/MetricsOutput.tsv"
 tail -n +2 "${first_report}" | cut -f1-3 > "${tmp_dir}/metrics.txt"
 
 # Add each sample's value column (the fourth column, headed by its RGSM)
