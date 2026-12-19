@@ -1,7 +1,7 @@
-"""Git safety policy: block Git commands that push, discard work or skip hooks.
+"""Git safety policy: block destructive commands and hook bypasses.
 
-Pushing, discarding work, deleting branches, stashes or reflog entries, and skipping
-or removing Git hooks must be done by a human outside the agent.
+Only a human outside the agent may force-push, discard work, delete branches,
+stashes or reflog entries, or skip or remove Git hooks.
 """
 
 from __future__ import annotations
@@ -21,7 +21,14 @@ CONFIG_READS = {"--get", "--get-all", "--get-regexp", "-l", "--list"}
 SKIP_ENV = re.compile(r"^(SKIP|PRE_COMMIT_ALLOW_NO_CONFIG)=\S")
 DOCUMENTED_SKIP = "SKIP=nextflow-lint"
 EXPORTERS = {"export", "declare", "typeset", "setenv"}
-PUSHES = {"push", "send-pack", "http-push"}
+PUSHES = {"send-pack", "http-push"}
+UNSAFE_PUSH_OPTIONS = (
+    "--force",
+    "--force-with-lease",
+    "--delete",
+    "--mirror",
+    "--prune",
+)
 PUSHES_WITH = {"subtree": "push", "lfs": "push", "svn": "dcommit", "p4": "submit"}
 PRE_COMMIT = {"pre-commit", "pre-commit.exe"}
 PYTHON = re.compile(r"python[0-9.]*(\.exe)?")
@@ -90,6 +97,15 @@ def check_git(args: list[str]) -> None:
     for token in tokens:
         if is_option(token, "--no-verify"):
             raise Blocked("skips Git hooks with --no-verify")
+        if sub == "push":
+            if (
+                any(is_option(token, option) for option in UNSAFE_PUSH_OPTIONS)
+                or short_flag(token, "f", "or")
+                or short_flag(token, "d", "or")
+                or token.startswith(("+", ":"))
+            ):
+                raise Blocked("can overwrite or delete remote refs")
+            continue
         if sub == "commit" and short_flag(token, "n", "mFCctuS"):
             raise Blocked("skips Git hooks with -n")
         short = token in ("-m", "-F") and sub not in ("restore", "checkout")

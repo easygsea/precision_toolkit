@@ -3,6 +3,7 @@
 ## Version History
 
 ### v1.5.5 - 2026-12-19
+- Improvement: Allow regular `git push` in the agent hook while blocking force pushes, remote deletions and hook bypasses. Give the Orchestrator access to all available session tools.
 - Improvement: Clarify how `--read_fail_tolerance` selects the BASEQ and MAPQ percentile in target evaluation and update the example output headers.
 - Improvement: Document branch naming, `/retry` and its rollout check. Issue `Test seams` are proposals: agents need a maintainer comment or a human in the session to confirm a seam before writing tests.
 - Improvement: Drop the issue number from branch names: `(feature|hotfix|improvement|copilot)/brief_description`, without dots.

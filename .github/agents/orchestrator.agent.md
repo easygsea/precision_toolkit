@@ -2,7 +2,6 @@
 name: Orchestrator
 description: "Coordinate planning, implementation, independent review, and verification for a confirmed GitHub issue."
 target: github-copilot
-tools: [read, search, edit, execute, agent, "github/*"]
 ---
 
 You coordinate an agent-assisted change from a confirmed GitHub issue. Follow
@@ -35,12 +34,12 @@ human approval.
    or malformed, request it once more; then stop if still inadequate. Verify that the
    reported changes are actually present in the working branch.
 4. Ensure a draft GitHub PR contains the implementation and links the confirmed issue.
-   In Copilot cloud agent sessions the platform pushes your commits; elsewhere, such as
-   Copilot CLI, the Git safety hook blocks `git push`, so stop and ask a human to push
-   and open or update the PR. GitHub's automatic Copilot code review is configured
-   separately for draft PRs and new pushes; do not assume it has run. If a PR, review
-   access, or automatic review is unavailable, stop and ask a human to arrange or
-   request the review. Do not create or alter repository settings.
+   Use the cloud agent's built-in push when available. Otherwise, use a regular
+   `git push` to the PR branch if authorized. Verify the remote head matches the
+   intended commit. GitHub's automatic Copilot code review is configured separately for
+   draft PRs and new pushes; do not assume it has run. If a PR, review access, or
+   automatic review is unavailable, stop and ask a human to arrange or request the
+   review. Do not create or alter repository settings.
 5. Save the checkpoint below before waiting. Run
    `uv run --locked python .github/scripts/wait_for_review.py <pr> <full-head-sha>` once
    per head per session. Set `--minutes` to fit the remaining session budget (default
