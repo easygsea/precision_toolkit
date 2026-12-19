@@ -296,15 +296,16 @@ mkdir -p "${tmp_dir}"
 # For each sample, extract metrics from <RGSM>_MetricsOutput.tsv
 while IFS= read -r sample_qc_report_dir; do
     sample=$(basename "${sample_qc_report_dir}"/*_MetricsOutput.tsv _MetricsOutput.tsv)
-    cut -f2 "${sample_qc_report_dir}"/*_MetricsOutput.tsv > "${tmp_dir}/${sample}_values.txt"
+    tail -n +2 "${sample_qc_report_dir}"/*_MetricsOutput.tsv | cut -f4 > "${tmp_dir}/${sample}_values.txt"
 done < <(find "${backbone_analysis_dir}" -type d -name "QC_report")
 
 # Extract metric names from first file found
 first_file=$(find "${backbone_analysis_dir}" -type d -name "QC_report" | head -1)
-cut -f1 "${first_file}"/*_MetricsOutput.tsv > "${tmp_dir}/metric_names.txt"
+head -n 1 "${first_file}"/*_MetricsOutput.tsv > "${aggregate_metrics_tsv}"
+tail -n +2 "${first_file}"/*_MetricsOutput.tsv | cut -f1-3 > "${tmp_dir}/metric_names.txt"
 
 # Paste all samples' metrics into a single MetricsOutput.tsv, then cleanup
-paste "${tmp_dir}/metric_names.txt" "${tmp_dir}"/*_values.txt > "${aggregate_metrics_tsv}"
+paste "${tmp_dir}/metric_names.txt" "${tmp_dir}"/*_values.txt >> "${aggregate_metrics_tsv}"
 rm -r "${tmp_dir}"
 ```
 
