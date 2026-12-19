@@ -23,14 +23,15 @@ nextflow run main.nf \
 --genome_ref <path/to/genome_ref>
 ```
 
-Large variant benchmark:
+Large variant benchmark (`--genome_ref` is required for Truvari, not for witty.er):
 
 ```bash
 nextflow run main.nf \
 --workflows variant_benchmark \
 --truth_dir <path/to/truth_vcf_dir> \
 --query_dir <path/to/query_vcf_dir> \
---variant_benchmark_engine <truvari|wittyer>
+--variant_benchmark_engine <truvari|wittyer> \
+--genome_ref <path/to/genome_ref>
 ```
 
 Small variant benchmark excluding spurious variants:
@@ -53,6 +54,7 @@ nextflow run main.nf \
 --truth_dir <path/to/truth_vcf_dir> \
 --query_dir <path/to/query_vcf_dir> \
 --variant_benchmark_engine <truvari|wittyer> \
+--genome_ref <path/to/genome_ref> \
 --spurious_variants_vcf <path/to/spurious_variants_vcf>
 ```
 
@@ -66,10 +68,12 @@ nextflow run main.nf \
 --variant_benchmark_engine happy \
 --genome_ref <path/to/genome_ref> \
 --diagnostic_metrics "sensitivity precision" \
---happy_options "--write-vcf --write-counts --pass-only"
+--happy_options="--write-vcf --write-counts --pass-only"
 ```
 
-Custom large variant benchmark using Truvari bench + refine:
+Custom large variant benchmark using Truvari bench + refine. Refine runs only when
+`--truvari_bench_options` leaves out `--sizemax -1`, so Truvari's default maximum size
+filter applies:
 
 ```bash
 nextflow run main.nf \
@@ -77,8 +81,9 @@ nextflow run main.nf \
 --truth_dir <path/to/truth_vcf_dir> \
 --query_dir <path/to/query_vcf_dir> \
 --variant_benchmark_engine truvari \
+--genome_ref <path/to/genome_ref> \
 --diagnostic_metrics "sensitivity precision" \
---truvari_bench_options "--passonly --refdist=5000 --chunksize=10000 --sizemax=-1" \
+--truvari_bench_options="--passonly --refdist 5000 --chunksize 10000" \
 --enable_refine
 ```
 
@@ -121,7 +126,7 @@ nextflow run main.nf \
   dataset). These must be named as <sample>.query.vcf or <sample>.query.vcf.gz.
 - `--variant_benchmark_engine`: Analysis engine for variant benchmark (`happy`, `sompy`,
   `truvari`, or `wittyer`, default: `happy`).
-- `--genome_ref`: Required for hap.py and Truvari: Reference genome FASTA file.
+- `--genome_ref`: Required for hap.py, som.py and Truvari: Reference genome FASTA file.
 
 **Note**: Each truth VCF is expected to be paired with a single query VCF per sample. If
 multiple query VCFs are present for a given sample, only the first matching query VCF
@@ -152,9 +157,10 @@ will be used.
     `--sizemax=-1` is set by default in the variant benchmark workflow, disabling max
     size filtering.
     [Performance issues](https://github.com/ACEnglish/truvari/issues/287#issuecomment-3085666675)
-    have been noted previously, thus `--setmax=-1` cannot be used together with
-    `--enable_refine` (i.e. `--enable_refine` is explictly set to `false` when
-    `--setmax=-1`).
+    have been noted previously, thus `--sizemax -1` cannot be used together with
+    `--enable_refine`: the workflow logs a warning and skips refine when
+    `--truvari_bench_options` contains `--sizemax -1`. Write it with a space, as in the
+    default; the check does not recognize `--sizemax=-1`.
 - `--truvari_refine_options`: Additional Truvari refine options (default:
   `--use-original-vcfs`). Must quote the string and use = to assign the value.
 - `--enable_refine`: Option to run Truvari refine after Truvari bench (default:
@@ -165,9 +171,9 @@ will be used.
   `CrossTypeAndSimpleCounting`) Options: `CrossTypeAndSimpleCounting`, `SimpleCounting`,
   `GenotypeMatching`. Note that GenotypeMatching corresponds to the Default option in
   witty.er documentation https://github.com/Illumina/witty.er/issues/25.
-- `--includedFilters`: witty.er parameter: Comma separated list. Only variants contain
-  these filters will be considered. Empty string ('') will include all filters (default:
-  '').
+- `--includedFilters`: witty.er parameter: Comma separated list. Only variants
+  containing these filters will be considered. Empty string ('') will include all
+  filters (default: '').
 - `--percentDistance`: witty.er parameter: Maximum allowed distance between truth and
   query boundaries as fraction of SV length (default: 0.3).
 - `--bpDistance`: witty.er parameter: Maximum allowed distance between truth and query
@@ -251,9 +257,10 @@ will be used.
 | Reference Genome   | Required                      | Optional                      | Optional for `bench`, required for `refine`         | Optional                   |
 | Best Use Case      | Small variants, germline      | Small variants, somatic       | Large variants, different representations           | Large variants, throughput |
 
-**Note**: Although a reference genome is technically optional for Truvari bench, this
-workflow requires one to enable symbolic allele resolution and variant matching based on
-sequence similarity, leading to more accurate benchmarking results.
+**Note**: Although a reference genome is technically optional for som.py and Truvari
+bench, this workflow requires one for both. For Truvari, it enables symbolic allele
+resolution and variant matching based on sequence similarity, leading to more accurate
+benchmarking results.
 
 ### Spurious Variant Filtering
 
@@ -317,78 +324,46 @@ summary tables in multiple formats, facilitating streamlined reporting:
 
 **Directory Structure:**
 
-For example, when spurious_variants_vcf is supplied:
+For example, when `--spurious_variants_vcf` is supplied. Only the directory for the
+selected engine is created.
 
 ```bash
 <output_dir>/
-    └── <variant_benchmark_subdir>/
-        ├── raw/                # Raw engine reports
-        │   ├── happy/          # hap.py reports if using happy engine
-        │   │   ├── summary.csv # hap.py statistics per sample
-        │   │   ├── vcf.gz      # Detailed variant-level reports e.g. TP FN FP
-        │   │   ├── ...         # Additional hap.py reports
-        │   ├── sompy/          # som.py reports if using sompy engine
-        │   │   ├── stats.csv   # som.py statistics per sample
-        │   │   ├── scratch_sompy/ # scratch reports detailing TP/FN/FP calls
-        │   └── truvari/        # Truvari reports if using truvari engine
-        │   │   ├── sample1/    # Sample-specific reports
-        │   │   │   ├── summary.json  # Summary statistics in JSON format
-        │   │   │   ├── params.json   # Truvari parameters in JSON format
-        │   │   │   ├── vcf.gz        # Detailed variant-level reports e.g. TP FN FP
-        │   │   │   ├── ...           # Additional Truvari reports
-        │   │   └── sample2/
-        │   │       ├── summary.json
-        │   │       ├── params.json
-        │   │       ├── vcf.gz
-        │   │       ├── ...
-        │   └── wittyer/        # witty.er reports if using wittyer engine
-        │       ├── sample1/    # Sample-specific reports
-        │       │   ├── Wittyer.Stats.json  # Summary statistics in JSON format
-        │       │   ├── vcf.gz              # Detailed variant-level reports e.g. TP FN FP
-        │       │   ├── ...                 # Additional witty.er reports
-        │       └── sample2/
-        │           ├── Wittyer.Stats.json
-        │           ├── vcf.gz
-        │           ├── ...
-        ├── curated/            # Curated engine results (after spurious variant filtering)
-        │   ├── happy/
-        │   │   ├── summary.csv
-        │   │   ├── vcf.gz
-        │   │   ├── ...
-        │   ├── sompy/
-        │   │   ├── stats.csv
-        │   │   ├── scratch_sompy/
-        │   └── truvari/
-        │   │   ├── sample1/
-        │   │   │   ├── summary.json
-        │   │   │   ├── params.json
-        │   │   │   ├── vcf.gz
-        │   │   │   ├── ...
-        │   │   └── sample2/
-        │   │       ├── summary.json
-        │   │       ├── params.json
-        │   │       ├── vcf.gz
-        │   │       ├── ...
-        │   └── wittyer/
-        │       ├── sample1/
-        │       │   ├── Wittyer.Stats.json
-        │       │   ├── vcf.gz
-        │       │   ├── ...
-        │       └── sample2/
-        │           ├── Wittyer.Stats.json
-        │           ├── vcf.gz
-        │           ├── ...
-        ├── diagnostic_metrics_happy_raw_concordance.csv     # Raw variant concordance in CSV
-        ├── diagnostic_metrics_happy_curated_concordance.csv # Curated variant concordance in CSV
-        ├── diagnostic_metrics_happy_raw_sensitivity.csv     # Raw sensitivity in CSV
-        ├── diagnostic_metrics_happy_curated_sensitivity.csv # Curated sensitivity in CSV
-        ├── diagnostic_metrics_happy_raw_precision.csv       # Raw precision in CSV
-        ├── diagnostic_metrics_happy_curated_precision.csv   # Curated precision in CSV
-        ├── diagnostic_metrics_happy_raw_all_data.csv        # Combined raw metrics in CSV
-        ├── diagnostic_metrics_happy_curated_all_data.csv    # Combined curated metrics in CSV
-        ├── diagnostic_metrics_happy_combined.md             # Combined raw/curated diagnostic metrics in Markdown
-        └── diagnostic_metrics_happy_combined.docx           # Combined raw/curated diagnostic metrics in Word
+└── <variant_benchmark_subdir>/
+    ├── raw/                              # Engine reports before spurious variant filtering
+    │   ├── happy/                        # hap.py reports if using happy engine
+    │   │   ├── <sample>.raw.summary.csv  # hap.py statistics per sample
+    │   │   ├── <sample>.raw.vcf.gz       # Variant-level calls, e.g. TP FN FP
+    │   │   └── ...                       # Additional hap.py reports
+    │   ├── sompy/                        # som.py reports if using sompy engine
+    │   │   ├── <sample>.raw.stats.csv    # som.py statistics per sample
+    │   │   ├── <sample>.raw.scratch_sompy/ # Scratch reports detailing TP/FN/FP calls
+    │   │   └── ...
+    │   ├── truvari/                      # Truvari reports if using truvari engine
+    │   │   └── <sample>.raw/
+    │   │       ├── summary.json          # Summary statistics
+    │   │       ├── params.json           # Truvari parameters
+    │   │       └── ...                   # Variant-level VCFs and additional reports
+    │   └── wittyer/                      # witty.er reports if using wittyer engine
+    │       └── <sample>.raw/
+    │           ├── <sample>.raw.Wittyer.Stats.json # Summary statistics
+    │           └── ...                   # Variant-level VCF and additional reports
+    ├── curated/                          # Same layout, after spurious variant filtering,
+    │   └── ...                           # with "curated" in place of "raw"
+    ├── diagnostic_metrics_<engine>_raw_concordance.csv     # One CSV per metric
+    ├── diagnostic_metrics_<engine>_raw_sensitivity.csv
+    ├── diagnostic_metrics_<engine>_raw_precision.csv
+    ├── diagnostic_metrics_<engine>_raw_f1_score.csv
+    ├── diagnostic_metrics_<engine>_raw_all_data.csv        # With --include_all_data_csv
+    ├── diagnostic_metrics_<engine>_curated_concordance.csv # Curated counterparts
+    ├── ...
+    ├── diagnostic_metrics_<engine>_combined.md   # Raw and curated metrics in Markdown
+    └── diagnostic_metrics_<engine>_combined.docx # Raw and curated metrics in Word
 ```
+
+Without `--spurious_variants_vcf`, only `raw` outputs are written and the reports are
+named `diagnostic_metrics_<engine>_raw.md` and `.docx`. With `--skip_raw`, only
+`curated` outputs are written.
 
 Example summary in Markdown:
 
@@ -431,14 +406,14 @@ For more details on hap.py, som.py, Truvari, and witty.er outputs:
 
 In some cases, manual curation of variant benchmark results is necessary, for example,
 reclassifying a false negative (FN) as a true positive (TP) after investigation. Users
-can run `manual-variant-concordance-curation`, `manual-sensitivity-curation`, or
-`manual-precision-curation` to manually update counts, after which the pipeline will
-recalculate the curated statistics.
+can run `manual-diagnostic-metric-curation` with `concordance`, `sensitivity`,
+`precision` or `f1_score` on a metric CSV from the workflow output to update counts. The
+tool recalculates the statistics and confidence intervals from the curated counts.
 
 Example usage:
 
 ```bash
-apptainer exec -B <data_path> <path/to/precision_toolkit_latest.sif> \
+apptainer exec -B <data_path> <path/to/precision_toolkit.sif> \
 manual-diagnostic-metric-curation sensitivity \
 --input diagnostic_metrics_happy_curated_sensitivity.csv \
 --curation "SNP:PASS:TP:100" "SNP:PASS:FN:50" \

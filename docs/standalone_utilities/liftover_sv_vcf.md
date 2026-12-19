@@ -26,10 +26,16 @@ The script requires the UCSC liftOver binary to be installed and available in yo
 `PATH`. See official guideline for downloading:
 https://genome.ucsc.edu/cgi-bin/hgLiftOver
 
+### GNU awk
+
+The script uses GNU `awk` features. On macOS, install `gawk` and make it the `awk` on
+your `PATH`.
+
 ### Chain Files
 
 You'll need appropriate chain files for the coordinate conversion you want to perform.
-Common chain files can be downloaded from UCSC:
+Decompress them before use: the script reads contig lengths from the chain file as plain
+text. Common chain files can be downloaded from UCSC:
 
 - **hg19 to hg38:**
   `https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz`
@@ -41,13 +47,13 @@ Common chain files can be downloaded from UCSC:
 ### Basic Usage
 
 ```bash
-<path/to/precision_toolkit/src/bin/>liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain
+<path/to/precision_toolkit>/src/precision_toolkit/cli/liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain
 ```
 
 ### Keep Temporary Files for Debugging
 
 ```bash
-<path/to/precision_toolkit/src/bin/>liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain \
+<path/to/precision_toolkit>/src/precision_toolkit/cli/liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain \
     --temp-dir /path/to/temp \
     --keep-temp \
     --verbose
@@ -55,14 +61,15 @@ Common chain files can be downloaded from UCSC:
 
 ### Command Line Options
 
-| Option          | Description                                  | Default           |
-| --------------- | -------------------------------------------- | ----------------- |
-| `input_vcf`     | Path to input VCF file                       | Required          |
-| `output_vcf`    | Path to output VCF file                      | Required          |
-| `chain_file`    | Path to chain file for coordinate conversion | Required          |
-| `--temp-dir`    | Temporary directory for intermediate files   | `./temp_liftover` |
-| `--keep-temp`   | Keep temporary files after completion        | False             |
-| `-v, --verbose` | Enable verbose logging                       | False             |
+| Option            | Description                                | Default                 |
+| ----------------- | ------------------------------------------ | ----------------------- |
+| `input_vcf`       | Path to input VCF file                     | Required                |
+| `output_vcf`      | Path to output VCF file                    | Required                |
+| `chain_file`      | Path to uncompressed chain file            | Required                |
+| `-t, --temp-dir`  | Temporary directory for intermediate files | `./temp_liftover_<PID>` |
+| `-k, --keep-temp` | Keep temporary files after completion      | False                   |
+| `-v, --verbose`   | Enable verbose logging                     | False                   |
+| `-h, --help`      | Show the help message                      |                         |
 
 ## Input Format
 
@@ -96,13 +103,16 @@ section.
 ### "Failed to map variants"
 
 **Cause:** Some variants may not have corresponding coordinates in the target genome.
-**Solution:** Check the unmapped variants file (if `--keep-temp` is used) to identify
-problematic variants.
+
+**Solution:** Check `unmapped.bed` in the temporary directory (kept with `--keep-temp`)
+to identify problematic variants.
 
 ### Chromosome name mismatches
 
-**Cause:** Chain files may use different chromosome naming conventions. **Solution:**
-Ensure your VCF chromosome names match the chain file format (e.g., "chr1" vs "1").
+**Cause:** Chain files may use different chromosome naming conventions.
+
+**Solution:** Ensure your VCF chromosome names match the chain file format (e.g., "chr1"
+vs "1").
 
 ## Integration with Workflows
 

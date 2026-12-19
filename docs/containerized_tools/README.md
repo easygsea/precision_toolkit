@@ -10,8 +10,11 @@ description and a link to version-specific upstream documentation.
 ## Quick usage
 
 ```bash
-apptainer exec -B <data_path> </path/to/precision_toolkit_latest.sif> <tool> [args...]
+apptainer exec -B <data_path> </path/to/precision_toolkit.sif> <tool> [args...]
 ```
+
+See [Using Containerized Tools](../../README.md#using-containerized-tools) to download
+the image that matches your release.
 
 ## Notes
 
@@ -19,14 +22,16 @@ apptainer exec -B <data_path> </path/to/precision_toolkit_latest.sif> <tool> [ar
   so the container can access your data. Refer to Apptainer's documentation on
   [bind paths](https://apptainer.org/docs/user/main/bind_paths_and_mounts.html#user-defined-bind-paths)
   for more information.
-- If you have already run a workflow with Precision Toolkit you may already have a
-  cached Apptainer image in a `.apptainer` folder under `work/`.
+- If you have already run a workflow with Precision Toolkit, you may already have a
+  cached image in `NXF_APPTAINER_CACHEDIR`, in `apptainer.cacheDir`, or in Nextflow's
+  default cache under the work directory. See the
+  [Quick Start](../../README.md#quick-start) notes.
 
 ## Architecture-specific notes
 
-- Precision Toolkit images are published for amd64, arm64v8, ppc64le, and s390x.
-- When building directly from this repository's Dockerfile, precompiled `mafft`,
-  `bedtools`, `bedops`, and `d2` artifacts are amd64-only.
+- The CI-tested release image targets Linux on amd64 (x86-64) only.
+- The Dockerfile installs precompiled `mafft`, `bedtools`, `bedops`, and `d2` artifacts
+  that are amd64-only.
 
 ## Included tools
 
@@ -68,7 +73,7 @@ working directory:
 apptainer exec \
     -B /data \
     -B $(pwd):/output \
-    /path/to/precision_toolkit_latest.sif \
+    /path/to/precision_toolkit.sif \
     d2 /data/<d2_diagram_file> /output/<output_svg>
 
 # This will produce an SVG file in the current working directory named <output_svg> based on the D2 diagram file <d2_diagram_file> located in /data. To verify this:
@@ -83,7 +88,7 @@ $ ls .
 Run `bcftools` on a VCF file in the current working directory:
 
 ```bash
-apptainer exec -B $(pwd) /path/to/precision_toolkit_latest.sif bcftools view <input_vcf> -Oz -o <output_vcf>
+apptainer exec -B $(pwd) /path/to/precision_toolkit.sif bcftools view <input_vcf> -Oz -o <output_vcf>
 ```
 
 ## Where to go next

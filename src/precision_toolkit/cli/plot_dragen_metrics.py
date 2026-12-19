@@ -289,7 +289,9 @@ def main() -> None:
     """Parse DRAGEN output files and generate QC metric plots."""
     setup_logging()
     parser = argparse.ArgumentParser(
-        "Parse DRAGEN's MetricsOutput.tsv and generate summary plots per metric."
+        description=(
+            "Parse DRAGEN's MetricsOutput.tsv and generate summary plots per metric."
+        )
     )
     parser.add_argument(
         "-j",
@@ -319,7 +321,7 @@ def main() -> None:
         "-s",
         "--sort-by",
         help="Metric name in DRAGEN's MetricsOutput.tsv to sort plots by "
-        "(e.g. PCT_TARGET_50X (%)).",
+        "(e.g. PCT_TARGET_50X (%%)).",
         default=None,
     )
     parser.add_argument(
@@ -329,7 +331,7 @@ def main() -> None:
         help=(
             "By default, the full RGSM is used for plot labels. Enabling this flag "
             "will truncate the RGSM to a shorter sample ID based on "
-            "--truncate-rgsm-delimiter and --truncate-rgsm-index."
+            "--truncate-rgsm-delim and --truncate-rgsm-index."
         ),
     )
     parser.add_argument(
@@ -344,7 +346,7 @@ def main() -> None:
         type=int,
         help=(
             "Fields up to this index (1-based) will be joined after splitting RGSM by "
-            "--truncate-rgsm-delimiter."
+            "--truncate-rgsm-delim."
         ),
         default=1,
     )

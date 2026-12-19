@@ -1,9 +1,9 @@
 # BED Standardization Tool
 
-`generate_standardized_bed.py` is a Python script that reformats BED files in BED6+4
-format to a 4-column BED file with standardized feature names. It primarily accepts BED
-files converted from GTF files using `bedops gtf2bed` as input; thus, the BED6+4 input
-file should have the following columns:
+`generate-standardized-bed` is a command that reformats BED files in BED6+4 format to a
+4-column BED file with standardized feature names. It primarily accepts BED files
+converted from GTF files using `bedops gtf2bed` as input; thus, the BED6+4 input file
+should have the following columns:
 
 01. chrom: chromosome
 02. chromStart: start position
@@ -18,10 +18,10 @@ file should have the following columns:
 
 ## Motivation
 
-Standardized file formats and consistent naming conventions are essential to the the
+Standardized file formats and consistent naming conventions are essential to the
 development, maintenance, and continuous validation of clinical assays. These facilitate
 clear, version-controlled definitions of assay targets and/or regions, thereby ensuring
-reproducibility. Furthermore, utilizing a uniform naming structure enables tracability
+reproducibility. Furthermore, utilizing a uniform naming structure enables traceability
 between assay stages, reducing ambiguity and preventing errors.
 
 On a related note, the absence of a standard transcript reference set in the clinical
@@ -34,10 +34,10 @@ transcript per gene, and the MANE Plus Clinical set, which includes additional
 transcripts to ensure clinically relevant variants are represented.
 
 Since its introduction, the MANE transcript resources have been widely adopted in the
-clinical community. As such, the `generate_standardized_bed.py` script was primarily
-designed to take BED files derived from the MANE GTF/GFF files as input and output a
-standardized BED file of target regions which can be utilized in downstream
-applications. A detailed protocol for this is outlined below.
+clinical community. As such, `generate-standardized-bed` was primarily designed to take
+BED files derived from the MANE GTF/GFF files as input and output a standardized BED
+file of target regions which can be utilized in downstream applications. A detailed
+protocol for this is outlined below.
 
 ## Target BED Generation Procedure
 
@@ -53,7 +53,8 @@ The following are required for target BED generation:
     (`TARGET_GENES_FILE`)
 - Tools:
   - `bedops` (tested with `2.4.41--h4ac6f70_2`)
-    - **Note:** For reproducibility and cross-platform compatibility, we recommend using
+    - **Note:** The Precision Toolkit container includes `bedops` 2.4.41, so you can run
+      `gtf2bed` from the same image as `generate-standardized-bed`. Alternatively, use
       the `bedops` container image available from
       [quay.io](https://quay.io/repository/biocontainers/bedops)
 
@@ -87,8 +88,11 @@ The attribute from which `bedops` will extract the gene symbol can be specified 
 - Ensembl GTF: `--attribute-key=gene_name`
 - RefSeq GTF: `--attribute-key=gene_id` (default, does not need to be specified)
 
+`gtf2bed` reads GTF from standard input and writes BED to standard output. Decompress
+the MANE GTF first if needed:
+
 ```
-apptainer exec -B <HOST_PATH> <BEDOPS_SIF_PATH> gtf2bed [--attribute-key=gene_name] <MANE_GTF>
+gunzip -c <MANE_GTF>.gz | apptainer exec -B <HOST_PATH> <BEDOPS_SIF_PATH> gtf2bed [--attribute-key=gene_name] > <MANE_BED>
 ```
 
 Example output is shown below:
@@ -104,25 +108,24 @@ chr20	50960222	50960225	MOCS3	.	+	BestRefSeq	stop_codon	0	gene_id "MOCS3"; trans
 
 #### Standardize target BED file
 
-Following this, the `generate_standardized_bed.py` script can be used to standardize the
-BED file.
+Following this, `generate-standardized-bed` can be used to standardize the BED file.
 
 ```
-python generate_standardized_bed.py --bed-file <TARGET_BED> --output-folder <OUTPUT_DIRECTORY>
+generate-standardized-bed --bed-file <MANE_BED> --output-folder <OUTPUT_DIRECTORY>
 ```
 
 By definition, CDS features do not include stop codons. To extend CDS intervals to
 include stop codons, use `--extend-cds-to-stop`:
 
 ```
-python generate_standardized_bed.py --bed-file <TARGET_BED> --output-folder <OUTPUT_DIRECTORY> --extend-cds-to-stop
+generate-standardized-bed --bed-file <MANE_BED> --output-folder <OUTPUT_DIRECTORY> --extend-cds-to-stop
 ```
 
 To calculate and include intron features in the standardized BED, use
 `--output-introns`:
 
 ```
-python generate_standardized_bed.py --bed-file <TARGET_BED> --output-folder <OUTPUT_DIRECTORY> --output-introns
+generate-standardized-bed --bed-file <MANE_BED> --output-folder <OUTPUT_DIRECTORY> --output-introns
 ```
 
 By default, exon features include UTRs. Supplying `--exclude-utrs` will remove exons
@@ -130,7 +133,7 @@ that fall entirely within UTRs and trim exons that span coding/non-coding bounda
 remove UTR portions.
 
 ```
-python generate_standardized_bed.py --bed-file <TARGET_BED> --output-folder <OUTPUT_DIRECTORY> --exclude-utrs
+generate-standardized-bed --bed-file <MANE_BED> --output-folder <OUTPUT_DIRECTORY> --exclude-utrs
 ```
 
 The flags above require most feature types to be present in `MANE_BED`; however, these
@@ -142,7 +145,7 @@ to `--gene-list`. A warning is output if any genes in this list are not found in
 `MANE_BED`.
 
 ```
-python generate_standardized_bed.py --bed-file <TARGET_BED> --output-folder <OUTPUT_DIRECTORY> --gene-list <TARGET_GENES_FILE> --features <FEATURES_LIST>
+generate-standardized-bed --bed-file <MANE_BED> --output-folder <OUTPUT_DIRECTORY> --gene-list <TARGET_GENES_FILE> --features <FEATURES_LIST>
 ```
 
 That's it! The standardized BED file should look something like this:

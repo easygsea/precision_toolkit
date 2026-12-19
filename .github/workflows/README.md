@@ -3,12 +3,12 @@
 Development, review, and merges happen on GitHub. These workflows check pull requests
 and prepare the Copilot coding agent.
 
-| Workflow                                       | Trigger                                                   | Purpose                                         |
-| ---------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
-| [Check](check.yml)                             | PR, main or release tag push, manual                      | `src/check.sh` and the Apptainer workflow tests |
-| [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
-| [Copilot Setup Steps](copilot-setup-steps.yml) | Copilot session, workflow or setup action changes, manual | Install the toolchain the agent needs           |
-| [Issue interview](interview.yml)               | New issues, reporter replies and `/retry`                 | Interview the reporter with Copilot             |
+| Workflow                                       | Trigger                                                      | Purpose                                         |
+| ---------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------- |
+| [Check](check.yml)                             | PR, main or release tag push, manual                         | `src/check.sh` and the Apptainer workflow tests |
+| [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed              | Check the body against the PR template          |
+| [Copilot Setup Steps](copilot-setup-steps.yml) | Copilot session, PRs changing it or the setup action, manual | Install the toolchain the agent needs           |
+| [Issue interview](interview.yml)               | New issues, reporter replies and `/retry`                    | Interview the reporter with Copilot             |
 
 Supporting files:
 
@@ -116,7 +116,8 @@ PRs must increase the major, minor or patch version in `pyproject.toml` relative
 base commit and add a new changelog entry under that version. If another PR takes the
 same version, update the branch and bump again.
 
-Two required checks run on every pull request and on pushes to `main`:
+These jobs run on every pull request and on pushes to `main`. `lint-and-python-tests`
+and `workflow-tests` are the required checks:
 
 - `lint-and-python-tests` installs Nextflow and caches pre-commit environments.
   `src/check.sh` runs pre-commit on all files, including the `nextflow-lint` hook,
@@ -194,6 +195,6 @@ To check a draft saved as `BODY.md`, run
 GitHub runs the `copilot-setup-steps` job before the Copilot coding agent starts,
 provided the workflow is on the default branch. It installs `uv`, the project
 dependencies, the pinned `ty`, `bandit` and `semgrep` versions, Java and Nextflow,
-`shellcheck` and `shfmt`, and the `pre-commit` hooks. Pushes and pull requests that
-change this workflow or the [shared setup action](../actions/setup-ci/action.yml) also
-run the setup job.
+`shellcheck` and `shfmt`, and the `pre-commit` hooks. Pull requests that change this
+workflow or the [shared setup action](../actions/setup-ci/action.yml) also run the setup
+job.

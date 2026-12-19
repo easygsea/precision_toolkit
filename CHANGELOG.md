@@ -8,7 +8,9 @@
 - Improvement: Prefill proposed test seams in Copilot interview drafts under a `Test seams` heading.
 - Improvement: Replace the issue description with the confirmed draft when the reporter posts `/confirm` in a Copilot interview. Keep the original report as literal text in a collapsed section below it.
 - Improvement: Resume a failed, stopped or confirmed Copilot interview on the same issue with `/retry` from the reporter or a user with write access. Allow three counted retries per issue. Refuse `/retry` once the issue has 99 or more comments, including commands past the first 100. Refused retries and retries that fail again don't count. Send Copilot only turns since the retry; it can read earlier ones on demand.
+- Bugfix: Correct documentation errors found in a full review. The README now gives the actual per-attempt resources and retried exit codes. The variant benchmark page names `manual-diagnostic-metric-curation` and adds `--genome_ref` for som.py and Truvari, `=` in option-string examples, and the `--sizemax -1` check that skips Truvari refine. It also gives the actual output file names, as does target evaluation. The DRAGEN guide now uses the right flag names, a `<RGSM>.<SourceName>` source pattern and a sectioned report that `plot-dragen-metrics` can read. Other pages correct the liftover script path, the image architecture (amd64 only) and the Copilot Setup Steps triggers.
 - Bugfix: Correct the documented `--truvari_bench_options` default, which does not include `--passonly`, the line continuation in the Truvari example, and the `--output_raw_mpileup` flag name in the target evaluation output tree.
+- Bugfix: Show `plot-dragen-metrics -h` instead of crashing, and show `plot-dragen-metrics` and `generate-standardized-bed` under their own names in help output.
 
 ---
 

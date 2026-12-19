@@ -68,7 +68,7 @@ For example, given the following configuration file:
 }
 ```
 
-`compile-dragen-metrics` will look for the source file `<RGSM>_mapping_metrics.csv` in
+`compile-dragen-metrics` will look for the source file `<RGSM>.mapping_metrics.csv` in
 each directory passed to `--analysis-dirs` and extract values for the metrics
 `TOTAL_PF_READS`, `MAPPED_READS`, `PCT_CHIMERIC_READS_BASE`, and
 `PCT_CONTAMINATION_EST`. As many metrics expressed as percentages are reported as counts
@@ -128,19 +128,19 @@ For detailed documentation of how to prepare the configuration file, see
 
 ## Convert Multi-Sample VCF File into Single-Sample VCF files
 
-The `convert-multi-sample-vcf` tool allows to convert multi-sample VCF file into a
-folder of multiple single-sample VCFs for better analysis of each individual sample.
+The `convert-multi-sample-vcf` tool converts a multi-sample VCF file into a folder of
+single-sample VCFs for analysis of each individual sample.
 
 Usage:
 
-```commandline
-convert-multi-sample-vcf <PATH/TO/VCF> --output-folder <OUTPUT NAME> (--suffix <SUFFIX FOR OUTPUT FILES>)
+```bash
+convert-multi-sample-vcf <PATH/TO/VCF> --output-folder <OUTPUT_FOLDER> [--suffix <SUFFIX_FOR_OUTPUT_FILES>]
 ```
 
 ## Count Variants By Size
 
-`count-variants-by-size` is a tool that counts the number of variants in a VCF file by
-size.
+`count-variants-by-size` counts the variants in a VCF file, or in each VCF file in a
+folder, by size.
 
 Example usage:
 
@@ -250,18 +250,21 @@ For detailed documentation of how to use this tool to generate target BED files,
 ## Jira Table Converter
 
 The `jira-table` tool converts structured data files (CSV, TSV, Excel, and JSON) into a
-neatly formatted JIRA table.
+neatly formatted JIRA table. Without an input file, it reads from standard input.
 
 Example Usage:
 
 ```bash
 jira-table <PATH/TO/INPUT_FILE>
+cat <PATH/TO/INPUT_FILE> | jira-table
 ```
 
 **Optional Parameters:**
 
-- `--format`: Specify input file format (e.g., TSV, CSV).
-- `--delimiter`: Specify a custom delimiter for parsing data.
+- `--format`: Input file format (`csv`, `tsv`, `excel` or `json`; detected from the file
+  extension by default).
+- `--delimiter`: Specify a custom delimiter for parsing CSV/TSV data.
+- `--no-headers`: Treat the first row as data instead of headers.
 - `--heading`: Add a table heading.
 - `--summary`: Add a short description along with the table.
 - `--float-format`: Control output format for float values.
@@ -278,7 +281,7 @@ workflow has been run.
 To view the help message, run:
 
 ```bash
-apptainer exec <path/to/precision_toolkit_latest.sif> manual-diagnostic-metric-curation -h
+apptainer exec <path/to/precision_toolkit.sif> manual-diagnostic-metric-curation -h
 ```
 
 Example usage is provided in the
@@ -324,7 +327,7 @@ datasets. Runtime and memory requirements may increase for larger-scale assays, 
 WGS, due to the increased number of variants that must be processed.
 
 By default, y-axis gridlines are not displayed. Use `--y-gridlines` to enable minor
-y-axis gridlines at 0.01 intervals, including the major y-axis tick positions
+y-axis gridlines at 0.01 intervals, including the major y-axis tick positions.
 
 Usage:
 
@@ -375,6 +378,11 @@ thresholds, proposed thresholds) are specified in a JSON-formatted configuration
 If `compile-dragen-metrics` was used previously, the same configuration file can be
 supplied to `plot-dragen-metrics` — refer to the
 [`compile-dragen-metrics` documentation](#compile-dragen-metrics) for an example.
+
+Each metrics file must use the sectioned layout, with columns `Metric (UOM)`,
+`LSL Guideline`, `USL Guideline` and one value column per RGSM. DRAGEN TSO 500 writes
+this layout, as does `compile-dragen-metrics` with `--section-name`. The default flat
+output of `compile-dragen-metrics` cannot be plotted.
 
 Of particular importance for `plot-dragen-metrics` is the `ReportedMetrics` section,
 which specifies the metrics to plot, and the following attributes defined in the
@@ -430,7 +438,7 @@ utility.
 Usage:
 
 ```bash
-<path/to/precision_toolkit/src/bin/>liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain
+<path/to/precision_toolkit>/src/precision_toolkit/cli/liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain
 ```
 
 For detailed documentation and examples, see

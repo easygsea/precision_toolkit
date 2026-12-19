@@ -19,5 +19,5 @@ Below are a suite of parameters common to all workflows.
 - `--genome_ref`: Provide reference genome when indicated by workflow docs (eg. for CRAM
   file expansion; default = null).
 - `--decimals`: Number of decimal places (default = 2).
-- `--color_palette`: Color palette to use for plotting (e.g., 'colorblind', 'tab10',
-  'bright').
+- `--color_palette`: Color palette to use for plotting (default = "colorblind"; e.g.,
+  'colorblind', 'tab10', 'bright').

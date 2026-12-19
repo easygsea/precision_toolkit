@@ -6,7 +6,7 @@ the provided alignment data (in CRAM or BAM format). Each base is marked as pass
 based on satisfying minimum thresholds for each metric.
 
 Library-level, per-base metrics (as described above) are evaluated for each library and
-informs library-specific problem bases. Further aggregation and analysis on two rules
+inform library-specific problem bases. Further aggregation and analysis on two rules
 additionally provide reliable performance estimates on different levels: <br>
 
 - A) Library-level, per-target: high percentage of bases failed in each target region
@@ -22,7 +22,7 @@ also provided to assist with analysis and reporting.
 
 Lastly, a host of metrics for fine-tuning analysis metrics and threshold are provided in
 [Target Evaluation Parameters](#target-evaluation-parameters) for high-precision and
-customizable analysis your data. Additional options like `--visualize` and
+customizable analysis of your data. Additional options like `--visualize` and
 `--normalize_coverage` are provided to facilitate comparison and reporting across
 libraries.
 
@@ -77,7 +77,8 @@ nextflow run main.nf \
   '/path/to/dir/\*'). Any other filetypes ignored. If CRAM files included, also provide
   `--genome_ref`.
 - `--targets_bed`: Target regions in BED format.
-- `--genome_ref`: Reference genome FASTA file. Required to process any input CRAM files.
+- `--genome_ref`: Reference genome FASTA file. Required only for CRAM input; CRAM files
+  are skipped without it.
 
 **Optional Parameters:**
 
@@ -86,7 +87,7 @@ nextflow run main.nf \
 - `--output_raw_mpileup`: Flag to output raw mpileup file.
 - `--normalize_coverage`: If set, coverage across the targets bed for every sample is
   normalized and scaled to center on this value. This function is provided to improve
-  comparability and adjust for variations in sequencing depth cross samples if needed.
+  comparability and adjust for variations in sequencing depth across samples if needed.
 - `--normalization_method`: Controls whether the mean or median coverage per sample will
   be centered on the value specified by `normalize_coverage`. Supported options: "mean"
   (default) and "median".
@@ -135,24 +136,23 @@ For example, when `--output_raw_mpileup` and `--visualize` is flagged:
 ```bash
 <output_dir>
 └── <target_evaluation_subdir>
-    ├── all_libraries_per_base_metrics.scored.txt
-    ├── cohort_base_analysis.tsv # Per-base level analysis of QC metrics for cohort
+    ├── cohort_base_analysis.scored.txt # Per-base analysis of QC metrics across the cohort
     ├── cohort_qc_report.tsv # QC report for each library
-    ├── common_fail_regions.bed # Finds all libraries meeting a user specified failing threshold percent (default = 10%)
+    ├── common_fail_regions.bed # Bases where more than --cohort_percent_library_fail_threshold of libraries fail (default = 25%)
     ├── library_level   # Library specific per-base and per-target outputs
     │   ├── PacBio_MSH3_1_reads_GM24385_IX00001.mpileup.per_base.parsed.labelled.scored.txt
     │   ├── PacBio_MSH3_1_reads_GM24385_IX00001.mpileup.per_base.parsed.labelled.target_aggregated.scored.txt
     │   ├── WGS_HCP_MSH3_2_reads_GM24385_IX00000.mpileup.per_base.parsed.labelled.scored.txt
     │   └── WGS_HCP_MSH3_2_reads_GM24385_IX00000.mpileup.per_base.parsed.labelled.target_aggregated.scored.txt
     ├── plots           # Per-target plots (if '--visualize' enabled)
-    │   ├── failure_threshold_{params.threshold}_boxplot.png
+    │   ├── failure_threshold_25.0_boxplot.png  # One plot per metric with '--separate_plots'
     │   ├── plot_TARGET_P25(BASE_COV).png
     │   ├── plot_TARGET_P25(BASE_BQ_P25).png
     │   └── plot_TARGET_P25(BASE_MQ_P25).png
     ├── raw_mpileups    # Raw mpileup output per-library (if '--output_raw_mpileup' enabled)
     │   ├── PacBio_MSH3_1_reads_GM24385_IX00001.mpileup.raw.txt
     │   └── WGS_HCP_MSH3_2_reads_GM24385_IX00000.mpileup.raw.txt
-    └── tracts          # Tracts build from analysis of all libraries at each base
+    └── tracts          # Tracts built from analysis of all libraries at each base
         ├── tracts.bq_score.bed
         ├── tracts.cov_score.bed
         ├── tracts.mq_score.bed
@@ -220,7 +220,7 @@ details about analysis fine-tuning and metrics analysis requirements, see
 
 #### B) Library-level, per-target
 
-- PCT_BASES_FAIL: Each target per libary passes only of the percent of bases failing
+- PCT_BASES_FAIL: Each target per library passes only if the percent of bases failing
   within the target's region is less than `--target_fail_tolerance`.
 
 _Overall, a `FAIL` here suggests that there is a problem with this target in this

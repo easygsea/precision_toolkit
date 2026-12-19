@@ -2,14 +2,15 @@
 
 DRAGEN outputs several QC reports for each sample, uniquely identified by its `RGSM`,
 which contains detailed metrics for each activated module of the pipeline. The specific
-reports generated depends on the modules that are enabled, but common reports include
+reports generated depend on the modules that are enabled, but common reports include
 `cnv_metrics.csv`, `coverage_metrics.csv`, `mapping_metrics.csv`, and `umi_metrics.csv`.
 
 While these reports are comprehensive, it can be tedious to locate specific metrics of
 interest across multiple files. The `compile-dragen-metrics` Python script can be used
 to extract selected metrics for a given `RGSM` (`--rgsm`) and consolidate them into a
 single report, `<RGSM>_MetricsOutput.tsv`, based on a user-provided JSON configuration
-file (`--metric-config-json`).
+file (`--metrics-json-config`). Each source file is read as `<RGSM>.<SourceName>`, for
+example `<RGSM>.mapping_metrics.csv`.
 
 After combining each sample's `<RGSM>_MetricsOutput.tsv` into an aggregated report,
 `plot-dragen-metrics` can be used to generate summary plots of each QC metric,
@@ -295,7 +296,7 @@ configuration file can be supplied. An example of this is shown below:
                 "PCT_CHIMERIC_READS.THRESHOLD": 8,
                 "PCT_CHIMERIC_READS.DIRECTION": "greater_than",
                 "TOTAL_PF_READS.THRESHOLD": 100000000,
-                "TOTAL_PF_READS.DIRECTION": "less_than",
+                "TOTAL_PF_READS.DIRECTION": "less_than"
             }
         }
     }
@@ -307,49 +308,53 @@ configuration file can be supplied. An example of this is shown below:
 ### 1. Compile specified metrics for each sample
 
 Run `compile-dragen-metrics` for each RGSM to extract metrics from DRAGEN QC reports,
-resulting in a `<RGSM>_MetricsOutput.tsv`.
+resulting in a `<RGSM>_MetricsOutput.tsv`. Use `--section-name` so the report has the
+`LSL Guideline` and `USL Guideline` columns that `plot-dragen-metrics` reads.
 
 ```bash
-compile-dragen-metrics --metrics-json-config <json_config> --analysis-dir <dragen_backbone_analysis_dir> --rgsm <rgsm> --output-folder <output_folder>
+compile-dragen-metrics --metrics-json-config <json_config> --analysis-dirs <dragen_backbone_analysis_dir> --rgsm <rgsm> --section-name "QC Metrics" --output-folder <output_folder>
 ```
 
 ### 2. Aggregate all samples' metrics into a single report
 
 Before plotting, metrics from each sample need to be combined into a single file. The
-script below can be used to recursively find all `<RGSM>_MetricsOutput.tsv` files,
-extract metric values, and create an aggregated `MetricsOutput.tsv`. This can be adapted
-as a Nextflow process or implemented within other workflow orchestration frameworks.
+script below recursively finds all `<RGSM>_MetricsOutput.tsv` files compiled with the
+same configuration file and section name, and writes an aggregated `MetricsOutput.tsv`
+with one value column per sample. This can be adapted as a Nextflow process or
+implemented within other workflow orchestration frameworks.
 
 ```bash
 #!/bin/bash
+set -euo pipefail
 
-if [ $# -lt 2 ]; then
-    echo "Usage: $(basename $0) <path to recursively search for backbone metric files> <output directory>"
+if [ $# -ne 2 ]; then
+    echo "Usage: $(basename "$0") <directory to search for *_MetricsOutput.tsv> <output directory>" >&2
+    exit 1
+fi
+search_dir=$1
+out_dir=$2
+
+tmp_dir=$(mktemp -d)
+trap 'rm -rf "${tmp_dir}"' EXIT
+find "${search_dir}" -type f -name '*_MetricsOutput.tsv' | sort > "${tmp_dir}/reports.txt"
+first_report=$(head -n 1 "${tmp_dir}/reports.txt")
+if [ -z "${first_report}" ]; then
+    echo "No *_MetricsOutput.tsv files found under ${search_dir}" >&2
     exit 1
 fi
 
-# Parse arguments
-backbone_analysis_dir=$1
-out_dir=$2
+# Keep the section header, metric names and LSL/USL guidelines from the first report
+mkdir -p "${out_dir}"
+head -n 1 "${first_report}" > "${out_dir}/MetricsOutput.tsv"
+tail -n +2 "${first_report}" | cut -f1-3 > "${tmp_dir}/metrics.txt"
 
-# Define variables
-aggregate_metrics_tsv="${out_dir}/MetricsOutput.tsv"
-tmp_dir="${out_dir}/tmp"
-mkdir -p "${tmp_dir}"
-
-# For each sample, extract metrics from <RGSM>_MetricsOutput.tsv
-while IFS= read -r sample_qc_report_dir; do
-    sample=$(basename "${sample_qc_report_dir}"/*_MetricsOutput.tsv _MetricsOutput.tsv)
-    cut -f2 "${sample_qc_report_dir}"/*_MetricsOutput.tsv > "${tmp_dir}/${sample}_values.txt"
-done < <(find "${backbone_analysis_dir}" -type d -name "QC_report")
-
-# Extract metric names from first file found
-first_file=$(find "${backbone_analysis_dir}" -type d -name "QC_report" | head -1)
-cut -f1 "${first_file}"/*_MetricsOutput.tsv > "${tmp_dir}/metric_names.txt"
-
-# Paste all samples' metrics into a single MetricsOutput.tsv, then cleanup
-paste "${tmp_dir}/metric_names.txt" "${tmp_dir}"/*_values.txt > "${aggregate_metrics_tsv}"
-rm -r "${tmp_dir}"
+# Add each sample's value column (the fourth column, headed by its RGSM)
+n=0
+while IFS= read -r report; do
+    n=$((n + 1))
+    tail -n +2 "${report}" | cut -f4 > "${tmp_dir}/value_$(printf '%05d' "${n}").txt"
+done < "${tmp_dir}/reports.txt"
+paste "${tmp_dir}/metrics.txt" "${tmp_dir}"/value_*.txt >> "${out_dir}/MetricsOutput.tsv"
 ```
 
 ### 3. Generate plots
@@ -357,5 +362,5 @@ rm -r "${tmp_dir}"
 Use `plot-dragen-metrics` with the aggregated TSV.
 
 ```bash
-plot-dragen-metrics --metrics-json-config <json_config> --metrics-files <metrics_output_tsv>
+plot-dragen-metrics --metrics-json-config <json_config> --metrics-files <metrics_output_tsv> --output-folder <output_folder>
 ```

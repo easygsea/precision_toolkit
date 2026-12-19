@@ -134,7 +134,7 @@ utilities, see the [Standalone Utilities README](docs/standalone_utilities/READM
 
 ## Demo Data
 
-Precision Toolkit are rigorously tested at both unit and integration levels. Integration
+Precision Toolkit is rigorously tested at both unit and integration levels. Integration
 tests, covering workflows and standalone utilities, concurrently provide demos:
 
 [Workflows Tests as Demos](./tests/workflow)
@@ -225,20 +225,17 @@ Its workflows implement several resource optimization strategies:
 
 1. **Dynamic Resource Allocation**:
 
-   - Automatically allocates CPU and memory based on task requirements and retry
-     attempts
-   - Allocation scaling:
-     - Initial attempt: 2 CPUs, 4GB memory
-     - Second attempt: 4 CPUs, 8GB memory
-     - Third attempt: 6 CPUs, 16GB memory
-     - Subsequent attempts: Up to 8 CPUs, 32GB memory
-   - Note that the retry pathway only applies to cluster execution
-   - For local execution, a maximum time limit of 24 hours is set per task with no retry
-     options
+   - Most tasks request 2 CPUs and 4 GB memory
+   - Resource-intensive tasks scale CPU, memory and time limit with each retry attempt:
+     - Initial attempt: 4 CPUs, 8 GB memory, 4 hours
+     - Second attempt: 6 CPUs, 16 GB memory, 8 hours
+     - Subsequent attempts: up to 8 CPUs, 32 GB memory, 12 hours
+   - With the `standard` (local) profile, these tasks have a 24-hour time limit on every
+     attempt
 
 2. **Containerization**:
 
-   - All dependencies are containerized using Docker
+   - All dependencies are packaged in one Apptainer image built from the `Dockerfile`
    - Reduces installation overhead and dependency conflicts
 
 3. **Parallel Execution**:
@@ -269,10 +266,9 @@ It supports seamless integration with HPC environments:
 
 3. **Error Handling**:
 
-   - Automatic retry for common HPC errors:
-     - Memory allocation failures
-     - Timeout errors
-     - Disk quota exceeded
+   - Resource-intensive tasks are retried when they exit with status 104, 134, 137, 139,
+     140 or 143, which typically indicate the task ran out of memory or time or was
+     killed by the scheduler. Other failures stop the run.
    - Maximum 5 retry attempts per task
 
 ### Performance Optimization Tips

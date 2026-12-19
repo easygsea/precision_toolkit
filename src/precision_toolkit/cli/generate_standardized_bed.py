@@ -468,8 +468,8 @@ def generate_modified_target_bed(
 def main() -> None:
     """Reformat BED file and rename features."""
     parser = argparse.ArgumentParser(
-        "Reformat input into a 4-column BED file and rename 4th column such that "
-        "it follows the format "
+        description="Reformat input into a 4-column BED file and rename 4th column "
+        "such that it follows the format "
         "<gene_symbol>_<refseq_accession>_<genomic_feature><exon_number>."
     )
     parser.add_argument(
