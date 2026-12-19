@@ -78,11 +78,13 @@ reporter's next comment. Label changes alone do not trigger a reply.
 On `/confirm`, the script replaces the issue description with the confirmed draft, a
 link to it and the original report as literal text in a collapsed section. Reports too
 long for the description are shortened there; the description's edit history keeps the
-full text. A later confirmation keeps the first collapsed report. If the update fails,
-the confirmation comment says so and the handoff continues. A later `/retry` gives
-Copilot the confirmed draft without the collapsed report when the description matches
-the checksum in a bot confirmation on this issue. Edited or older descriptions without a
-matching checksum are treated as full reports.
+full text. If the update fails, the confirmation comment says so and the handoff
+continues. Only the first confirmation writes the description: after `/retry`, a new
+`/confirm` leaves the confirmed specification unchanged, and its comment links the new
+draft for a maintainer to adopt. A later `/retry` gives Copilot the confirmed draft
+without the collapsed report when the description matches the checksum in a bot
+confirmation on this issue. Edited or older descriptions without a matching checksum are
+treated as full reports.
 
 Draft confirmation or a manual handoff ends the automated interview for that issue. If
 you replace `needs maintainer review` with `interview` after either outcome, the

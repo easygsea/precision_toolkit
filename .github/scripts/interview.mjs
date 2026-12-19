@@ -40,16 +40,13 @@ function foldedReport(body, comments) {
     /^<!-- interview:confirmed:\d+ -->\n/.test(c.body) && c.body.endsWith(proof))) return;
   return { start: match.index + match[0].length - match[1].length, section: match[1], text: match[3] };
 }
-function confirmedBody(spec, link, report, prior) {
-  const head = `${spec}\n\n---\n\n_Reporter confirmed ${link}._`, limit = 65000;
-  if (prior && head.length + prior.section.length + 2 <= limit) return `${head}\n\n${prior.section}`;
-  const full = prior?.text ?? report?.trim() ?? '';
-  const note = shortened, room = limit - head.length - note.length - 200;
-  if (!full && !prior) return head;
-  let kept = Array.from(full).slice(0, Math.max(room, 0)).join('');
+function confirmedBody(spec, link, report) {
+  const head = `${spec}\n\n---\n\n_Reporter confirmed ${link}._`, limit = 65000, full = report?.trim() ?? '';
+  if (!full) return head;
+  let kept = Array.from(full).slice(0, Math.max(limit - head.length - shortened.length - 200, 0)).join('');
   while (true) {
     const fence = '`'.repeat(Math.max(3, ...(kept.match(/`+/g) ?? []).map(run => run.length + 1)));
-    const body = `${head}\n\n${folded}\n<details><summary>Original report</summary>\n\n${fence}text\n${kept}\n${fence}${prior || kept.length < full.length ? '\n\n' + note : ''}\n\n</details>`;
+    const body = `${head}\n\n${folded}\n<details><summary>Original report</summary>\n\n${fence}text\n${kept}\n${fence}${kept.length < full.length ? '\n\n' + shortened : ''}\n\n</details>`;
     if (body.length <= limit || !kept) return body;
     const chars = Array.from(kept);
     kept = chars.slice(0, Math.max(0, chars.length - (body.length - limit))).join('');
@@ -135,7 +132,9 @@ export async function interview({ issue, comment }, api, ask, expected, retryMar
   if (comments.length >= 100 || pending.some(r => r.command === '/stop')) return finish(`Interview stopped. Please continue with a maintainer. ${retryHelp}`);
   if (last?.kind === 'draft' && source > last.id && pending.length === 1 && pending[0].command === '/confirm') {
     const link = `[this draft](${current.html_url}#issuecomment-${last.id})`, spec = draftMarkdown(comments.find(c => c.id === last.id).body);
-    const body = confirmedBody(spec, link, current.body, prior);
+    if (comments.some(c => c.user.login === 'github-actions[bot]' && /^<!-- interview:confirmed:\d+ -->\n/.test(c.body)))
+      return finish(`Reporter confirmed ${link}. The issue description keeps the specification confirmed earlier; a maintainer can adopt this draft by editing it. Maintainer review is required before implementation.`, 'confirmed');
+    const body = confirmedBody(spec, link, current.body);
     const updated = await api(path, { body }, 'PATCH')
       .then(() => true, error => void console.error(`Issue description update failed (${error.status})`));
     return finish(`Reporter confirmed ${link}. ${updated ? 'The issue description now holds the confirmed draft.' : 'The issue description could not be updated; copy the draft manually.'} Maintainer review is required before implementation.${updated ? '\n' + receipt(body) : ''}`, 'confirmed');

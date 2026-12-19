@@ -51,12 +51,13 @@ test('reporter-only revision, duplicates, forged drafts and confirmation', async
   const spec = latest.body.split('\n\n').slice(1, -1).join('\n\n');
   assert.equal(body, `${spec}\n\n---\n\n_Reporter confirmed [this draft](https://github.com/o/r/issues/7#issuecomment-${latest.id})._`);
   assert.equal((await simulate([{}, edit, { body: '/confirm', user: other }], { body: 'report' })).body, 'report'); });
-test('confirmation folds the original report once, keeps it out of retry input and shortens long reports', async () => {
+test('confirmation folds the original report, a retry keeps the confirmed description and its input omits the fold, long reports shorten', async () => {
   const report = 'Steps ``` @team </details> <img>', head = '<!-- interview:original -->\n<details><summary>Original report</summary>\n\n````text\n';
   const once = await simulate([{}, edit, confirm], { body: report });
   assert.ok(once.body.endsWith(`._\n\n${head}${report}\n\`\`\`\`\n\n</details>`));
   const again = await simulate([{}, edit, confirm, retry(), edit, confirm], { body: report });
-  assert.equal(again.body.split('Original report').length, 2); assert.ok(again.body.endsWith(once.body.slice(once.body.indexOf(head))));
+  assert.equal(again.body, once.body); assert.match(again.last, /^<!-- interview:confirmed:\d+ -->\n[\s\S]*keeps the specification confirmed earlier/);
+  assert.doesNotMatch(again.last, /interview:body-sha256/);
   assert.ok(again.inputs.at(-1).report.startsWith('**Summary') && !again.inputs.at(-1).report.includes(report));
   const quoted = `Before\n${head}quoted\n\`\`\`\`\n\n</details>\nAfter`, forged = await simulate([{}, edit, confirm], { body: quoted });
   assert.equal(forged.inputs[0].report, quoted); assert.ok(forged.body.endsWith(`._\n\n${head.replace('````', '`````')}${quoted}\n\`\`\`\`\`\n\n</details>`));
@@ -73,16 +74,17 @@ test('copied or edited confirmation sections remain part of the full report', as
   const report = 'Additional steps\n' + once.body;
   const edited = await simulate([{}, edit, confirm, retry(reporter, { report }), confirm], { body: 'original' });
   assert.equal(edited.inputs.at(-1).report, report);
-  assert.ok(edited.body.includes(report));
+  assert.equal(edited.body, report);
 });
-test('a longer confirmed draft shortens the original fold and keeps it out of the next retry', async () => {
+test('a confirmed description survives a retry with a longer draft and stays out of the next retry input', async () => {
   const report = 'Original steps ``` ' + 'x'.repeat(64000), marker = '<!-- interview:original -->';
   const problem = 'Longer draft ' + 'y'.repeat(9000);
   const longer = { ...draft, fields: { ...fields, problem } };
-  const { body, inputs } = await simulate([{}, edit, { ...confirm, report }, retry(reporter, { answer: longer }), confirm, retry()]);
-  assert.ok(body.length <= 65000 && body.includes(problem));
-  assert.equal(body.split(marker).length, 2);
-  assert.ok(body.includes('Original steps ``` ') && body.includes('_Shortened.'));
+  const first = await simulate([{}, edit, { ...confirm, report }]);
+  assert.ok(first.body.length <= 65000 && first.body.includes(report));
+  const { body, inputs, comments } = await simulate([{}, edit, { ...confirm, report }, retry(reporter, { answer: longer }), confirm, retry()]);
+  assert.equal(body, first.body);
+  assert.ok(!body.includes(problem) && comments.some(c => c.body.startsWith('<!-- interview:draft:') && c.body.includes(problem)));
   assert.equal(inputs.length, 4);
   assert.equal(inputs.at(-1).report, body.slice(0, body.indexOf(marker)).trimEnd());
 });
