@@ -8,7 +8,7 @@ and prepare the Copilot coding agent.
 | [Check](check.yml)                             | PR, main or release tag push, manual                      | `src/check.sh` and the Apptainer workflow tests |
 | [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
 | [Copilot Setup Steps](copilot-setup-steps.yml) | Copilot session, workflow or setup action changes, manual | Install the toolchain the agent needs           |
-| [Issue interview](interview.yml)               | New issues and reporter replies                           | Interview the reporter with Copilot             |
+| [Issue interview](interview.yml)               | New issues, reporter replies and `/retry`                 | Interview the reporter with Copilot             |
 
 Supporting files:
 
@@ -82,6 +82,9 @@ Draft confirmation or a manual handoff ends the automated interview for that iss
 you replace `needs maintainer review` with `interview` after either outcome, the
 reporter's next comment restores `needs maintainer review` and removes `interview`
 without a bot reply. Continue the discussion manually on the issue.
+
+The reporter or a writer can post `/retry` alone to resume a failed, stopped or
+confirmed interview here, up to three counted times. Copilot gets only post-retry turns.
 
 Edit `interview.md` and regenerate [interview.lock.yml](interview.lock.yml) with `gh aw`
 v1.4.8 and the corresponding pinned `github/gh-aw-actions` commit. Commit both files

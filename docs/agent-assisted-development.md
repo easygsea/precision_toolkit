@@ -11,7 +11,8 @@ replies. Leave out patient data, credentials and other sensitive information.
 The [interview](../.github/workflows/README.md#issue-interview) starts automatically.
 Only new comments from the reporter trigger replies. Answer questions, request
 corrections, then post `/confirm` on its own to accept the latest draft. Use `/stop` to
-switch to manual review.
+switch to manual review. After a failure, a stop or a confirmation, the reporter or a
+user with write access can post `/retry` on its own to resume on the same issue.
 
 To refine an idea before filing, use `/grill-me` in an interactive agent session.
 

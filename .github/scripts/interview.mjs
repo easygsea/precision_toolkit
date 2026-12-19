@@ -2,8 +2,9 @@ import { appendFileSync, readFileSync } from 'node:fs'; import { pathToFileURL }
 const read = file => readFileSync(file, 'utf8'), env = process.env;
 const fields = Object.entries(JSON.parse(read('.agents/skills/grill-me/agent-work.json')));
 const requested = fields.filter(([, f]) => !f.issueNumber);
-const review = 'needs maintainer review', active = i => i.labels.some(l => l.name === 'interview');
-const eligible = i => !i.pull_request && i.state === 'open' && i.user.type === 'User' && !i.labels.some(l => l.name === review);
+const review = 'needs maintainer review', active = i => i.labels.some(l => l.name === 'interview'), ended = ['confirmed', 'manual', 'failed'];
+const open = i => !i.pull_request && i.state === 'open' && i.user.type === 'User', reviewed = i => i.labels.some(l => l.name === review);
+const eligible = i => open(i) && !reviewed(i), command = body => body.trim().toLowerCase(), retryHelp = 'Once the problem is fixed, the reporter or a user with write access can reply `/retry` alone to resume here, up to three times.';
 export const guide = opening => JSON.stringify({ skill: read('.agents/skills/grill-me/SKILL.md'),
   project: read('README.md').split('## Continuous Integration')[0], fields: opening ? null : Object.fromEntries(requested) });
 export function safeReply({ items }) {
@@ -35,10 +36,11 @@ function render({ kind, fields: values, text }, number, last) {
   return sections.map(([label, value]) => `**${label}**  \n${prose(value)}`).join('\n\n');
 }
 export async function interview({ issue, comment }, api, ask, expected) {
-  if (!eligible(issue) || (comment && (comment.user.id !== issue.user.id || !active(issue)))) return;
+  const retry = comment && command(comment.body) === '/retry';
+  if (!open(issue) || (!retry && (reviewed(issue) || (comment && (comment.user.id !== issue.user.id || !active(issue)))))) return;
   const path = `/issues/${issue.number}`, labels = path + '/labels';
   const [current, comments] = await Promise.all([api(path), api(path + '/comments?per_page=100')]);
-  if (!eligible(current) || current.id !== issue.id) return;
+  if (!open(current) || current.id !== issue.id) return;
   async function label(name, url = '/labels/' + encodeURIComponent(name)) {
     try { await api(url); } catch (error) {
       if (error.status !== 404) throw error;
@@ -47,31 +49,40 @@ export async function interview({ issue, comment }, api, ask, expected) {
     }
     await api(labels, { labels: [name] });
   }
-  const turns = [], replies = [], rounds = [];
+  let turns = [], rounds = []; const replies = [], segments = [], handled = new Set();
   for (const { user, body, id } of comments) {
-    const mark = user.login === 'github-actions[bot]' && body.match(/^<!-- interview:(questions|draft|confirmed|manual):(\d+) -->\n/);
-    if (mark) { rounds.push({ id, kind: mark[1], source: Number(mark[2]) });
-      turns.push({ assistant: assistantText(body) });
-    } else if (user.id === issue.user.id) { turns.push({ reporter: body }); replies.push({ id, command: body.trim().toLowerCase() }); }
+    const mark = user.login === 'github-actions[bot]' && body.match(/^<!-- interview:(questions|draft|confirmed|manual|failed|retry|rejected):(\d+) -->\n/);
+    if (mark) { const round = { id, kind: mark[1], source: Number(mark[2]) }; if (round.kind === 'rejected') { handled.add(round.source); continue; }
+      if (round.kind === 'retry') { handled.add(round.source); segments.push(round); turns = []; rounds = []; }
+      else { turns.push({ assistant: assistantText(body) }); if (segments.length) segments.at(-1).end = round.kind; } rounds.push(round);
+    } else if (user.id === issue.user.id && command(body) !== '/retry') { turns.push({ reporter: body }); replies.push({ id, command: command(body) }); }
   }
-  const last = rounds.at(-1), pending = replies.filter(r => r.id > (last?.source ?? 0)), source = pending.at(-1)?.id ?? 0;
+  const last = rounds.at(-1), resumed = last?.kind === 'retry', pending = replies.filter(r => r.id > (last?.source ?? 0)), source = pending.at(-1)?.id ?? (resumed ? last.source : 0);
+  if (retry && !handled.has(comment.id) && !ask && expected === undefined && comments.some(c => c.id === comment.id)) {
+    const counted = segments.filter(s => s.end !== 'failed').length, say = (kind, text) => api(path + '/comments', { body: `<!-- interview:${kind}:${comment.id} -->\n${text}` });
+    const refusal = !(comment.user.id === issue.user.id || await api(`/collaborators/${encodeURIComponent(comment.user.login)}/permission`)
+      .then(p => ['admin', 'maintain', 'write'].includes(p.permission), e => { if (e.status === 404) return false; throw e; })) ? 'Only the reporter or a user with write access can use `/retry`.'
+      : !ended.includes(last?.kind) ? (active(current) ? 'An interview is already in progress.' : 'There is no failed, stopped or confirmed interview to retry.') + ' `/retry` was ignored.'
+      : counted >= 3 ? 'The limit of three retries was reached. Please continue with a maintainer.' : comments.length >= 99 ? 'Too many comments to resume. Please continue with a maintainer.' : null; if (refusal) return void await say('rejected', refusal); await say('retry', `Interview resumed (retry ${counted + 1} of 3). Earlier history stays above.`);
+    if (reviewed(current)) await api(labels + '/' + encodeURIComponent(review), undefined, 'DELETE'); if (!active(current)) await label('interview'); return interview({ issue: current, comment }, api); }
+  if ((retry && !(resumed && last.source === comment.id)) || !eligible(current)) return;
   const post = (kind, text) => api(path + '/comments', { body: `<!-- interview:${kind}:${source} -->\n${text}` });
   async function finish(text, kind = 'manual') { if (text) await post(kind, text);
     await label(review); if (active(current)) await api(labels + '/interview', undefined, 'DELETE');
   }
-  if (['confirmed', 'manual'].includes(last?.kind)) return finish();
-  if (((comment || last || expected) && !active(current)) || (last && !pending.length)) return;
-  const input = { number: issue.number, title: current.title, report: current.body, turns };
+  if (ended.includes(last?.kind)) return finish();
+  if (((comment || last || expected) && !active(current)) || (last && !resumed && !pending.length)) return;
+  const input = { number: issue.number, title: current.title, report: current.body, turns, ...segments.length && { history: current.html_url } };
   const previous = last?.id;
   if (expected !== undefined) {
     const saved = JSON.parse(expected);
     if (saved.number !== issue.number || saved.source !== source || saved.previous !== previous) return;
   }
-  if (comments.length >= 100 || pending.some(r => r.command === '/stop')) return finish('Interview stopped. Please continue with a maintainer.');
+  if (comments.length >= 100 || pending.some(r => r.command === '/stop')) return finish(`Interview stopped. Please continue with a maintainer. ${retryHelp}`);
   if (last?.kind === 'draft' && source > last.id && pending.length === 1 && pending[0].command === '/confirm')
     return finish(`Reporter confirmed [this draft](${current.html_url}#issuecomment-${last.id}). Maintainer review is required before implementation.`, 'confirmed');
-  const fallback = 'Thanks for your report. A maintainer will need to continue this interview. Avoid sensitive information.';
-  if (rounds.length >= 8 || JSON.stringify(input).length > 32000) return finish(fallback);
+  const fallback = `Thanks for your report. A maintainer will need to continue this interview. Avoid sensitive information. ${retryHelp}`;
+  if (rounds.filter(r => r.kind !== 'retry').length >= 8 || JSON.stringify(input).length > 32000) return finish(fallback, 'failed');
   if (!ask) {
     if (!active(current)) await label('interview');
     return { snapshot: JSON.stringify({ ...input, source, previous }), guide: guide(!last) };
@@ -80,7 +91,7 @@ export async function interview({ issue, comment }, api, ask, expected) {
     const answer = await ask(input), value = render(answer, issue.number, last);
     const next = answer.kind === 'draft' ? 'Reply with `/confirm` alone or describe corrections.' : 'Reply here. “I don’t know” is fine.';
     return post(answer.kind, `**GitHub Copilot · ${answer.kind}**\n\n${value}\n\n${next} Reporter only. Avoid sensitive data. Use \`/stop\` for manual review.`);
-  } catch { return finish(fallback); }
+  } catch { return finish(fallback, 'failed'); }
 }
 async function github(path, body, method = body ? 'POST' : 'GET') {
   const response = await fetch(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}${path}`, {

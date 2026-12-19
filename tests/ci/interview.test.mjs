@@ -5,7 +5,7 @@ const fields = Object.fromEntries(Object.keys(JSON.parse(guide(false)).fields).m
 const question = { kind: 'questions', text: '~~~ @team <img>' }, draft = { kind: 'draft', fields }, edit = { body: 'revise' };
 const item = value => ({ type: 'interview_reply', response: JSON.stringify(value) });
 async function simulate(events, patch = {}, labels = new Map()) {
-  const issue = { id: 5, number: 7, state: 'open', user: reporter, labels: [], ...patch }, comments = [], inputs = [];
+  const issue = { id: 5, number: 7, state: 'open', user: reporter, labels: [], html_url: 'https://github.com/o/r/issues/7', ...patch }, comments = [], inputs = [];
   const add = (body, user = reporter) => comments[comments.length] = { body, user, id: comments.length + 1 };
   async function api(path, data, method) { if (path === '/issues/7') return issue;
     if (path === '/issues/7/comments?per_page=100') return comments;
@@ -13,15 +13,17 @@ async function simulate(events, patch = {}, labels = new Map()) {
     if (path.startsWith('/labels/')) return labels.get(decodeURIComponent(path.slice(8))) ?? Promise.reject({ status: 404 });
     if (path === '/labels') return labels.has(data.name) ? Promise.reject({ status: 422 }) : labels.set(data.name, data);
     if (path === '/issues/7/labels') return issue.labels.push(labels.get(data.labels[0]));
+    if (path.startsWith('/collaborators/')) return path.includes('/writer/') ? { permission: 'write' } : Promise.reject({ status: 404 });
+    if (path === '/issues/7/labels/needs%20maintainer%20review') { issue.labels = issue.labels.filter(l => l.name !== review); return; }
     assert.deepEqual([path, method], ['/issues/7/labels/interview', 'DELETE']); issue.labels = issue.labels.filter(l => l.name !== 'interview');
   }
-  for (const { body, user, pause, queue, correction, issueEdit, answer = inputs.length ? draft : question } of events) {
+  for (const { body, user, pause, queue, correction, issueEdit, dup, answer = inputs.length ? draft : question } of events) {
     if (pause) issue.labels = []; if (queue) add(queue);
     const event = { issue, comment: body && add(body, user) }, turn = await interview(event, api);
     if (!turn) continue; inputs.push(JSON.parse(turn.snapshot)); if (correction) add(correction);
     Object.assign(issue, issueEdit);
     if (answer) await interview(event, api, () => safeReply({ items: [item(answer)] }), turn.snapshot);
-    await interview(event, api, () => null, turn.snapshot);
+    await interview(event, api, () => null, turn.snapshot); if (dup) assert.equal(await interview(event, api), undefined);
   } return { comments, inputs, names: issue.labels.map(l => l.name), last: comments.at(-1)?.body };
 }
 test('concurrent labels, custom settings and permissions', async () => {
@@ -66,7 +68,7 @@ test('issue edits keep opening replies, follow-ups and fallback eligible', async
   assert.deepEqual(names, ['interview']);
   assert.deepEqual(inputs.map(i => [i.title, i.report]), [['title', 'report'], ['title', 'corrected report']]);
   const fallback = await simulate([{}, { ...followUp, answer: null }]);
-  assert.match(fallback.last, /interview:manual:2/);
+  assert.match(fallback.last, /interview:failed:2/);
   assert.deepEqual(fallback.names, [review]);
 });
 test('eligibility, stale replies, limits and manual handoff', async () => {
@@ -81,8 +83,22 @@ test('eligibility, stale replies, limits and manual handoff', async () => {
   for (const events of [...cases, [{}, { ...edit, queue: '/stop' }], [{}, ...Array(8).fill(edit)], [{ answer: draft }],
     [{ answer: null }], [{ answer: { ...question, text: 'x'.repeat(12001) } }]]) {
     const { last, names, inputs } = await simulate(events);
-    assert.deepEqual(names, [review]); assert.ok(inputs.length <= 8 && last.includes('interview:manual') && !last.includes('/confirm'));
+    assert.deepEqual(names, [review]); assert.ok(inputs.length <= 8 && /interview:(manual|failed)/.test(last) && !last.includes('/confirm'));
   } });
+const retry = (user = reporter, extra) => ({ body: ' /Retry\n', user, ...extra }), stop = { body: '/stop' }, confirm = { body: '/confirm' }, writer = { id: 3, login: 'writer' }, kinds = comments => comments.map(c => c.body.match(/^<!-- interview:(\w+)/)?.[1] ?? 'user');
+test('retry resumes failed, stopped and confirmed interviews, refuses running ones, other users and a fourth counted retry', async () => {
+  const failed = await simulate([{ answer: null }, retry(reporter, { dup: true })]), stopped = await simulate([{}, edit, stop, retry(writer), edit]);
+  assert.deepEqual([/failed:0 -->[\s\S]*reply `\/retry` alone/.test(failed.comments[0].body), kinds(failed.comments), failed.names, failed.inputs.at(-1), stopped.names, stopped.inputs.at(-1).turns.map(t => Object.keys(t)[0])],
+    [true, ['failed', 'user', 'retry', 'draft'], ['interview'], { number: 7, turns: [], history: 'https://github.com/o/r/issues/7', source: 2, previous: 3 }, ['interview'], ['assistant', 'reporter']]);
+  const before = (await simulate([{}, edit, confirm])).comments.map(c => c.body), resumed = await simulate([{}, edit, confirm, retry(), edit, confirm]);
+  assert.deepEqual([resumed.comments.slice(0, 5).map(c => c.body), kinds(resumed.comments).slice(5), resumed.names],
+    [before, ['user', 'retry', 'draft', 'user', 'draft', 'user', 'confirmed'], [review]]);
+  const running = await simulate([{}, retry(writer), retry({ id: 4, login: 'stranger' })]);
+  assert.deepEqual([kinds(running.comments), running.inputs.length, /in progress[\s\S]*write access/.test(running.comments[2].body + running.last)],
+    [['questions', 'user', 'rejected', 'user', 'rejected'], 1, true]);
+  const fail = { answer: null }, limited = await simulate([fail, retry(reporter, fail), retry(writer, fail), retry(), retry(), stop, retry(), stop, retry(), stop, retry()]);
+  assert.deepEqual([kinds(limited.comments).filter(k => k === 'retry').length, limited.names, /\nThe limit of three retries/.test(limited.last)], [5, [review], true]);
+});
 test('safe outputs, permissions, triggers and disclosure', () => {
   for (const items of [[], [item(draft), item(draft)], [{ type: 'add_comment' }], [{ ...item(draft), response: 'invalid' }]])
     assert.throws(() => safeReply({ items }));
@@ -92,6 +108,7 @@ test('safe outputs, permissions, triggers and disclosure', () => {
   assert.doesNotMatch(lock.split('\n  agent:\n')[1].split('\n  conclusion:')[0], /issues: write/);
   assert.match(workflow, /issues: \{types: \[opened\]\}[\s\S]+uses: .\/.github\/workflows\/interview.lock.yml[\s\S]+secrets.INTERVIEW_COPILOT_TOKEN/);
   assert.doesNotMatch(workflow, /npm install|github.event.issue.body/);
+  assert.match(workflow, /\|\| startsWith\(github.event.comment.body, '\/retry'\)\)/);
   assert.deepEqual(readdirSync('.github/ISSUE_TEMPLATE').sort(), ['01-report.yml', 'config.yml']);
   assert.match(read('.github/ISSUE_TEMPLATE/config.yml'), /blank_issues_enabled: false/);
   assert.match(read('.github/ISSUE_TEMPLATE/01-report.yml'), /^(?![\s\S]*checkboxes)[\s\S]*GitHub Copilot automatically receives/);
