@@ -2,6 +2,11 @@
 
 ## Version History
 
+### v1.5.4 - 2026-12-19
+- Bugfix: Accept `apply_patch` edits, sent as raw patch text, in the agent hook and check every path they name.
+
+---
+
 ### v1.5.3 - 2026-12-17
 - Improvement: Run the Copilot Setup Steps workflow only on pull requests that change the setup steps and on manual dispatch, not on pushes or tags.
 - Bugfix: Accept `toolArgs` as a JSON object in the agent hook, which is the form the Copilot cloud agent sends.

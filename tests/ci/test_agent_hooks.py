@@ -454,3 +454,25 @@ def test_object_tool_args(args: dict, reason: str | None) -> None:
         allowed(result)
     else:
         assert reason in denied(result)
+
+
+@pytest.mark.parametrize(
+    ("headers", "blocked"),
+    [
+        (["Update File: README.md", "Delete File: tests/old.py"], False),
+        (["Update File: README.md", "Add File: .github/workflows/x.yml"], True),
+        (["Update File: notes.md", "Move to: src/check.sh"], True),
+        ([], True),
+    ],
+)
+def test_apply_patch_checks_every_path(headers: list, blocked: bool) -> None:
+    """Check each file an ``apply_patch`` patch names, raw or as JSON arguments."""
+    text = "".join(f"*** {header}\n@@\n+new\n" for header in headers)
+    raw = json.dumps({"toolName": "apply_patch", "toolArgs": text})
+    for payload in (
+        raw,
+        copilot("apply_patch", input=text),
+        claude("apply_patch", command=text),
+    ):
+        expect(run_hook(payload), blocked)
+    denied(run_hook(raw.replace("apply_patch", "bash")))
