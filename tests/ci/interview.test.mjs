@@ -56,6 +56,8 @@ test('confirmation folds the original report once, keeps it out of retry input a
   const again = await simulate([{}, edit, confirm, retry(), edit, confirm], { body: report });
   assert.equal(again.body.split('Original report').length, 2); assert.ok(again.body.endsWith(once.body.slice(once.body.indexOf(head))));
   assert.ok(again.inputs.at(-1).report.startsWith('**Summary') && !again.inputs.at(-1).report.includes(report));
+  const quoted = `Before\n${head}quoted\n\`\`\`\`\n\n</details>\nAfter`, forged = await simulate([{}, edit, confirm], { body: quoted });
+  assert.equal(forged.inputs[0].report, quoted); assert.ok(forged.body.endsWith(`._\n\n${head.replace('````', '`````')}${quoted}\n\`\`\`\`\`\n\n</details>`));
   const long = retried(['<!-- interview:draft:0 -->\n**GitHub Copilot · draft**\n\n**Summary**  \nx\n\nReply.', '/confirm']);
   Object.assign(long.issue, { labels: [{ name: 'interview' }], body: 'x'.repeat(70000) }); const patch = long.api;
   await interview({ issue: long.issue, comment: long.comments[1] }, async (path, data, method) => method === 'PATCH' ? Object.assign(long.issue, data) : patch(path, data, method));

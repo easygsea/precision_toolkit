@@ -25,9 +25,15 @@ function draftMarkdown(body) {
   const legacy = body.match(/\n~~~text\n([\s\S]*?)\n~~~\n/);
   return legacy ? prose(legacy[1]) : body.split('\n\n').slice(1, -1).join('\n\n');
 }
+const shortened = '_Shortened. The full report is in this description\'s edit history._';
+const foldedSection = new RegExp(String.raw`\n\n---\n\n_Reporter confirmed \[this draft\]\(\S+#issuecomment-\d+\)\._\n\n(${folded}\n<details><summary>Original report</summary>\n\n(\`{3,})text\n([\s\S]*)\n\2(?:\n\n${shortened.replace(/[.()]/g, '\\$&')})?\n\n</details>)$`);
+function foldedAt(body) {
+  const match = body?.trimEnd().match(foldedSection), runs = match?.[3].match(/`+/g) ?? [];
+  return match && match[2].length === Math.max(3, ...runs.map(run => run.length + 1)) ? match.index + match[0].length - match[1].length : -1;
+}
 function confirmedBody(spec, link, report) {
-  const head = `${spec}\n\n---\n\n_Reporter confirmed ${link}._`, limit = 65000, full = report?.trim() ?? '', prior = full.indexOf(folded);
-  const note = '_Shortened. The full report is in this description\'s edit history._', room = limit - head.length - note.length - 200;
+  const head = `${spec}\n\n---\n\n_Reporter confirmed ${link}._`, limit = 65000, full = report?.trim() ?? '', prior = foldedAt(full);
+  const note = shortened, room = limit - head.length - note.length - 200;
   if (prior >= 0) return head.length + full.length - prior + 2 <= limit ? `${head}\n\n${full.slice(prior)}` : `${head}\n\n${note}`;
   if (!full) return head;
   let kept = Array.from(full).slice(0, Math.max(room, 0)).join('');
@@ -106,7 +112,7 @@ export async function interview({ issue, comment }, api, ask, expected) {
   }
   if (ended.includes(last?.kind)) return finish();
   if (((comment || last || expected) && !active(current)) || (last && !resumed && !pending.length)) return;
-  const input = { number: issue.number, title: current.title, report: current.body?.split(folded)[0].trimEnd() ?? current.body, turns, ...segments.length && { history: current.html_url } };
+  const input = { number: issue.number, title: current.title, report: foldedAt(current.body) >= 0 ? current.body.slice(0, foldedAt(current.body)).trimEnd() : current.body, turns, ...segments.length && { history: current.html_url } };
   const previous = last?.id;
   if (expected !== undefined) {
     const saved = JSON.parse(expected);
