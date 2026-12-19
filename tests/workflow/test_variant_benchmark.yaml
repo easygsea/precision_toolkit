@@ -156,10 +156,10 @@
 
 - name: variant_benchmark_truvari_refine_skipped_for_sizemax_equals_form
   command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine truvari --truth_dir tests_data/cnv_truth_vcfs --query_dir tests_data/cnv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_truvari_refine_skipped --truvari_bench_options="--refdist 5000 --chunksize 10000 --sizemax=-1" --enable_refine
-  stdout:
-    contains:
-      - "truvari refine is disabled when --sizemax is -1"
   files:
+    - path: .nextflow.log
+      contains:
+        - "truvari refine is disabled when --sizemax is -1"
     - path: tests_variant_benchmark_truvari_refine_skipped/variant_benchmark/diagnostic_metrics_truvari_raw_concordance.csv
       md5sum: 40b572cd4171fcde57790fe8c2b3adab
     - path: tests_variant_benchmark_truvari_refine_skipped/variant_benchmark/raw/truvari/sample1.raw/summary.json
