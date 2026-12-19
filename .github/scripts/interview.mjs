@@ -27,19 +27,21 @@ function draftMarkdown(body) {
 }
 const shortened = '_Shortened. The full report is in this description\'s edit history._';
 const foldedSection = new RegExp(String.raw`\n\n---\n\n_Reporter confirmed \[this draft\]\(\S+#issuecomment-\d+\)\._\n\n(${folded}\n<details><summary>Original report</summary>\n\n(\`{3,})text\n([\s\S]*)\n\2(?:\n\n${shortened.replace(/[.()]/g, '\\$&')})?\n\n</details>)$`);
-function foldedAt(body) {
+function foldedReport(body) {
   const match = body?.trimEnd().match(foldedSection), runs = match?.[3].match(/`+/g) ?? [];
-  return match && match[2].length === Math.max(3, ...runs.map(run => run.length + 1)) ? match.index + match[0].length - match[1].length : -1;
+  if (!match || match[2].length !== Math.max(3, ...runs.map(run => run.length + 1))) return;
+  return { start: match.index + match[0].length - match[1].length, section: match[1], text: match[3] };
 }
 function confirmedBody(spec, link, report) {
-  const head = `${spec}\n\n---\n\n_Reporter confirmed ${link}._`, limit = 65000, full = report?.trim() ?? '', prior = foldedAt(full);
+  const head = `${spec}\n\n---\n\n_Reporter confirmed ${link}._`, limit = 65000, prior = foldedReport(report);
+  if (prior && head.length + prior.section.length + 2 <= limit) return `${head}\n\n${prior.section}`;
+  const full = prior?.text ?? report?.trim() ?? '';
   const note = shortened, room = limit - head.length - note.length - 200;
-  if (prior >= 0) return head.length + full.length - prior + 2 <= limit ? `${head}\n\n${full.slice(prior)}` : `${head}\n\n${note}`;
-  if (!full) return head;
+  if (!full && !prior) return head;
   let kept = Array.from(full).slice(0, Math.max(room, 0)).join('');
   while (true) {
     const fence = '`'.repeat(Math.max(3, ...(kept.match(/`+/g) ?? []).map(run => run.length + 1)));
-    const body = `${head}\n\n${folded}\n<details><summary>Original report</summary>\n\n${fence}text\n${kept}\n${fence}${kept.length < full.length ? '\n\n' + note : ''}\n\n</details>`;
+    const body = `${head}\n\n${folded}\n<details><summary>Original report</summary>\n\n${fence}text\n${kept}\n${fence}${prior || kept.length < full.length ? '\n\n' + note : ''}\n\n</details>`;
     if (body.length <= limit || !kept) return body;
     const chars = Array.from(kept);
     kept = chars.slice(0, Math.max(0, chars.length - (body.length - limit))).join('');
@@ -59,12 +61,15 @@ function render({ kind, fields: values, text }, number, last) {
   if (sections.map(section => section.join('\n')).join('\n\n').length > 12000) throw Error('Draft too long');
   return sections.map(([label, value]) => `**${label}**  \n${prose(value)}`).join('\n\n');
 }
-export async function interview({ issue, comment }, api, ask, expected) {
+export async function interview({ issue, comment }, api, ask, expected, retryMarker) {
   const retry = comment && command(comment.body) === '/retry';
   if (!open(issue) || (!retry && (reviewed(issue) || (comment && (comment.user.id !== issue.user.id || !active(issue)))))) return;
   const path = `/issues/${issue.number}`, labels = path + '/labels';
-  const [current, comments] = await Promise.all([api(path), api(path + '/comments?per_page=100')]);
+  const [current, listedComments] = await Promise.all([api(path), api(path + '/comments?per_page=100')]);
   if (!open(current) || current.id !== issue.id) return;
+  // The comments listing can lag behind the successful marker POST.
+  const comments = retryMarker && !listedComments.some(c => c.id === retryMarker.id)
+    ? [...listedComments, retryMarker].sort((a, b) => a.id - b.id) : listedComments;
   async function label(name, url = '/labels/' + encodeURIComponent(name)) {
     try { await api(url); } catch (error) {
       if (error.status !== 404) throw error;
@@ -85,18 +90,18 @@ export async function interview({ issue, comment }, api, ask, expected) {
   }
   const last = rounds.at(-1), resumed = last?.kind === 'retry', pending = replies.filter(r => r.id > (last?.source ?? 0)), source = pending.at(-1)?.id ?? (resumed ? last.source : 0);
   const listed = retry && comments.some(c => c.id === comment.id);
-  if (retry && !handled.has(comment.id) && !ask && expected === undefined && (listed || comments.length >= 100)) {
+  if (retry && !retryMarker && !handled.has(comment.id) && !ask && expected === undefined && (listed || comments.length >= 100)) {
     const counted = segments.filter(s => s.end !== 'failed').length, say = (kind, text) => api(path + '/comments', { body: `<!-- interview:${kind}:${comment.id} -->\n${text}` });
     const refusal = !(comment.user.id === issue.user.id || await api(`/collaborators/${encodeURIComponent(comment.user.login)}/permission`)
       .then(p => ['admin', 'maintain', 'write'].includes(p.permission), e => { if (e.status === 404) return false; throw e; })) ? 'Only the reporter or a user with write access can use `/retry`.'
       : !listed ? 'Too many comments to resume. Please continue with a maintainer.'
       : !ended.includes(last?.kind) ? (active(current) ? 'An interview is already in progress.' : 'There is no failed, stopped or confirmed interview to retry.') + ' `/retry` was ignored.'
       : counted >= 3 ? 'The limit of three retries was reached. Please continue with a maintainer.' : comments.length >= 99 ? 'Too many comments to resume. Please continue with a maintainer.' : null; if (refusal) return void await say('rejected', refusal);
-    await say('retry', `Interview resumed (retry ${counted + 1} of 3). Earlier history stays above.`);
+    const marker = await say('retry', `Interview resumed (retry ${counted + 1} of 3). Earlier history stays above.`);
        try {
          if (reviewed(current)) await api(labels + '/' + encodeURIComponent(review), undefined, 'DELETE');
          if (!active(current)) await label('interview');
-         return await interview({ issue: current, comment }, api);
+         return await interview({ issue: current, comment }, api, undefined, undefined, marker);
        } catch {
         await say('failed', `The interview could not resume. Please continue with a maintainer. ${retryHelp}`);
         await label(review);
@@ -112,7 +117,8 @@ export async function interview({ issue, comment }, api, ask, expected) {
   }
   if (ended.includes(last?.kind)) return finish();
   if (((comment || last || expected) && !active(current)) || (last && !resumed && !pending.length)) return;
-  const input = { number: issue.number, title: current.title, report: foldedAt(current.body) >= 0 ? current.body.slice(0, foldedAt(current.body)).trimEnd() : current.body, turns, ...segments.length && { history: current.html_url } };
+  const prior = foldedReport(current.body);
+  const input = { number: issue.number, title: current.title, report: prior ? current.body.slice(0, prior.start).trimEnd() : current.body, turns, ...segments.length && { history: current.html_url } };
   const previous = last?.id;
   if (expected !== undefined) {
     const saved = JSON.parse(expected);

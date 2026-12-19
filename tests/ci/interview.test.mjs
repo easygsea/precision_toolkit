@@ -17,7 +17,8 @@ async function simulate(events, patch = {}, labels = new Map()) {
     if (path === '/issues/7/labels/needs%20maintainer%20review') { issue.labels = issue.labels.filter(l => l.name !== review); return; }
     assert.deepEqual([path, method], ['/issues/7/labels/interview', 'DELETE']); issue.labels = issue.labels.filter(l => l.name !== 'interview');
   }
-  for (const { body, user, pause, queue, correction, issueEdit, dup, answer = inputs.length ? draft : question } of events) {
+  for (const { body, user, pause, queue, correction, issueEdit, report, dup, answer = inputs.length ? draft : question } of events) {
+    if (report !== undefined) issue.body = report;
     if (pause) issue.labels = []; if (queue) add(queue);
     const event = { issue, comment: body && add(body, user) }, turn = await interview(event, api);
     if (!turn) continue; inputs.push(JSON.parse(turn.snapshot)); if (correction) add(correction);
@@ -62,6 +63,17 @@ test('confirmation folds the original report once, keeps it out of retry input a
   Object.assign(long.issue, { labels: [{ name: 'interview' }], body: 'x'.repeat(70000) }); const patch = long.api;
   await interview({ issue: long.issue, comment: long.comments[1] }, async (path, data, method) => method === 'PATCH' ? Object.assign(long.issue, data) : patch(path, data, method));
   assert.ok(long.issue.body.length <= 65000 && /x\n```\n\n_Shortened\. The full report is in this description's edit history\._\n\n<\/details>$/.test(long.issue.body));
+});
+test('a longer confirmed draft shortens the original fold and keeps it out of the next retry', async () => {
+  const report = 'Original steps ``` ' + 'x'.repeat(64000), marker = '<!-- interview:original -->';
+  const problem = 'Longer draft ' + 'y'.repeat(9000);
+  const longer = { ...draft, fields: { ...fields, problem } };
+  const { body, inputs } = await simulate([{}, edit, { ...confirm, report }, retry(reporter, { answer: longer }), confirm, retry()]);
+  assert.ok(body.length <= 65000 && body.includes(problem));
+  assert.equal(body.split(marker).length, 2);
+  assert.ok(body.includes('Original steps ``` ') && body.includes('_Shortened.'));
+  assert.equal(inputs.length, 4);
+  assert.equal(inputs.at(-1).report, body.slice(0, body.indexOf(marker)).trimEnd());
 });
 test('confirmation still hands off when the issue description update fails', async () => {
   const draftBody = '<!-- interview:draft:0 -->\n**GitHub Copilot · draft**\n\n**Summary**  \nx\n\nReply with `/confirm` alone.';
@@ -137,6 +149,20 @@ function retried(bodies, fail = () => false) {
   } return { issue, comments, add, api };
 }
 const failedRound = ['<!-- interview:questions:0 -->\n**GitHub Copilot · questions**\n\nWhy?\n\nReply here.', 'early', '<!-- interview:failed:2 -->\nfailed'];
+test('a stale comments listing after /retry consumes only one retry slot', async () => {
+  const { issue, comments, api, add } = retried([...failedRound, '/retry']);
+  let listings = 0;
+  const stale = async (path, ...args) => {
+    const result = await api(path, ...args);
+    return path === '/issues/7/comments?per_page=100' && ++listings === 2 ? result.slice(0, 4) : result;
+  };
+  const turn = await interview({ issue, comment: comments[3] }, stale);
+  assert.deepEqual(kinds(comments.slice(4)), ['retry']);
+  assert.equal(JSON.parse(turn.snapshot).previous, comments[4].id);
+  await interview({ issue, comment: add('/stop') }, api);
+  await interview({ issue, comment: add('/retry') }, api);
+  assert.match(comments.at(-1).body, /Interview resumed \(retry 2 of 3\)/);
+});
 test('retry keeps reporter replies posted between /retry and its marker', async () => {
   const { issue, comments, add, api } = retried([...failedRound, 'before retry', '/retry']), slow = async (path, ...rest) => {
     if (path === '/issues/7/comments' && rest[0].body.includes(':retry:')) add('during retry'); return api(path, ...rest); };
