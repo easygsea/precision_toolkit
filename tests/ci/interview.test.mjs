@@ -152,6 +152,20 @@ test('retry hands off to a maintainer when the resumed interview throws, and can
   assert.match(broken.comments.at(-1).body, /^<!-- interview:retry:7 -->\nInterview resumed \(retry 1 of 3\)/);
   assert.deepEqual(broken.issue.labels.map(l => l.name), ['interview']); assert.ok(turn.snapshot);
 });
+test('retry beyond the first comment page is refused instead of ignored', async () => {
+  const segment = n => [`/retry`, `<!-- interview:retry:${n} -->\nresumed`, `<!-- interview:failed:${n} -->\nfailed`];
+  const bodies = [...failedRound, ...segment(4), ...segment(7), ...segment(10)];
+  while (bodies.length < 100) bodies.push('more');
+  const { issue, comments, add, api } = retried(bodies), paged = async (path, ...rest) => {
+    const result = await api(path, ...rest); return path === '/issues/7/comments?per_page=100' ? result.slice(0, 100) : result; };
+  const fourth = add('/retry'); assert.equal(comments.length, 101);
+  await interview({ issue, comment: fourth }, paged);
+  assert.match(comments.at(-1).body, /^<!-- interview:rejected:101 -->\nToo many comments to resume/);
+  const stranger = add('/retry', { id: 4, login: 'stranger' }), denied = async (path, ...rest) =>
+    path.startsWith('/collaborators/') ? Promise.reject({ status: 404 }) : paged(path, ...rest);
+  await interview({ issue, comment: stranger }, denied);
+  assert.match(comments.at(-1).body, /^<!-- interview:rejected:103 -->\nOnly the reporter or a user with write access/);
+});
 test('safe outputs, permissions, triggers and disclosure', () => {
   for (const items of [[], [item(draft), item(draft)], [{ type: 'add_comment' }], [{ ...item(draft), response: 'invalid' }]])
     assert.throws(() => safeReply({ items }));
