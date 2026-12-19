@@ -3,15 +3,14 @@
 ## Version History
 
 ### v1.5.5 - 2026-12-19
-- Improvement: Document branch naming, `/retry` behavior and rollout check, and that the issue's `Test seams` are proposals: agents need a maintainer comment or a human in the session to confirm a seam before writing tests.
-- Improvement: Drop the issue number from branch names. Use `(feature|hotfix|improvement|copilot)/brief_description`, without dots.
-- Improvement: Prefill proposed test seams in Copilot interview drafts under a `Test seams` heading. Open questions no longer collects proposed test boundaries.
-- Improvement: Remove outdated documentation: an empty in-development target evaluation section, an `In development` label on documented parameters, "more workflows to come" in the workflow help, and README tips that cite undefined minimum requirements.
-- Improvement: Replace the issue description with the confirmed draft when the reporter posts `/confirm` in a Copilot interview. Keep the original report as literal text in a collapsed section below it.
-- Improvement: Resume a failed, stopped or confirmed Copilot interview on the same issue with `/retry` from the reporter or a user with write access. Allow three counted retries per issue. Refuse `/retry` once the issue has 99 or more comments, including commands past the first 100. Refused retries and retries that fail again don't count. Send Copilot only turns since the retry; it can read earlier ones on demand.
-- Bugfix: Correct documentation errors found in a full review. The README now gives the actual per-attempt resources and retried exit codes. The variant benchmark page names `manual-diagnostic-metric-curation` and adds `--genome_ref` for som.py and Truvari, `=` in option-string examples, and the `--sizemax -1` check that skips Truvari refine. It also gives the actual output file names, as does target evaluation. The DRAGEN guide now uses the right flag names, a `<RGSM>.<SourceName>` source pattern and a sectioned report that `plot-dragen-metrics` can read. Other pages correct the liftover script path, the image architecture (amd64 only), the Copilot Setup Steps triggers and the witty.er parameters link.
-- Bugfix: Correct the documented `--truvari_bench_options` default, which does not include `--passonly`, the line continuation in the Truvari example, and the `--output_raw_mpileup` flag name in the target evaluation output tree.
-- Bugfix: Pass `--cohort_percent_library_fail_threshold 0.75` in the target evaluation threshold test. It used `--base_fail_tolerance`, the parameter's old name, which Nextflow ignored, so the test ran with the default of 0.25. Its expected cohort and tract checksums now reflect 0.75.
+- Improvement: Document branch naming, `/retry` and its rollout check. Issue `Test seams` are proposals: agents need a maintainer comment or a human in the session to confirm a seam before writing tests.
+- Improvement: Drop the issue number from branch names: `(feature|hotfix|improvement|copilot)/brief_description`, without dots.
+- Improvement: Prefill proposed test seams in Copilot interview drafts under `Test seams` instead of Open questions.
+- Improvement: Replace the issue description with the confirmed draft on `/confirm` in a Copilot interview, keeping the original report as literal text in a collapsed section.
+- Improvement: Resume a failed, stopped or confirmed Copilot interview with `/retry` from the reporter or a user with write access. Allow three counted retries; refused retries and retries that fail again don't count. Refuse `/retry` at 99 or more comments. Send Copilot only turns since the retry; it can read earlier ones on demand.
+- Improvement: Review all documentation against the code. Correct resources and retries, engine reference requirements, option syntax, defaults, output file names, command and flag names, the DRAGEN plotting pipeline, the liftover path, the image architecture, CI triggers and broken links. Remove outdated and duplicated text.
+- Bugfix: Keep the full report when a reporter quotes the interview's original-report marker. Only a collapsed section the interview wrote counts as the original report.
+- Bugfix: Pass `--cohort_percent_library_fail_threshold 0.75` in the target evaluation threshold test. It passed the parameter's old name, `--base_fail_tolerance`, which Nextflow ignored, so it ran with the default.
 - Bugfix: Show `plot-dragen-metrics -h` instead of crashing, and show `plot-dragen-metrics` and `generate-standardized-bed` under their own names in help output.
 - Bugfix: Skip Truvari refine when `--truvari_bench_options` sets `--sizemax=-1`, as it already did for `--sizemax -1`.
 

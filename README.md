@@ -33,23 +33,20 @@ manually selects the production version and can reactivate any retained installa
 
 See [deployment](./deployment/README.md) for details.
 
-## Supported Architectures
-
-The CI-tested release SIF targets Linux on amd64 (x86-64).
-
 ## Dependencies
+
+The CI-tested release SIF targets Linux on amd64 (x86-64). The Dockerfile installs
+amd64-only builds of `mafft`, `bedtools`, `bedops` and `d2`.
 
 - Java (>=17.0.2)
 - Nextflow (>=26.10.7)
 - Apptainer (>=1.3.1)
 
-### Containerized dependencies (no installation required):
+### Containerized dependencies
 
-> **Note:** These tools are preinstalled in the container and can be used directly
-> outside workflows. No installation required. For tool descriptions and official
-> documentation, see [Containerized Tools](./docs/containerized_tools/README.md).
-> **Architecture note:** The current Dockerfile installs precompiled `mafft`,
-> `bedtools`, `bedops`, and `d2` artifacts that are amd64-only.
+These tools are preinstalled in the container and can also be used outside workflows.
+See [Containerized Tools](./docs/containerized_tools/README.md) for descriptions and
+upstream documentation.
 
 - bcftools 1.21
 - bedops 2.4.41
@@ -81,34 +78,23 @@ The CI-tested release SIF targets Linux on amd64 (x86-64).
        --truth_dir <path/to/truth_vcfs/> \
        --query_dir <path/to/query_vcfs/> \
        --variant_benchmark_engine happy \
+       --genome_ref <path/to/genome.fa> \
        --output_dir output_precision_toolkit
    ```
 
-> Nextflow pulls the tested SIF anonymously from GHCR starting with v1.5.1. Separate
-> work directories can each cache a copy. See
-> [Nextflow docs](https://nextflow.io/docs/latest/container.html).
->
-> To avoid this, set a shared cache by exporting before running the workflow:
->
-> ```bash
-> export NXF_APPTAINER_CACHEDIR="/shared/nextflow_apptainer_cache"
-> ```
->
-> Or set `apptainer.cacheDir` in `nextflow.config`.
->
-> **Advanced users:** If you have deployed precision_toolkit using the recommended
-> [deployment and Bamboo plans](deployment/README.md), you do **not** need to manually
-> set up the Apptainer cache.
+> Nextflow pulls the tested SIF anonymously from GHCR, and separate work directories can
+> each cache a copy (see the
+> [Nextflow docs](https://nextflow.io/docs/latest/container.html)). To share one copy,
+> export `NXF_APPTAINER_CACHEDIR=/shared/nextflow_apptainer_cache` before running, or
+> set `apptainer.cacheDir` in `nextflow.config`. A [deployment](deployment/README.md)
+> installation already uses a local SIF.
 
 ### Using Containerized Tools
 
 1. Download the container image:
 
-   > **Tip:** If you have already run a workflow with Precision Toolkit, you likely have
-   > a cached Apptainer image (see notes above), so you may not need to download it
-   > again.
-
-   Match your checkout tag. From v1.5.1 onward, no login is needed.
+   If you have already run a workflow, you may have a cached image (see above). Match
+   your checkout tag; from v1.5.1 onward, no login is needed.
 
    ```bash
    apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.5
@@ -122,28 +108,22 @@ The CI-tested release SIF targets Linux on amd64 (x86-64).
    apptainer exec -B <data_path> precision_toolkit.sif manual-diagnostic-metric-curation -h
    ```
 
-   See the official
+   See the
    [apptainer exec](https://apptainer.org/docs/user/main/cli/apptainer_exec.html) manual
-   for more details on running commands within a container.
+   for details.
 
 ### Running Non-Containerized Tools
 
-Some utilities, such as `liftover_sv_vcf.sh`, can be run directly from the source
-without a container. For a full list and documentation of available standalone
-utilities, see the [Standalone Utilities README](docs/standalone_utilities/README.md).
+`liftover_sv_vcf.sh` runs directly from the source without a container. See
+[Standalone Utilities](docs/standalone_utilities/README.md).
 
 ## Demo Data
 
-Precision Toolkit is rigorously tested at both unit and integration levels. Integration
-tests, covering workflows and standalone utilities, concurrently provide demos:
+The [workflow](./tests/workflow) and [standalone utility](./tests/standalone)
+integration tests double as demos, using data in the repository.
 
-[Workflows Tests as Demos](./tests/workflow)
-
-Example: [Variant Benchmark Tests](./tests/workflow/test_variant_benchmark.yaml) Demo of
-customized benchmarking small variant calls across multiple samples and calculating
-variant concordance, sensitivity, precision, confidence intervals (Jeffreys method, 99%
-CI; default: Wilson method, 95% CI), and F1 score reported to 1 (default: 2) decimal
-place:
+For example, benchmark small variant calls across samples, with Jeffreys 99% confidence
+intervals (default: Wilson, 95%) and one decimal place (default: 2):
 
 ```bash
 nextflow run <path/to/precision_toolkit>/main.nf \
@@ -158,11 +138,7 @@ nextflow run <path/to/precision_toolkit>/main.nf \
     --output_dir tests_variant_benchmark_happy_raw_decimals1
 ```
 
-[Standalone Utilities Tests as Demos](./tests/standalone)
-
-Example:
-[Manual Diagnostic Metric Curation Tests](./tests/standalone/test_manual_diagnostic_metric_curation.py)
-Demo of manual sensitivity curation:
+Or manually curate sensitivity counts:
 
 ```bash
 apptainer exec \
@@ -174,126 +150,49 @@ apptainer exec \
     --output-prefix manually_curated_sensitivity
 ```
 
-# Contents
-
-- [Manual](#manual)
-- [Resource Optimization and High-Performance Computing](#resource-optimization-and-high-performance-computing)
-- [Developer Setup](#developer-setup)
-
 ## Manual
 
-The manual is detailed in the [docs](./docs/README.md) directory, including:
+The [manual](./docs/README.md) covers:
 
-- [Workflows](./docs/workflows/README.md)
-  - [Signal Correlation](./docs/workflows/signal_correlation.md)
-  - [Target Evaluation](./docs/workflows/target_evaluation.md)
-  - [Variant Benchmark (Diagnostic Metrics - Concordance, Sensitivity, Precision, F1 Score)](./docs/workflows/variant_benchmark.md)
-- [Standalone Utilities](./docs/standalone_utilities/README.md)
-  - [Compile DRAGEN metrics](./docs/standalone_utilities/README.md#compile-dragen-metrics)
-    - `compile-dragen-metrics`
-  - [Convert Multi-Sample VCF File into Single-Sample VCF files](./docs/standalone_utilities/README.md#convert-multi-sample-vcf-file-into-single-sample-vcf-files)
-    - `convert-multi-sample-vcf`
-  - [Count Variants By Size](./docs/standalone_utilities/README.md#count-variants-by-size)
-    - `count-variants-by-size`
-  - [Generate Standardized BED](./docs/standalone_utilities/README.md#generate-standardized-bed)
-    - `generate-standardized-bed`
-  - [Jira Table Converter](./docs/standalone_utilities/README.md#jira-table-converter)
-    - `jira-table`
-  - [Manual Diagnostic Metric Curation](./docs/standalone_utilities/README.md#manual-diagnostic-metric-curation)
-    - `manual-diagnostic-metric-curation`
-  - [Plot Contamination VAFs](./docs/standalone_utilities/README.md#plot-contamination-vafs)
-    - `plot-contamination-vafs`
-  - [Plot DRAGEN metrics](./docs/standalone_utilities/README.md#plot-dragen-metrics)
-    - `plot-dragen-metrics`
-  - [Pull Request Fetcher](./docs/standalone_utilities/README.md#pull-request-fetcher)
-    - `fetch-pull-requests`
-  - [Structural Variant VCF Liftover](./docs/standalone_utilities/liftover_sv_vcf.md)
-    - `liftover_sv_vcf.sh`
+- [Workflows](./docs/workflows/README.md):
+  [Signal Correlation](./docs/workflows/signal_correlation.md),
+  [Target Evaluation](./docs/workflows/target_evaluation.md) and
+  [Variant Benchmark](./docs/workflows/variant_benchmark.md) (concordance, sensitivity,
+  precision and F1 score)
+- [Standalone Utilities](./docs/standalone_utilities/README.md):
+  `compile-dragen-metrics`, `convert-multi-sample-vcf`, `count-variants-by-size`,
+  `generate-standardized-bed`, `jira-table`, `manual-diagnostic-metric-curation`,
+  `plot-contamination-vafs`, `plot-dragen-metrics`, `fetch-pull-requests` and
+  `liftover_sv_vcf.sh`
 - [Containerized Tools](./docs/containerized_tools/README.md)
-- [Third-Party Tools](./docs/third_party/README.md)
-  - [Convert Inversions](./docs/third_party/README.md#convert-inversions)
-    - `convert-inversions`
+- [Third-Party Tools](./docs/third_party/README.md): `convert-inversions`
 
-## Resource Optimization and High-Performance Computing
+## Resources and High-Performance Computing
 
-The package can be executed across diverse computing environments, from local machines
-to high-performance computing (HPC) clusters.
+Workflows run locally with the default `standard` profile or on SLURM with
+`-profile slurm`. All dependencies are packaged in one Apptainer image built from the
+`Dockerfile`, and samples are processed in parallel where possible.
 
-### Resource Management
+- Most tasks request 2 CPUs and 4 GB memory. Resource-intensive tasks scale with each
+  retry: 4 CPUs, 8 GB and 4 hours, then 6 CPUs, 16 GB and 8 hours, then up to 8 CPUs, 32
+  GB and 12 hours. With the `standard` profile, their time limit is 24 hours on every
+  attempt.
+- These tasks are retried, up to 5 times, when they exit with status 104, 134, 137, 139,
+  140 or 143, which typically indicate the task ran out of memory or time or was killed
+  by the scheduler. Other failures stop the run.
+- `--max_cpus` (default: 16) and `--max_memory` (default: 64 GB) cap the resources of
+  any task.
+- On SLURM, `--slurm_account` sets the billing account (not your login), which some
+  clusters require, and `--slurm_queue` sets the partition. Both are optional.
 
-Its workflows implement several resource optimization strategies:
+```bash
+nextflow run main.nf -profile slurm \
+    --slurm_account <account_name> \
+    --slurm_queue <partition_name>
+```
 
-1. **Dynamic Resource Allocation**:
-
-   - Most tasks request 2 CPUs and 4 GB memory
-   - Resource-intensive tasks scale CPU, memory and time limit with each retry attempt:
-     - Initial attempt: 4 CPUs, 8 GB memory, 4 hours
-     - Second attempt: 6 CPUs, 16 GB memory, 8 hours
-     - Subsequent attempts: up to 8 CPUs, 32 GB memory, 12 hours
-   - With the `standard` (local) profile, these tasks have a 24-hour time limit on every
-     attempt
-
-2. **Containerization**:
-
-   - All dependencies are packaged in one Apptainer image built from the `Dockerfile`
-   - Reduces installation overhead and dependency conflicts
-
-3. **Parallel Execution**:
-
-   - Processes samples in parallel where possible
-
-### HPC Integration
-
-It supports seamless integration with HPC environments:
-
-1. **SLURM Support**:
-
-   - Pre-configured SLURM profile for cluster execution
-   - Customizable parameters:
-     ```bash
-     --slurm_account <account_name>  # Optional; SLURM billing account (not your login); required on some clusters
-     --slurm_queue <partition_name>  # Optional; defaults to the cluster setting
-     ```
-   - Automatic job submission and monitoring
-
-2. **Resource Limits**:
-
-   - Configurable maximum resource usage:
-     ```bash
-     --max_cpus <n>  # Maximum CPUs per task (default: 16)
-     --max_memory <size>  # Maximum memory per task (default: 64GB)
-     ```
-
-3. **Error Handling**:
-
-   - Resource-intensive tasks are retried when they exit with status 104, 134, 137, 139,
-     140 or 143, which typically indicate the task ran out of memory or time or was
-     killed by the scheduler. Other failures stop the run.
-   - Maximum 5 retry attempts per task
-
-### Performance Optimization Tips
-
-1. **Local Execution**:
-
-   ```bash
-   nextflow run main.nf -profile standard
-   ```
-
-2. **Cluster Execution**:
-
-   ```bash
-   nextflow run main.nf -profile slurm \
-       --slurm_account <your_account> \
-       --slurm_queue <partition_name>
-   ```
-
-3. **Resource Monitoring**:
-
-   - Use Nextflow's built-in monitoring:
-     ```bash
-     nextflow log <run_id>
-     ```
-   - Add `-with-report report.html` to a run for per-task CPU, memory and time usage
+Run `nextflow log` to list past runs, and add `-with-report report.html` to a run for
+per-task CPU, memory and time usage.
 
 # Developer Setup
 

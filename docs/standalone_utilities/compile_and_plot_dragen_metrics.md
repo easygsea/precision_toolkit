@@ -52,16 +52,6 @@ MAPPING/ALIGNING SUMMARY,,QC-failed reads,0,0.00
 MAPPING/ALIGNING SUMMARY,,Mapped reads,51138880,95.25
 # ... additional summary metrics ...
 ...
-# ... summary metrics per read group ...
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Total reads in RG,53688528,100.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Number of duplicate marked reads,0,0.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Number of duplicate marked and mate reads removed,NA
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Number of unique reads (excl. duplicate marked reads),53688528,100.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Reads with mate sequenced,53688528,100.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Reads without mate sequenced,0,0.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,QC-failed reads,0,0.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Mapped reads,51138880,95.25
-...
 ```
 
 There are also a few modules that will output metrics in JSON format. An example is
@@ -208,13 +198,17 @@ something like this:
 }
 ```
 
+DRAGEN reports many percentage metrics as counts. Name such a metric with the `_BASE`
+suffix (e.g. `PCT_CHIMERIC_READS_BASE`) and also map `MAPPED_READS`: the reported count
+is divided by `MAPPED_READS` to compute the percentage reported as `PCT_CHIMERIC_READS`.
+
 #### Note about the configuration file for `plot-dragen-metrics`
 
 Some pipelines already output an aggregated QC summary report, `MetricsOutput.tsv`, such
 as DRAGEN's TSO500 pipeline. As this report includes the QC metrics and the associated
 guideline-suggested LSL/USL values, mappings of QC metrics to their corresponding source
 files and definition of `LSL`/`USL` attributes aren't necessary; thus, a simplified
-configuration file can be supplied. An example of this is shown below:
+configuration file can be supplied. An example with a few TSO500 metrics is shown below:
 
 ```json
 {
@@ -224,28 +218,7 @@ configuration file can be supplied. An example of this is shown below:
         "MEDIAN_EXON_COVERAGE",
         "PCT_EXON_50X",
         "PCT_CHIMERIC_READS",
-        "USABLE_MSI_SITES",
-        "PCT_TARGET_HRD_50X",
-        "EXCESSIVE_TF",
-        "GENE_SCALED_MAD",
-        "MEDIAN_BIN_COUNT_CNV_TARGET",
-        "TOTAL_PF_READS",
-        "MEAN_FAMILY_SIZE",
-        "MEDIAN_TARGET_COVERAGE",
-        "PCT_EXON_100X",
-        "PCT_READ_ENRICHMENT",
-        "PCT_USABLE_UMI_READS",
-        "MEAN_TARGET_COVERAGE",
-        "PCT_ALIGNED_READS",
-        "PCT_CONTAMINATION_EST",
-        "PCT_TARGET_0.4X_MEAN",
-        "PCT_TARGET_50X",
-        "PCT_TARGET_100X",
-        "PCT_TARGET_250X",
-        "PCT_SOFT_CLIPPED_BASES",
-        "PCT_Q30_BASES",
-        "ALLELE_DOSAGE_RATIO",
-        "MEDIAN_TARGET_HRD_COVERAGE"
+        "TOTAL_PF_READS"
     ],
     "DataSources": {
         "PLACEHOLDER": {
@@ -260,28 +233,7 @@ configuration file can be supplied. An example of this is shown below:
                 "MEDIAN_EXON_COVERAGE.UOM": "Count",
                 "PCT_EXON_50X.UOM": "%",
                 "PCT_CHIMERIC_READS.UOM": "%",
-                "USABLE_MSI_SITES.UOM": "Count",
-                "PCT_TARGET_HRD_50X.UOM": "%",
-                "EXCESSIVE_TF.UOM": "NA",
-                "GENE_SCALED_MAD.UOM": "Count",
-                "MEDIAN_BIN_COUNT_CNV_TARGET.UOM": "Count",
-                "TOTAL_PF_READS.UOM": "Count",
-                "MEAN_FAMILY_SIZE.UOM": "Count",
-                "MEDIAN_TARGET_COVERAGE.UOM": "Count",
-                "PCT_EXON_100X.UOM": "%",
-                "PCT_READ_ENRICHMENT.UOM": "%",
-                "PCT_USABLE_UMI_READS.UOM": "%",
-                "MEAN_TARGET_COVERAGE.UOM": "Count",
-                "PCT_ALIGNED_READS.UOM": "%",
-                "PCT_CONTAMINATION_EST.UOM": "%",
-                "PCT_TARGET_0.4X_MEAN.UOM": "%",
-                "PCT_TARGET_50X.UOM": "%",
-                "PCT_TARGET_100X.UOM": "%",
-                "PCT_TARGET_250X.UOM": "%",
-                "PCT_SOFT_CLIPPED_BASES.UOM": "%",
-                "PCT_Q30_BASES.UOM": "%",
-                "ALLELE_DOSAGE_RATIO.UOM": "NA",
-                "MEDIAN_TARGET_HRD_COVERAGE.UOM": "Count"
+                "TOTAL_PF_READS.UOM": "Count"
             },
             "FactorOperations": {},
             "Failures": {

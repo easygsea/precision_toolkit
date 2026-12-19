@@ -1,29 +1,19 @@
 # Target Evaluation
 
-The target evaluation workflow extracts coverage and computes the first-quartile base
-quality (BASEQ) and mapping quality (MAPQ) for every base in your target regions using
-the provided alignment data (in CRAM or BAM format). Each base is marked as pass/fail
-based on satisfying minimum thresholds for each metric.
+The target evaluation workflow reads BAM or CRAM alignments and, for every base in your
+target regions, computes coverage and a low percentile of base quality (BASEQ) and
+mapping quality (MAPQ). The percentile is set by `--read_fail_tolerance` (default: the
+25th, Q1). Each base passes or fails against a minimum threshold for each metric, per
+library. The workflow then aggregates these results:
 
-Library-level, per-base metrics (as described above) are evaluated for each library and
-inform library-specific problem bases. Further aggregation and analysis on two rules
-additionally provide reliable performance estimates on different levels: <br>
+- Library-level, per-target: a high percentage of failed bases in a target region points
+  to a library-specific, target-level issue.
+- Cohort-level, per-base: a high percentage of libraries failing at the same base points
+  to a systemic issue. Tracts summarize these low-performance regions for reporting.
 
-- A) Library-level, per-target: high percentage of bases failed in each target region
-  informs library-specific, target-level issues. <br>
-- B) Cohort-level, per-base: high percentage of libraries that fail on the same bases
-  informs system-level issue across the pipeline. <br>
-
-> For more details about scoring and analysis, see
-> [Target Evaluation Scoring Explained](#target-evaluation-scoring-explained).
-
-Tracts summarizing low-performance regions across all libraries identified in (B) are
-also provided to assist with analysis and reporting.
-
-Lastly, a host of metrics for fine-tuning analysis metrics and threshold are provided in
-[Target Evaluation Parameters](#target-evaluation-parameters) for high-precision and
-customizable analysis of your data. Additional options like `--visualize` and
-`--normalize_coverage` are provided to facilitate comparison and reporting across
+See [Target Evaluation Scoring Explained](#target-evaluation-scoring-explained) for
+details and [Target Evaluation Parameters](#target-evaluation-parameters) for the
+thresholds you can tune. `--visualize` and `--normalize_coverage` help compare
 libraries.
 
 ## Quick Start

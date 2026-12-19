@@ -16,6 +16,14 @@ should have the following columns:
 09. frame: GTF/GFF frame field or "." if missing
 10. attributes: GTF/GFF attributes
 
+This will be converted into a 4-column BED file consisting of:
+
+1. chrom: chromosome
+2. chromStart: start position
+3. chromEnd: end position
+4. featureName: feature name with the format
+   `<gene_symbol>_<refseq_accession>_<feature><exon_number>`
+
 ## Motivation
 
 Standardized file formats and consistent naming conventions are essential to the

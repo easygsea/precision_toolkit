@@ -1,37 +1,17 @@
 # Containerized Tools
 
-This document describes the third-party command-line tools packaged in the Precision
-Toolkit container image.
-
-Tools are preconfigured and can be run directly with `apptainer exec` (or another
-compatible container runtime). Where possible, each tool entry includes a short
-description and a link to version-specific upstream documentation.
-
-## Quick usage
+These third-party command-line tools are packaged in the Precision Toolkit container
+image. Run them with `apptainer exec`, binding the host paths that hold your data (see
+Apptainer's
+[bind paths](https://apptainer.org/docs/user/main/bind_paths_and_mounts.html#user-defined-bind-paths)):
 
 ```bash
 apptainer exec -B <data_path> </path/to/precision_toolkit.sif> <tool> [args...]
 ```
 
 See [Using Containerized Tools](../../README.md#using-containerized-tools) to download
-the image that matches your release.
-
-## Notes
-
-- When running commands that read or write files, ensure relevant host paths are bound
-  so the container can access your data. Refer to Apptainer's documentation on
-  [bind paths](https://apptainer.org/docs/user/main/bind_paths_and_mounts.html#user-defined-bind-paths)
-  for more information.
-- If you have already run a workflow with Precision Toolkit, you may already have a
-  cached image in `NXF_APPTAINER_CACHEDIR`, in `apptainer.cacheDir`, or in Nextflow's
-  default cache under the work directory. See the
-  [Quick Start](../../README.md#quick-start) notes.
-
-## Architecture-specific notes
-
-- The CI-tested release image targets Linux on amd64 (x86-64) only.
-- The Dockerfile installs precompiled `mafft`, `bedtools`, `bedops`, and `d2` artifacts
-  that are amd64-only.
+the image for your release; a workflow run may already have cached it. The image targets
+Linux on amd64 only.
 
 ## Included tools
 
@@ -66,34 +46,18 @@ the image that matches your release.
 
 ## Examples
 
-Render a D2 diagram from a D2 file under `/data` and write the output to the current
-working directory:
+Render a D2 diagram from `/data` to an SVG in the current directory:
 
 ```bash
-apptainer exec \
-    -B /data \
-    -B $(pwd):/output \
-    /path/to/precision_toolkit.sif \
+apptainer exec -B /data -B "$(pwd)":/output /path/to/precision_toolkit.sif \
     d2 /data/<d2_diagram_file> /output/<output_svg>
-
-# This will produce an SVG file in the current working directory named <output_svg> based on the D2 diagram file <d2_diagram_file> located in /data. To verify this:
-
-$ ls /data
-<d2_diagram_file>
-
-$ ls .
-<output_svg>
 ```
 
-Run `bcftools` on a VCF file in the current working directory:
+Compress a VCF in the current directory with `bcftools`:
 
 ```bash
-apptainer exec -B $(pwd) /path/to/precision_toolkit.sif bcftools view <input_vcf> -Oz -o <output_vcf>
+apptainer exec -B "$(pwd)" /path/to/precision_toolkit.sif bcftools view <input_vcf> -Oz -o <output_vcf>
 ```
 
-## Where to go next
-
-- For details and examples of the toolkit workflows and standalone utilities, see the
-  main manual: [docs/README.md](../README.md).
-- For behaviour details of a bundled release, consult the upstream links above and run
-  the tool's `--help` inside the container.
+For behavior details, see the upstream links above or run the tool's `--help` inside the
+container.

@@ -7,7 +7,7 @@ across multiple samples using either [hap.py](https://github.com/Illumina/hap.py
 [witty.er](https://github.com/Illumina/witty.er), and calculates diagnostic metrics
 including concordance, sensitivity, precision, and F1 score.
 
-By default, all metrics, and their confidence intervals (CIs) wherever applicable, are
+By default, all metrics and, where applicable, their confidence intervals (CIs) are
 calculated.
 
 ## Quick Start
@@ -34,29 +34,9 @@ nextflow run main.nf \
 --genome_ref <path/to/genome_ref>
 ```
 
-Small variant benchmark excluding spurious variants:
-
-```bash
-nextflow run main.nf \
---workflows variant_benchmark \
---truth_dir <path/to/truth_vcf_dir> \
---query_dir <path/to/query_vcf_dir> \
---variant_benchmark_engine happy \
---genome_ref <path/to/genome_ref> \
---spurious_variants_vcf <path/to/spurious_variants_vcf>
-```
-
-Large variant benchmark excluding spurious variants:
-
-```bash
-nextflow run main.nf \
---workflows variant_benchmark \
---truth_dir <path/to/truth_vcf_dir> \
---query_dir <path/to/query_vcf_dir> \
---variant_benchmark_engine <truvari|wittyer> \
---genome_ref <path/to/genome_ref> \
---spurious_variants_vcf <path/to/spurious_variants_vcf>
-```
+To exclude known spurious variants from either benchmark, add
+`--spurious_variants_vcf <path/to/spurious_variants_vcf>` (see
+[Spurious Variant Filtering](#spurious-variant-filtering)).
 
 Custom small variant benchmark:
 
@@ -137,7 +117,6 @@ will be used.
 - `--diagnostic_metrics`: Diagnostic metrics to calculate (default: all metrics:
   'concordance sensitivity precision f1_score'). Multiple values must be passed as a
   quoted space-separated list. F1 score does not have a confidence interval.
-- `--output_dir`: Base output directory (default: `output_precision_toolkit`).
 - `--variant_benchmark_subdir`: Subdirectory for variant benchmark results (default:
   `variant_benchmark`).
 - `--happy_engine`: hap.py engine to use (default: `vcfeval`) Options: `vcfeval`,
@@ -184,7 +163,6 @@ will be used.
 - `--concordance_tp`: Method for defining TP in concordance calculation. Available
   options: `truth` (use truth set's TP count), `query` (use query set's TP count), `min`
   (use minimum of truth and query TP counts, default).
-- `--decimals`: Number of decimal places in rendered output (default: 2).
 - `--ci_method`: Confidence interval method (default: `wilson`) Options:
   `agresti_coull`, `beta`, `binom_test`, `jeffreys`, `normal`, `wilson`.
 - `--ci_level`: Confidence level for confidence intervals (default: 0.95).

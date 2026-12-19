@@ -89,31 +89,6 @@ The output VCF file maintains the same structure as the input with updated coord
 - **Variants:** Only successfully mapped variants are included
 - **Sample data:** All genotype and sample information is preserved
 
-## Common Issues and Solutions
-
-### "UCSC liftOver utility not found"
-
-**Solution:** Install the UCSC liftOver utility as described in the Prerequisites
-section.
-
-### "Chain file not found"
-
-**Solution:** Download the appropriate chain file for your coordinate conversion.
-
-### "Failed to map variants"
-
-**Cause:** Some variants may not have corresponding coordinates in the target genome.
-
-**Solution:** Check `unmapped.bed` in the temporary directory (kept with `--keep-temp`)
-to identify problematic variants.
-
-### Chromosome name mismatches
-
-**Cause:** Chain files may use different chromosome naming conventions.
-
-**Solution:** Ensure your VCF chromosome names match the chain file format (e.g., "chr1"
-vs "1").
-
 ## Integration with Workflows
 
 The tool can be integrated into Nextflow workflows:
@@ -136,3 +111,14 @@ process LIFTOVER_VCF {
     """
 }
 ```
+
+## Troubleshooting
+
+- `UCSC liftOver utility not found in PATH`: install liftOver (see
+  [Prerequisites](#prerequisites)).
+- `Chain file not found`: check the chain file path.
+- `Failed to map: N variants`: these variants have no corresponding coordinates in the
+  target assembly. Inspect `unmapped.bed` in the temporary directory, kept with
+  `--keep-temp`.
+- Few or no variants mapped: check that VCF chromosome names match the chain file (e.g.,
+  "chr1" vs "1").
