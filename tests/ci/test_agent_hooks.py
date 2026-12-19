@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -395,6 +396,13 @@ def test_links_to_the_checkout_and_home_are_protected(
         ("glob", {"pattern": "**/*.yml"}, False),
         ("web_fetch", {"url": "https://example.com"}, False),
         ("str_replace_editor", {"path": "src/check.sh"}, True),
+        ("str_replace_editor", {"command": "view", "path": "src/check.sh"}, False),
+        (
+            "str_replace_editor",
+            {"command": "str_replace", "path": "src/check.sh"},
+            True,
+        ),
+        ("str_replace_editor", {"command": "create", "path": "notes.md"}, False),
         ("create", {}, True),
     ],
 )
@@ -456,23 +464,64 @@ def test_object_tool_args(args: dict, reason: str | None) -> None:
         assert reason in denied(result)
 
 
+UPDATE_PATCH = re.compile(
+    r"\*\*\* Begin Patch\n\*\*\* Update File: (.+)\n@@\n"
+    r"((?:[ +-].*\n)+)\*\*\* End Patch\n"
+)
+
+
+def patch(*sections: str) -> str:
+    """Wrap ``sections`` in the envelope of a valid ``apply_patch`` patch."""
+    return "".join(("*** Begin Patch\n", *sections, "*** End Patch\n"))
+
+
+def apply_patch(text: str, root: Path) -> None:
+    """Apply a one-file update patch under ``root``, as no applier is installed here."""
+    match = UPDATE_PATCH.fullmatch(text)
+    assert match, text
+    rows, target = match[2].splitlines(), root / match[1]
+    old, new = ("".join(f"{r[1:]}\n" for r in rows if r[0] in k) for k in (" -", " +"))
+    content = target.read_text()
+    assert content.count(old) == 1, (old, content)
+    target.write_text(content.replace(old, new))
+
+
+def patch_payloads(text: str, cwd: Path = REPO_ROOT) -> list[str]:
+    """Build each supported ``apply_patch`` payload that carries patch ``text``."""
+    forms = (text, json.dumps({"input": text}), {"input": text})
+    return [
+        json.dumps({"toolName": "apply_patch", "toolArgs": args, "cwd": str(cwd)})
+        for args in forms
+    ] + [claude("apply_patch", cwd, command=text)]
+
+
+UPDATE = "*** Update File: README.md\n@@\n-a\n+b\n"
+
+
 @pytest.mark.parametrize(
-    ("headers", "blocked"),
+    ("sections", "blocked"),
     [
-        (["Update File: README.md", "Delete File: tests/old.py"], False),
-        (["Update File: README.md", "Add File: .github/workflows/x.yml"], True),
-        (["Update File: notes.md", "Move to: src/check.sh"], True),
+        ([UPDATE, "*** Delete File: tests/old.py\n"], False),
+        ([UPDATE, "*** Add File: .github/workflows/x.yml\n+on: push\n"], True),
+        (["*** Update File: notes.md\n*** Move to: src/check.sh\n@@\n-a\n+b\n"], True),
         ([], True),
     ],
 )
-def test_apply_patch_checks_every_path(headers: list, blocked: bool) -> None:
-    """Check each file an ``apply_patch`` patch names, raw or as JSON arguments."""
-    text = "".join(f"*** {header}\n@@\n+new\n" for header in headers)
-    raw = json.dumps({"toolName": "apply_patch", "toolArgs": text})
-    for payload in (
-        raw,
-        copilot("apply_patch", input=text),
-        claude("apply_patch", command=text),
-    ):
+def test_apply_patch_checks_every_path(sections: list, blocked: bool) -> None:
+    """Check each file a valid ``apply_patch`` patch names, in every payload form."""
+    for payload in patch_payloads(patch(*sections)):
         expect(run_hook(payload), blocked)
-    denied(run_hook(raw.replace("apply_patch", "bash")))
+    denied(run_hook(copilot("bash", input=patch(UPDATE))))
+
+
+def test_allowed_apply_patch_applies(tmp_path: Path) -> None:
+    """Let a minimal valid patch through and apply it; refuse one with no envelope."""
+    text = patch("*** Update File: notes.md\n@@\n alpha\n-beta\n+gamma\n")
+    for form in range(4):
+        (root := tmp_path / str(form)).mkdir()
+        (root / "notes.md").write_text("alpha\nbeta\n")
+        allowed(run_hook(patch_payloads(text, root)[form]))
+        apply_patch(text, root)
+        assert (root / "notes.md").read_text() == "alpha\ngamma\n"
+    with pytest.raises(AssertionError):
+        apply_patch("*** Update File: notes.md\n@@\n+new\n", root)

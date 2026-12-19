@@ -32,7 +32,9 @@ def main() -> None:
     except (ValueError, TypeError, KeyError, AttributeError):
         deny("BLOCKED: agent hook received an invalid payload.")
     tool = tool_name(payload)
-    if tool in READ_TOOLS:
+    if tool in READ_TOOLS or (
+        tool == "str_replace_editor" and args.get("command") == "view"
+    ):
         return
     cwd = protect_ci.start_directory(str(payload.get("cwd") or ""))
     if tool in PATCH_TOOLS:
