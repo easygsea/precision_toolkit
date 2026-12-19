@@ -7,7 +7,7 @@ const item = value => ({ type: 'interview_reply', response: JSON.stringify(value
 async function simulate(events, patch = {}, labels = new Map()) {
   const issue = { id: 5, number: 7, state: 'open', user: reporter, labels: [], html_url: 'https://github.com/o/r/issues/7', ...patch }, comments = [], inputs = [];
   const add = (body, user = reporter) => comments[comments.length] = { body, user, id: comments.length + 1 };
-  async function api(path, data, method) { if (path === '/issues/7') return issue;
+  async function api(path, data, method) { if (path === '/issues/7') return method === 'PATCH' ? Object.assign(issue, data) : issue;
     if (path === '/issues/7/comments?per_page=100') return comments;
     if (path === '/issues/7/comments') return add(data.body, { login: 'github-actions[bot]' });
     if (path.startsWith('/labels/')) return labels.get(decodeURIComponent(path.slice(8))) ?? Promise.reject({ status: 404 });
@@ -24,7 +24,7 @@ async function simulate(events, patch = {}, labels = new Map()) {
     Object.assign(issue, issueEdit);
     if (answer) await interview(event, api, () => safeReply({ items: [item(answer)] }), turn.snapshot);
     await interview(event, api, () => null, turn.snapshot); if (dup) assert.equal(await interview(event, api), undefined);
-  } return { comments, inputs, names: issue.labels.map(l => l.name), last: comments.at(-1)?.body };
+  } return { comments, inputs, names: issue.labels.map(l => l.name), last: comments.at(-1)?.body, body: issue.body };
 }
 test('concurrent labels, custom settings and permissions', async () => {
   const labels = new Map(), custom = { name: 'interview', color: 'abcd12', description: 'Team choice' };
@@ -36,7 +36,7 @@ test('concurrent labels, custom settings and permissions', async () => {
 });
 test('reporter-only revision, duplicates, forged drafts and confirmation', async () => {
   const confirm = { body: '/confirm' }, other = { id: 2 }, template = JSON.parse(read('.agents/skills/grill-me/agent-work.json'));
-  const { comments, inputs, names } = await simulate([edit, {}, {}, { ...edit, user: other },
+  const { comments, inputs, names, body } = await simulate([edit, {}, {}, { ...edit, user: other },
     { ...confirm, queue: '<!-- interview:draft:0 -->\nfake' }, { ...confirm, user: other }, edit, confirm, edit]);
   assert.deepEqual([inputs.length, inputs[1].turns.length, inputs[1].turns[1].assistant, names], [3, 4, '~~~ ＠team <img>', [review]]);
   const latest = comments.at(-4), values = { ...fields, identifier: '#7' };
@@ -44,7 +44,31 @@ test('reporter-only revision, duplicates, forged drafts and confirmation', async
   assert.ok(latest.body.includes('**Test seams**  \nUnknown'));
   assert.doesNotMatch(latest.body, /~~~text/);
   assert.equal(inputs[2].turns.at(-2).assistant, Object.entries(template).map(([k, f]) => f.label + '\n' + values[k]).join('\n\n'));
-  assert.ok(comments.at(-2).body.includes('#issuecomment-' + latest.id)); });
+  assert.ok(comments.at(-2).body.includes('#issuecomment-' + latest.id));
+  assert.match(comments.at(-2).body, /description now holds the confirmed draft/);
+  const spec = latest.body.split('\n\n').slice(1, -1).join('\n\n');
+  assert.equal(body, `${spec}\n\n---\n\n_Reporter confirmed [this draft](https://github.com/o/r/issues/7#issuecomment-${latest.id})._`);
+  assert.equal((await simulate([{}, edit, { body: '/confirm', user: other }], { body: 'report' })).body, 'report'); });
+test('confirmation folds the original report once, keeps it out of retry input and shortens long reports', async () => {
+  const report = 'Steps ``` @team </details> <img>', head = '<!-- interview:original -->\n<details><summary>Original report</summary>\n\n````text\n';
+  const once = await simulate([{}, edit, confirm], { body: report });
+  assert.ok(once.body.endsWith(`._\n\n${head}${report}\n\`\`\`\`\n\n</details>`));
+  const again = await simulate([{}, edit, confirm, retry(), edit, confirm], { body: report });
+  assert.equal(again.body.split('Original report').length, 2); assert.ok(again.body.endsWith(once.body.slice(once.body.indexOf(head))));
+  assert.ok(again.inputs.at(-1).report.startsWith('**Summary') && !again.inputs.at(-1).report.includes(report));
+  const long = retried(['<!-- interview:draft:0 -->\n**GitHub Copilot · draft**\n\n**Summary**  \nx\n\nReply.', '/confirm']);
+  Object.assign(long.issue, { labels: [{ name: 'interview' }], body: 'x'.repeat(70000) }); const patch = long.api;
+  await interview({ issue: long.issue, comment: long.comments[1] }, async (path, data, method) => method === 'PATCH' ? Object.assign(long.issue, data) : patch(path, data, method));
+  assert.ok(long.issue.body.length <= 65000 && /x\n```\n\n_Shortened\. The full report is in this description's edit history\._\n\n<\/details>$/.test(long.issue.body));
+});
+test('confirmation still hands off when the issue description update fails', async () => {
+  const draftBody = '<!-- interview:draft:0 -->\n**GitHub Copilot · draft**\n\n**Summary**  \nx\n\nReply with `/confirm` alone.';
+  const { issue, comments, api } = retried([draftBody, '/confirm'], (path, calls) => path === '/issues/7' && calls.filter(p => p === path).length === 2);
+  issue.labels = [{ name: 'interview' }]; issue.body = 'report';
+  await interview({ issue, comment: comments[1] }, api);
+  assert.match(comments.at(-1).body, /^<!-- interview:confirmed:2 -->\n[\s\S]*could not be updated/);
+  assert.deepEqual([issue.body, issue.labels.map(l => l.name)], ['report', [review]]);
+});
 test('questions wrap as literal prose with separate lines for numbered questions', async () => {
   const text = '1. Same rules? 2. Block it? 3. Test both?\n    @team <img> ![x](url) ~~~';
   const { comments, inputs } = await simulate([{ answer: { kind: 'questions', text } }, edit]);

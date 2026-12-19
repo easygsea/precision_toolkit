@@ -4,7 +4,7 @@ const fields = Object.entries(JSON.parse(read('.agents/skills/grill-me/agent-wor
 const requested = fields.filter(([, f]) => !f.issueNumber);
 const review = 'needs maintainer review', active = i => i.labels.some(l => l.name === 'interview'), ended = ['confirmed', 'manual', 'failed'];
 const open = i => !i.pull_request && i.state === 'open' && i.user.type === 'User', reviewed = i => i.labels.some(l => l.name === review);
-const eligible = i => open(i) && !reviewed(i), command = body => body.trim().toLowerCase(), retryHelp = 'Once the problem is fixed, the reporter or a user with write access can reply `/retry` alone to resume here, up to three times.';
+const folded = '<!-- interview:original -->', eligible = i => open(i) && !reviewed(i), command = body => body.trim().toLowerCase(), retryHelp = 'Once the problem is fixed, the reporter or a user with write access can reply `/retry` alone to resume here, up to three times.';
 export const guide = opening => JSON.stringify({ skill: read('.agents/skills/grill-me/SKILL.md'),
   project: read('README.md').split('## Continuous Integration')[0], fields: opening ? null : Object.fromEntries(requested) });
 export function safeReply({ items }) {
@@ -20,6 +20,18 @@ function assistantText(body) {
   if (legacy) return legacy[1];
   return body.split('\n\n').slice(1, -1).join('\n\n')
     .replace(/^\*\*(.+)\*\*  $/gm, '$1').replace(/  \n/g, '\n').replace(/\\(.)/g, '$1');
+}
+function draftMarkdown(body) {
+  const legacy = body.match(/\n~~~text\n([\s\S]*?)\n~~~\n/);
+  return legacy ? prose(legacy[1]) : body.split('\n\n').slice(1, -1).join('\n\n');
+}
+function confirmedBody(spec, link, report) {
+  const head = `${spec}\n\n---\n\n_Reporter confirmed ${link}._`, limit = 65000, full = report?.trim() ?? '', prior = full.indexOf(folded);
+  const note = '_Shortened. The full report is in this description\'s edit history._', room = limit - head.length - note.length - 200;
+  if (prior >= 0) return head.length + full.length - prior + 2 <= limit ? `${head}\n\n${full.slice(prior)}` : `${head}\n\n${note}`;
+  if (!full) return head;
+  const kept = Array.from(full).slice(0, Math.max(room, 0)).join(''), fence = '`'.repeat(Math.max(3, ...(kept.match(/`+/g) ?? []).map(run => run.length + 1)));
+  return `${head}\n\n${folded}\n<details><summary>Original report</summary>\n\n${fence}text\n${kept}\n${fence}${kept.length < full.length ? '\n\n' + note : ''}\n\n</details>`;
 }
 function render({ kind, fields: values, text }, number, last) {
   if (kind === 'questions' && typeof text === 'string') {
@@ -82,15 +94,19 @@ export async function interview({ issue, comment }, api, ask, expected) {
   }
   if (ended.includes(last?.kind)) return finish();
   if (((comment || last || expected) && !active(current)) || (last && !resumed && !pending.length)) return;
-  const input = { number: issue.number, title: current.title, report: current.body, turns, ...segments.length && { history: current.html_url } };
+  const input = { number: issue.number, title: current.title, report: current.body?.split(folded)[0].trimEnd() ?? current.body, turns, ...segments.length && { history: current.html_url } };
   const previous = last?.id;
   if (expected !== undefined) {
     const saved = JSON.parse(expected);
     if (saved.number !== issue.number || saved.source !== source || saved.previous !== previous) return;
   }
   if (comments.length >= 100 || pending.some(r => r.command === '/stop')) return finish(`Interview stopped. Please continue with a maintainer. ${retryHelp}`);
-  if (last?.kind === 'draft' && source > last.id && pending.length === 1 && pending[0].command === '/confirm')
-    return finish(`Reporter confirmed [this draft](${current.html_url}#issuecomment-${last.id}). Maintainer review is required before implementation.`, 'confirmed');
+  if (last?.kind === 'draft' && source > last.id && pending.length === 1 && pending[0].command === '/confirm') {
+    const link = `[this draft](${current.html_url}#issuecomment-${last.id})`, spec = draftMarkdown(comments.find(c => c.id === last.id).body);
+    const updated = await api(path, { body: confirmedBody(spec, link, current.body) }, 'PATCH')
+      .then(() => true, error => void console.error(`Issue description update failed (${error.status})`));
+    return finish(`Reporter confirmed ${link}. ${updated ? 'The issue description now holds the confirmed draft.' : 'The issue description could not be updated; copy the draft manually.'} Maintainer review is required before implementation.`, 'confirmed');
+  }
   const fallback = `Thanks for your report. A maintainer will need to continue this interview. Avoid sensitive information. ${retryHelp}`;
   if (rounds.filter(r => r.kind !== 'retry').length >= 8 || JSON.stringify(input).length > 32000) return finish(fallback, 'failed');
   if (!ask) {

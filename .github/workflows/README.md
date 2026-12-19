@@ -78,6 +78,13 @@ without confirmation, 100 comments or input over 32,000 characters route the rep
 Removing `interview` pauses an unfinished interview. Re-add it to resume on the
 reporter's next comment. Label changes alone do not trigger a reply.
 
+On `/confirm`, the script replaces the issue description with the confirmed draft, a
+link to it and the original report as literal text in a collapsed section. Reports too
+long for the description are shortened there; the description's edit history keeps the
+full text. A later confirmation keeps the first collapsed report. If the update fails,
+the confirmation comment says so and the handoff continues. A later `/retry` gives
+Copilot the confirmed draft without the collapsed report.
+
 Draft confirmation or a manual handoff ends the automated interview for that issue. If
 you replace `needs maintainer review` with `interview` after either outcome, the
 reporter's next comment restores `needs maintainer review` and removes `interview`
@@ -97,8 +104,9 @@ gh aw compile interview --action-mode action --action-tag 77d9990c6365a3aec005be
 
 Run `node --test tests/ci/interview.test.mjs` for offline tests. After rollout, open an
 issue with fictional data, answer a question, request a correction and reply with
-`/confirm` to the draft. Verify the final comment links that draft, the review label
-replaces the interview label and no agent is assigned.
+`/confirm` to the draft. Verify the final comment links that draft, the issue
+description holds it, the review label replaces the interview label and no agent is
+assigned.
 
 ## Check
 

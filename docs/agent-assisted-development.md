@@ -10,25 +10,24 @@ replies. Leave out patient data, credentials and other sensitive information.
 
 The [interview](../.github/workflows/README.md#issue-interview) starts automatically.
 Only new comments from the reporter trigger replies. Answer questions, request
-corrections, then post `/confirm` on its own to accept the latest draft. Use `/stop` to
-switch to manual review. After a failure, a stop or a confirmation, the reporter or a
-user with write access can post `/retry` on its own to resume on the same issue.
+corrections, then post `/confirm` on its own to accept the latest draft. It becomes the
+issue body. Use `/stop` to switch to manual review. After a failure, a stop or a
+confirmation, the reporter or a user with write access can post `/retry` on its own to
+resume on the same issue.
 
 To refine an idea before filing, use `/grill-me` in an interactive agent session.
 
 ## Maintainer approval
 
-1. Open an issue labeled `needs maintainer review`. Follow **this draft** in the bot's
-   confirmation comment. If there's no confirmation, finish the interview manually.
-2. Check the draft against the report, code and tests. Resolve clinical decisions,
-   acceptance criteria and validation requirements. The bot proposes test boundaries
-   under `Test seams`. Correct them, or write `None` if the change needs no behavioral
-   test. Agents treat the seams in an approved issue as confirmed.
-3. Put the [approved specification](../.agents/skills/grill-me/agent-work.json) at the
-   top of the issue body. Keep the original report below in a collapsible **Original
-   report** section. Specify a version if needed. Otherwise the agent keeps a version
-   above the PR base or bumps the base patch by one. Every PR needs a new changelog
-   entry under that version.
+1. Open an issue labeled `needs maintainer review`. If there's no confirmation, finish
+   the interview manually.
+2. Check the draft against the report, code and tests. Resolve requirements and
+   decisions.
+3. Edit the [specification](../.agents/skills/grill-me/agent-work.json) in the issue
+   body. `/confirm` puts it there, above a collapsed **Original report**; without a
+   confirmation, add both yourself. Specify a version if needed. Otherwise the agent
+   keeps a version above the PR base or bumps the base patch by one. Every PR needs a
+   new changelog entry under that version.
 4. Replace `needs maintainer review` with `ready for implementation`. To start work,
    **assign Copilot and select
    [Orchestrator](../.github/agents/orchestrator.agent.md)**. The label records approval
