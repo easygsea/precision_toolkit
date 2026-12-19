@@ -3,9 +3,9 @@
 ## Version History
 
 ### v1.5.5 - 2026-12-19
-- Improvement: Document branch naming, `/retry` behavior and rollout check, and that agents treat the approved issue's `Test seams` as confirmed, so maintainers must review them.
+- Improvement: Document branch naming, `/retry` behavior and rollout check, and that the issue's `Test seams` are proposals: agents need a maintainer comment or a human in the session to confirm a seam before writing tests.
 - Improvement: Drop the issue number from branch names. Use `(feature|hotfix|improvement|copilot)/brief_description`, without dots.
-- Improvement: Prefill proposed test seams in Copilot interview drafts under a `Test seams` heading.
+- Improvement: Prefill proposed test seams in Copilot interview drafts under a `Test seams` heading. Open questions no longer collects proposed test boundaries.
 - Improvement: Replace the issue description with the confirmed draft when the reporter posts `/confirm` in a Copilot interview. Keep the original report as literal text in a collapsed section below it.
 - Improvement: Resume a failed, stopped or confirmed Copilot interview on the same issue with `/retry` from the reporter or a user with write access. Allow three counted retries per issue. Refuse `/retry` once the issue has 99 or more comments, including commands past the first 100. Refused retries and retries that fail again don't count. Send Copilot only turns since the retry; it can read earlier ones on demand.
 - Bugfix: Correct documentation errors found in a full review. The README now gives the actual per-attempt resources and retried exit codes. The variant benchmark page names `manual-diagnostic-metric-curation` and adds `--genome_ref` for som.py and Truvari, `=` in option-string examples, and the `--sizemax -1` check that skips Truvari refine. It also gives the actual output file names, as does target evaluation. The DRAGEN guide now uses the right flag names, a `<RGSM>.<SourceName>` source pattern and a sectioned report that `plot-dragen-metrics` can read. Other pages correct the liftover script path, the image architecture (amd64 only), the Copilot Setup Steps triggers and the witty.er parameters link.

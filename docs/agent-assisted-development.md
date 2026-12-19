@@ -22,8 +22,8 @@ To refine an idea before filing, use `/grill-me` in an interactive agent session
 1. Open an issue labeled `needs maintainer review`. If there's no confirmation, finish
    the interview manually.
 2. Check the draft against the report, code and tests. Resolve requirements and
-   decisions. Agents treat the `Test seams` section as confirmed, so keep only seams you
-   accept.
+   decisions. Agents treat the `Test seams` section as proposals. To confirm seams up
+   front, name them in an issue comment; otherwise agents ask before writing tests.
 3. Edit the [specification](../.agents/skills/grill-me/agent-work.json) in the issue
    body. `/confirm` puts it there, above a collapsed **Original report**; without a
    confirmation, add both yourself. Specify a version if needed. Otherwise the agent
@@ -37,9 +37,10 @@ To refine an idea before filing, use `/grill-me` in an interactive agent session
 ## Implementation
 
 The Orchestrator plans small changes directly and delegates larger plans. For behavior
-changes, test boundaries come from the approved issue's `Test seams` or a human confirms
-them before the implementer writes a failing test. Changes to dependencies, containers,
-CI scripts or metric definitions require human approval.
+changes, a human confirms the test boundaries in a maintainer comment on the issue or
+PR, or in the session, before the implementer writes a failing test. The issue's
+`Test seams` are proposals only. Changes to dependencies, containers, CI scripts or
+metric definitions require human approval.
 
 The implementer runs targeted tests and `src/check.sh --quick`. Copilot cloud pushes the
 changes to a draft PR. In Copilot CLI, the [Git hook](../.github/hooks/README.md) blocks
