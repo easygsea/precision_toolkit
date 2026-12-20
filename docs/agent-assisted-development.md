@@ -38,8 +38,9 @@ or in the session) before the implementer writes a failing test. Changes to
 dependencies, containers, CI scripts or metric definitions need human approval.
 
 The implementer runs targeted tests and `src/check.sh --quick`. Copilot cloud pushes to
-a draft PR; in Copilot CLI the [Git hook](../.github/hooks/README.md) blocks pushes, so
-a developer pushes and [opens or updates the PR](../README.md#creating-a-pull-request).
+a draft PR. In Copilot CLI, the agent may `git push` to the PR branch if authorized and
+verifies the remote head; the [Git hook](../.github/hooks/README.md) blocks unsafe
+pushes.
 
 ## Waiting for CI and review
 
