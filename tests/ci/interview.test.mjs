@@ -1,4 +1,3 @@
-import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict'; import { readFileSync, readdirSync } from 'node:fs'; import test from 'node:test';
 import { guide, interview, safeReply } from '../../.github/scripts/interview.mjs';
 const read = file => readFileSync(file, 'utf8'), review = 'needs maintainer review', reporter = { type: 'User', id: 1 };
@@ -136,6 +135,10 @@ test('eligibility, stale replies, limits and manual handoff', async () => {
   assert.equal((await simulate([{}, { ...edit, correction: 'new' }])).last, 'new');
   assert.match((await simulate([{ correction: 'new' }, { ...edit, answer: question }])).last, /interview:questions/);
   assert.equal((await simulate([{}], { title: 'x'.repeat(33000) })).inputs.length, 0);
+  const opening = (await simulate([{}], { title: '' })).inputs[0], room = 32000 - JSON.stringify({ ...opening, title: '' }).length;
+  assert.equal((await simulate([{}], { title: 'x'.repeat(room) })).inputs.length, 1);
+  const over = await simulate([{}], { title: 'x'.repeat(room + 1) });
+  assert.deepEqual([over.inputs.length, over.names], [0, [review]]); assert.match(over.last, /interview:failed:0/);
   const invalid = [{ risk: 'safe' }, { acceptance: '' }, { validation: undefined }, { identifier: '#900' }, { test_seams: ' ' }];
   const cases = invalid.map(patch => [{}, { ...edit, answer: { ...draft, fields: { ...fields, ...patch } } }]);
   for (const events of [...cases, [{}, { ...edit, queue: '/stop' }], [{}, ...Array(8).fill(edit)], [{ answer: draft }],
@@ -147,7 +150,7 @@ const retry = (user = reporter, extra) => ({ body: ' /Retry\n', user, ...extra }
 test('retry resumes failed, stopped and confirmed interviews, refuses running ones, other users and a fourth counted retry', async () => {
   const failed = await simulate([{ answer: null }, retry(reporter, { dup: true })]), stopped = await simulate([{}, edit, stop, retry(writer), edit]);
   assert.deepEqual([/failed:0 -->[\s\S]*reply `\/retry` alone/.test(failed.comments[0].body), kinds(failed.comments), failed.names, failed.inputs.at(-1), stopped.names, stopped.inputs.at(-1).turns.map(t => Object.keys(t)[0])],
-    [true, ['failed', 'user', 'retry', 'draft'], ['interview'], { number: 7, turns: [], history: 'https://github.com/o/r/issues/7', source: 2, previous: 3 }, ['interview'], ['assistant', 'reporter']]);
+    [true, ['failed', 'user', 'retry', 'draft'], ['interview'], { number: 7, turns: [], source: 2, previous: 3 }, ['interview'], ['assistant', 'reporter']]);
   const before = (await simulate([{}, edit, confirm])).comments.map(c => c.body), resumed = await simulate([{}, edit, confirm, retry(), edit, confirm]);
   assert.deepEqual([resumed.comments.slice(0, 5).map(c => c.body), kinds(resumed.comments).slice(5), resumed.names],
     [before, ['user', 'retry', 'draft', 'user', 'draft', 'user', 'confirmed'], [review]]);
@@ -223,12 +226,12 @@ test('safe outputs, permissions, triggers and disclosure', () => {
   const agent = lock.split('\n  agent:\n')[1].split('\n  conclusion:')[0];
   assert.doesNotMatch(agent, /issues: write/);
   assert.doesNotMatch(agent, /github-mcp-server|issue_read/);
-  assert.match(agent, /INTERVIEWx095HISTORY_ISSUE_URL: \$\{\{ github.event.issue.url \}\}/);
+  assert.doesNotMatch(lock, /mcp-scripts|mcpscripts|interview_history/);
   const commands = [...agent.matchAll(/^\s*-- \/bin\/bash -c .*\/copilot_harness\.cjs" "[^"]+\/bin\/copilot" (.+)$/gm)];
   assert.equal(commands.length, 1, 'Expected one Copilot harness command in the agent job');
   const args = commands[0][1].replaceAll("'\\''", "'");
   assert.deepEqual(args.match(/--allow-tool\s+\S+|--allow\S*/g), [
-    '--allow-tool mcpscripts', '--allow-tool safeoutputs', '--allow-tool write', '--allow-all-paths',
+    '--allow-tool safeoutputs', '--allow-tool write', '--allow-all-paths',
   ]);
   assert.match(workflow, /issues: \{types: \[opened\]\}[\s\S]+uses: .\/.github\/workflows\/interview.lock.yml[\s\S]+secrets.INTERVIEW_COPILOT_TOKEN/);
   assert.doesNotMatch(workflow, /npm install|github.event.issue.body/);
@@ -238,18 +241,23 @@ test('safe outputs, permissions, triggers and disclosure', () => {
   assert.match(read('.github/ISSUE_TEMPLATE/01-report.yml'), /^(?![\s\S]*checkboxes)[\s\S]*GitHub Copilot automatically receives/);
 });
 
-test('the compiled history tool always reads the event issue, even with extra arguments', async () => {
-  const lock = read('.github/workflows/interview.lock.yml');
-  const handler = lock.match(/interview_history\.cjs" << [^\n]+\n([\s\S]+?)module.exports/)[1];
-  const issue = 'https://api.github.com/repos/o/r/issues/7';
-  const execute = runInNewContext(handler + '\nexecute', {
-    process: { env: { ISSUE_URL: issue } },
-    fetch: async (url, options) => {
-      assert.equal(url, issue + '/comments?per_page=100');
-      assert.equal(options.redirect, 'error');
-      return { ok: true, json: async () => [{ user: { login: 'reporter' }, body: 'steps' }] };
-    },
-  });
-  const history = await execute({ issue_number: 8, url: issue + '8' });
-  assert.equal(history[0].body, 'steps');
+test('retry input carries earlier turns as history, newest kept within the input limit', async () => {
+  const { issue, comments, api } = retried([...failedRound, '/retry']);
+  const turn = await interview({ issue, comment: comments[3] }, api), input = JSON.parse(turn.snapshot);
+  assert.deepEqual([input.turns, input.history], [[], [{ assistant: 'Why?' }, { reporter: 'early' }]]);
+  const long = retried([...failedRound, 'x'.repeat(20000), 'y'.repeat(20000), '<!-- interview:failed:5 -->\nfailed', '/retry']);
+  const bounded = JSON.parse((await interview({ issue: long.issue, comment: long.comments[6] }, long.api)).snapshot);
+  assert.deepEqual(bounded.history, [{ reporter: 'y'.repeat(20000) }]);
+  assert.ok(JSON.stringify(bounded).length <= 32000);
+  const sizes = [];
+  for (let n = 31850; n <= 31950; n++) {
+    const edge = retried([failedRound[0], 'y'.repeat(n), '<!-- interview:failed:2 -->\nfailed', '/retry']);
+    const { snapshot } = await interview({ issue: edge.issue, comment: edge.comments[3] }, edge.api);
+    assert.ok(snapshot.length <= 32000, `${n}: ${snapshot.length}`); sizes.push([n, snapshot.length, 'history' in JSON.parse(snapshot)]);
+  }
+  const fits = sizes.filter(s => s[2]);
+  assert.ok(fits.length && fits.length < sizes.length && Math.max(...fits.map(s => s[1])) > 31990);
+  const fresh = retried([failedRound[0], 'early']);
+  fresh.issue.labels = [{ name: 'interview' }];
+  assert.equal(JSON.parse((await interview({ issue: fresh.issue, comment: fresh.comments[1] }, fresh.api)).snapshot).history, undefined);
 });

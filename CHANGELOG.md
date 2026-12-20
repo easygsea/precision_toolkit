@@ -2,6 +2,11 @@
 
 ## Version History
 
+### v1.5.6 - 2026-12-19
+- Bugfix: Fix `/retry` in Copilot interviews: remove the unreachable `interview_history` tool and send earlier turns as `history` within the 32,000-character limit.
+
+---
+
 ### v1.5.5 - 2026-12-19
 - Improvement: Allow regular `git push` in the agent hook while blocking force pushes, remote deletions, push refspec or mirror configuration and hook bypasses. Give the Orchestrator access to all available session tools.
 - Improvement: Clarify how `--read_fail_tolerance` selects the BASEQ and MAPQ percentile in target evaluation and update the example output headers.
