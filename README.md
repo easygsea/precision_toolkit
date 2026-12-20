@@ -27,7 +27,7 @@ listed in [Containerized Tools](./docs/containerized_tools/README.md).
 1. Clone the [release](https://github.com/easygsea/precision_toolkit/tags) you need:
 
    ```bash
-   git clone --branch v1.5.5 https://github.com/easygsea/precision_toolkit.git
+   git clone --branch v1.5.6 https://github.com/easygsea/precision_toolkit.git
    ```
 
 2. Run one or more workflows, for example:
@@ -55,7 +55,7 @@ listed in [Containerized Tools](./docs/containerized_tools/README.md).
    README.
 
    ```bash
-   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.5
+   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.6
    ```
 
 2. Run a tool inside the container
