@@ -16,6 +16,7 @@ GUARDED_CONFIG = re.compile(
     r"core\.hookspath|include\.path|includeif\..*\.path|alias\..*|clean\.requireforce",
     re.IGNORECASE,
 )
+PUSH_CONFIG = re.compile(r"remote\..+\.(push|mirror)", re.IGNORECASE)
 CONFIG_ENV = re.compile(r"^GIT_CONFIG_(PARAMETERS|KEY_[0-9]+)=")
 CONFIG_READS = {"--get", "--get-all", "--get-regexp", "-l", "--list"}
 SKIP_ENV = re.compile(r"^(SKIP|PRE_COMMIT_ALLOW_NO_CONFIG)=\S")
@@ -68,8 +69,11 @@ def whole_tree(token: str) -> bool:
 
 def check_config(entry: str) -> None:
     """Raise Blocked when a ``-c key=value`` entry sets guarded configuration."""
-    if GUARDED_CONFIG.fullmatch(entry.partition("=")[0].strip()):
+    key = entry.partition("=")[0].strip()
+    if GUARDED_CONFIG.fullmatch(key):
         raise Blocked("overrides Git hooks, alias or clean configuration")
+    if PUSH_CONFIG.fullmatch(key):
+        raise Blocked("overrides push refspecs or mirroring, which can overwrite refs")
 
 
 def check_git(args: list[str]) -> None:
@@ -91,6 +95,14 @@ def check_git(args: list[str]) -> None:
         reads = rest[0] in ("get", "list") or CONFIG_READS.intersection(rest)
         if not reads and len(rest) > 1:
             raise Blocked("changes Git hooks, alias or clean configuration")
+    if sub == "config" and any(PUSH_CONFIG.fullmatch(arg) for arg in rest):
+        reads = rest[0] in ("get", "list") or CONFIG_READS.intersection(rest)
+        if not reads and len(rest) > 1:
+            raise Blocked(
+                "changes push refspecs or mirroring, which can overwrite refs"
+            )
+    if sub == "remote" and any(is_option(arg, "--mirror") for arg in rest):
+        raise Blocked("configures a mirror remote, which can overwrite or delete refs")
 
     delete = force = hard = all_paths = False
     tokens = iter(rest)
@@ -166,6 +178,10 @@ def check_words(words: list[str]) -> None:
     for word in assignments:
         if CONFIG_ENV.match(word) and GUARDED_CONFIG.search(word):
             raise Blocked("overrides Git hooks, alias or clean configuration")
+        if CONFIG_ENV.match(word) and PUSH_CONFIG.search(word):
+            raise Blocked(
+                "overrides push refspecs or mirroring, which can overwrite refs"
+            )
         if SKIP_ENV.match(word) and not (word == DOCUMENTED_SKIP and runs_check(cmd)):
             raise Blocked(f"skips pre-commit hooks with {word.split('=')[0]}")
     if not cmd:
