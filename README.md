@@ -27,7 +27,7 @@ listed in [Containerized Tools](./docs/containerized_tools/README.md).
 1. Clone the [release](https://github.com/easygsea/precision_toolkit/tags) you need:
 
    ```bash
-   git clone --branch v1.5.6 https://github.com/easygsea/precision_toolkit.git
+   git clone --branch v1.5.7 https://github.com/easygsea/precision_toolkit.git
    ```
 
 2. Run one or more workflows, for example:
@@ -55,7 +55,7 @@ listed in [Containerized Tools](./docs/containerized_tools/README.md).
    README.
 
    ```bash
-   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.6
+   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.7
    ```
 
 2. Run a tool inside the container
@@ -96,8 +96,8 @@ nextflow run <path/to/precision_toolkit>/main.nf \
 - [Standalone Utilities](./docs/standalone_utilities/README.md):
   `compile-dragen-metrics`, `convert-multi-sample-vcf`, `count-variants-by-size`,
   `generate-standardized-bed`, `jira-table`, `manual-diagnostic-metric-curation`,
-  `plot-contamination-vafs`, `plot-dragen-metrics`, `fetch-pull-requests` and
-  `liftover_sv_vcf.sh`
+  `plot-contamination-vafs`, `plot-dragen-metrics`, `fetch-pull-requests`,
+  `stratify-benchmark` and `liftover_sv_vcf.sh`
 - [Containerized Tools](./docs/containerized_tools/README.md)
 - [Third-Party Tools](./docs/third_party/README.md): `convert-inversions`
 

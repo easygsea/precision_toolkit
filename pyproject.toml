@@ -1,6 +1,6 @@
 [project]
 name = "precision-toolkit"
-version = "1.5.6"
+version = "1.5.7"
 description = "An integrated toolset to support clinical validation"
 readme = "README.md"
 requires-python = ">=3.11,<4"
@@ -45,6 +45,7 @@ plot-dragen-metrics = "precision_toolkit.cli.plot_dragen_metrics:main"
 plot-gene-boxplots = "precision_toolkit.cli.plot_gene_boxplots:main"
 plot-signal-correlation = "precision_toolkit.cli.plot_signal_correlation:main"
 plot-target-tracts = "precision_toolkit.cli.plot_target_tracts:main"
+stratify-benchmark = "precision_toolkit.cli.stratify_benchmark:main"
 summarize-diagnostic-metrics = "precision_toolkit.cli.summarize_diagnostic_metrics:main"
 
 [tool.pytest.ini_options]

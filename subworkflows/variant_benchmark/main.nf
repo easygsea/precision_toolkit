@@ -13,6 +13,9 @@ include {
     run_truvari_refine as run_truvari_refine_raw ;
     run_wittyer as run_wittyer_raw ;
     run_wittyer as run_wittyer_curated ;
+    stratify_benchmark as stratify_benchmark_raw ;
+    stratify_benchmark as stratify_benchmark_curated ;
+    stratification_inputs ;
     summarize_diagnostic_metrics
 } from '../../modules/variant_benchmark'
 
@@ -50,7 +53,7 @@ workflow variant_benchmark_workflow {
 
         // Only run raw analysis if skip_raw is false
         if (!params.skip_raw) {
-            summary_files = run_happy_raw(
+            def happy_raw = run_happy_raw(
                 vcf_pairs,
                 genome_ref_path,
                 genome_fai_path,
@@ -58,12 +61,18 @@ workflow variant_benchmark_workflow {
                 params.happy_options,
                 "${params.variant_benchmark_subdir}/raw",
                 "raw",
-            ).happy_summary.collect()
+            )
+            summary_files = happy_raw.happy_summary.collect()
+
+            if (params.stratification_tsv) {
+                def strata = stratification_inputs(params.stratification_tsv)
+                stratify_benchmark_raw("happy", happy_raw.happy_vcf.collect(), strata.beds, strata.index, "raw")
+            }
         }
 
         // If spurious variants VCF is provided, run happy on curated VCFs
         if (params.spurious_variants_vcf) {
-            summary_files_curated = run_happy_curated(
+            def happy_curated = run_happy_curated(
                 curated_vcf_pairs,
                 genome_ref_path,
                 genome_fai_path,
@@ -71,7 +80,13 @@ workflow variant_benchmark_workflow {
                 params.happy_options,
                 "${params.variant_benchmark_subdir}/curated",
                 "curated",
-            ).happy_summary.collect()
+            )
+            summary_files_curated = happy_curated.happy_summary.collect()
+
+            if (params.stratification_tsv) {
+                def strata = stratification_inputs(params.stratification_tsv)
+                stratify_benchmark_curated("happy", happy_curated.happy_vcf.collect(), strata.beds, strata.index, "curated")
+            }
         }
     }
     else if (params.variant_benchmark_engine == "sompy") {

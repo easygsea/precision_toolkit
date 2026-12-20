@@ -81,6 +81,22 @@ def validate_ci_method(method) {
     validate_enum_value([method], ConfidenceIntervalMethod)
 }
 
+// Function to validate stratified hap.py benchmarking inputs
+def validate_stratification(stratification_tsv, engine, happy_options) {
+    if (!stratification_tsv) {
+        return null
+    }
+    if (engine != 'happy') {
+        throw new IllegalArgumentException("'stratification_tsv' requires 'variant_benchmark_engine' happy, not ${engine}.")
+    }
+    if (!file(stratification_tsv).isFile()) {
+        throw new IllegalArgumentException("Invalid 'stratification_tsv': ${stratification_tsv}. File does not exist.")
+    }
+    if (!(happy_options =~ /(^|\s)(--write-vcf|-V)(\s|$)/)) {
+        throw new IllegalArgumentException("'stratification_tsv' requires '--write-vcf' in 'happy_options' so hap.py writes per-variant decisions.")
+    }
+}
+
 include { prepare_variant_benchmark_inputs } from '../subworkflows/prepare_variant_benchmark_inputs'
 include { variant_benchmark_workflow } from '../subworkflows/variant_benchmark'
 
@@ -90,6 +106,7 @@ workflow variant_benchmark {
     validate_happy_engine(params.happy_engine)
     validate_tp_method(params.concordance_tp)
     validate_ci_method(params.ci_method)
+    validate_stratification(params.stratification_tsv, params.variant_benchmark_engine, params.happy_options)
     if (params.variant_benchmark_engine in ['happy', 'sompy', 'truvari']) {
         validate_genome_ref(params.genome_ref)
     }

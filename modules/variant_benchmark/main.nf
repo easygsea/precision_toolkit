@@ -14,6 +14,7 @@ process run_happy {
 
     output:
     path ("${sample_name}.${label}.summary.csv"), emit: happy_summary
+    path ("${sample_name}.${label}.vcf.gz"), optional: !params.stratification_tsv, emit: happy_vcf
     path ("${sample_name}*"), emit: happy_outputs
 
     script:
@@ -30,6 +31,55 @@ process run_happy {
     --scratch-prefix scratch_happy \
     ${happy_options}
     """
+}
+
+process stratify_benchmark {
+    label "dynamic_resource"
+    tag "${engine} ${label}"
+    publishDir { "${params.output_dir}/${params.variant_benchmark_subdir}/${label}/stratified" }, mode: 'copy'
+
+    input:
+    val engine
+    path benchmark_vcfs
+    path stratification_beds, stageAs: 'stratification_beds/?/*'
+    val stratification_index
+    val label
+
+    output:
+    path ("stratified_metrics.${label}.tsv"), emit: stratified_metrics
+
+    script:
+    def quoted_vcfs = (benchmark_vcfs instanceof List ? benchmark_vcfs : [benchmark_vcfs]).collect { vcf -> shell_quote(vcf) }.join(' ')
+    def quoted_bins = params.indel_size_bins.toString().trim().split(/\s+/).collect { bin -> shell_quote(bin) }.join(' ')
+    """
+    printf '%s' ${shell_quote(stratification_index)} > stratification.tsv
+    stratify-benchmark "${engine}" --vcfs ${quoted_vcfs} \
+        --stratification stratification.tsv \
+        --output "stratified_metrics.${label}.tsv" --indel-size-bins ${quoted_bins}
+    """
+}
+
+def shell_quote(value) {
+    return "'" + value.toString().replace("'", "'\\''") + "'"
+}
+
+// Stage each BED file as its own input so symlinked files are resolved and mounted;
+// lines that do not name an existing BED file are kept for stratify-benchmark to report
+def stratification_inputs(stratification_tsv) {
+    def index = file(stratification_tsv)
+    def beds = []
+    def lines = index
+        .readLines()
+        .collect { line ->
+            def columns = line.split('\t', -1)
+            def bed = !line.startsWith('#') && columns.size() == 2 && columns[1].trim() ? index.parent.resolve(columns[1].trim()) : null
+            if (!bed?.isFile()) {
+                return line
+            }
+            beds << bed
+            return "${columns[0]}\tstratification_beds/${beds.size()}/${bed.name}"
+        }
+    return [beds: beds, index: lines.join('\n') + '\n']
 }
 
 process run_sompy {
