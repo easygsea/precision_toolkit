@@ -49,10 +49,9 @@ duplicate events itself and prepares context for the [agentic workflow](intervie
 which runs Copilot CLI with threat detection. Copilot sees the issue, reporter comments,
 earlier assistant content, the grill-me skill and the README overview; after the opening
 turn, which only asks questions, also the
-[specification template](../../.agents/skills/grill-me/agent-work.json). Its
-`interview_history` tool reads only the triggering issue, and a safe output job
-validates its one reply. A newer comment or reply supersedes a pending turn; title and
-body edits arrive next turn. A fallback job routes unanswered turns to manual review. No
+[specification template](../../.agents/skills/grill-me/agent-work.json). Copilot has
+no GitHub or MCP script tools, and a safe output job validates its one reply. A newer
+comment or reply supersedes a pending turn; title and body edits arrive next turn. A fallback job routes unanswered turns to manual review. No
 model output can assign or approve work. Invalid drafts, a missing token, eight turns
 without confirmation, 100 comments or input over 32,000 characters route the report to
 `needs maintainer review`; check Actions logs for API failures.
@@ -72,9 +71,9 @@ Confirmation or manual handoff ends the interview; if `interview` is re-added, t
 reporter's next comment restores `needs maintainer review` silently, so continue
 manually. `/retry` alone, from the reporter or a writer, resumes a failed, stopped or
 confirmed interview, swapping the labels back, up to three counted times. Copilot gets
-post-retry turns and can read earlier ones. Refused retries get a short reply; neither
-they nor retries that fail again count. Issues with 99 or more comments can't be
-retried.
+post-retry turns and, as `history`, the most recent earlier turns that keep the input
+within 32,000 characters. Refused retries get a short reply; neither they nor retries
+that fail again count. Issues with 99 or more comments can't be retried.
 
 ### Changing it
 

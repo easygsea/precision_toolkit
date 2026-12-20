@@ -83,16 +83,17 @@ export async function interview({ issue, comment }, api, ask, expected, retryMar
     }
     await api(labels, { labels: [name] });
   }
-  let turns = [], rounds = []; const replies = [], segments = [], handled = new Set();
+  let turns = [], rounds = []; const replies = [], segments = [], handled = new Set(), earlier = [];
   for (const { user, body, id } of comments) {
     const mark = user.login === 'github-actions[bot]' && body.match(/^<!-- interview:(questions|draft|confirmed|manual|failed|retry|rejected):(\d+) -->\n/);
     if (mark) { const round = { id, kind: mark[1], source: Number(mark[2]) }; if (round.kind === 'rejected') { handled.add(round.source); continue; }
       if (round.kind === 'retry') { handled.add(round.source); segments.push(round);
-        turns = comments.filter(c => c.id > round.source && c.id < round.id && c.user.id === issue.user.id && command(c.body) !== '/retry')
-          .map(c => ({ reporter: c.body })); rounds = []; }
-      else { turns.push({ assistant: assistantText(body) }); if (segments.length) segments.at(-1).end = round.kind; } rounds.push(round);
-    } else if (user.id === issue.user.id && command(body) !== '/retry') { turns.push({ reporter: body }); replies.push({ id, command: command(body) }); }
+        const carried = new Set(comments.filter(c => c.id > round.source && c.id < round.id && c.user.id === issue.user.id && command(c.body) !== '/retry').map(c => c.id));
+        earlier.push(...turns.filter(t => !carried.has(t.id))); turns = turns.filter(t => carried.has(t.id)); rounds = []; }
+      else { turns.push({ id, turn: { assistant: assistantText(body) } }); if (segments.length) segments.at(-1).end = round.kind; } rounds.push(round);
+    } else if (user.id === issue.user.id && command(body) !== '/retry') { turns.push({ id, turn: { reporter: body } }); replies.push({ id, command: command(body) }); }
   }
+  turns = turns.map(t => t.turn);
   const last = rounds.at(-1), resumed = last?.kind === 'retry', pending = replies.filter(r => r.id > (last?.source ?? 0)), source = pending.at(-1)?.id ?? (resumed ? last.source : 0);
   const listed = retry && comments.some(c => c.id === comment.id);
   if (retry && !retryMarker && !handled.has(comment.id) && !ask && expected === undefined && (listed || comments.length >= 100)) {
@@ -123,7 +124,7 @@ export async function interview({ issue, comment }, api, ask, expected, retryMar
   if (ended.includes(last?.kind)) return finish();
   if (((comment || last || expected) && !active(current)) || (last && !resumed && !pending.length)) return;
   const prior = foldedReport(current.body, comments);
-  const input = { number: issue.number, title: current.title, report: prior ? current.body.slice(0, prior.start).trimEnd() : current.body, turns, ...segments.length && { history: current.html_url } };
+  const input = { number: issue.number, title: current.title, report: prior ? current.body.slice(0, prior.start).trimEnd() : current.body, turns };
   const previous = last?.id;
   if (expected !== undefined) {
     const saved = JSON.parse(expected);
@@ -141,6 +142,13 @@ export async function interview({ issue, comment }, api, ask, expected, retryMar
   }
   const fallback = `Thanks for your report. A maintainer will need to continue this interview. Avoid sensitive information. ${retryHelp}`;
   if (rounds.filter(r => r.kind !== 'retry').length >= 8 || JSON.stringify(input).length > 32000) return finish(fallback, 'failed');
+  // Earlier turns from before the latest retry, newest first while they fit, so Copilot need not repeat answered questions.
+  const history = [];
+  for (const { turn } of earlier.filter(t => t.turn.assistant !== '').reverse()) {
+    if (JSON.stringify({ ...input, history: [turn, ...history] }).length > 32000) break;
+    history.unshift(turn);
+  }
+  if (history.length) input.history = history;
   if (!ask) {
     if (!active(current)) await label('interview');
     return { snapshot: JSON.stringify({ ...input, source, previous }), guide: guide(!last) };

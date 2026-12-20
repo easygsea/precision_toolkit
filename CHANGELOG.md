@@ -2,6 +2,11 @@
 
 ## Version History
 
+### v1.5.6 - 2026-12-20
+- Bugfix: Fix `/retry` in Copilot interviews. The `interview_history` MCP script server added in v1.5.5 was unreachable from the MCP gateway, so every Copilot turn failed and handed off to a maintainer. Remove it and send earlier turns from before the latest retry as `history` in the input, keeping the most recent turns that fit within 32,000 characters.
+
+---
+
 ### v1.5.5 - 2026-12-19
 - Improvement: Allow regular `git push` in the agent hook while blocking force pushes, remote deletions, push refspec or mirror configuration and hook bypasses. Give the Orchestrator access to all available session tools.
 - Improvement: Clarify how `--read_fail_tolerance` selects the BASEQ and MAPQ percentile in target evaluation and update the example output headers.
