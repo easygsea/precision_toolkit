@@ -135,6 +135,10 @@ test('eligibility, stale replies, limits and manual handoff', async () => {
   assert.equal((await simulate([{}, { ...edit, correction: 'new' }])).last, 'new');
   assert.match((await simulate([{ correction: 'new' }, { ...edit, answer: question }])).last, /interview:questions/);
   assert.equal((await simulate([{}], { title: 'x'.repeat(33000) })).inputs.length, 0);
+  const opening = (await simulate([{}], { title: '' })).inputs[0], room = 32000 - JSON.stringify({ ...opening, title: '' }).length;
+  assert.equal((await simulate([{}], { title: 'x'.repeat(room) })).inputs.length, 1);
+  const over = await simulate([{}], { title: 'x'.repeat(room + 1) });
+  assert.deepEqual([over.inputs.length, over.names], [0, [review]]); assert.match(over.last, /interview:failed:0/);
   const invalid = [{ risk: 'safe' }, { acceptance: '' }, { validation: undefined }, { identifier: '#900' }, { test_seams: ' ' }];
   const cases = invalid.map(patch => [{}, { ...edit, answer: { ...draft, fields: { ...fields, ...patch } } }]);
   for (const events of [...cases, [{}, { ...edit, queue: '/stop' }], [{}, ...Array(8).fill(edit)], [{ answer: draft }],

@@ -3,7 +3,7 @@
 ## Version History
 
 ### v1.5.6 - 2026-12-20
-- Bugfix: Fix `/retry` in Copilot interviews. The `interview_history` MCP script server added in v1.5.5 was unreachable from the MCP gateway, so every Copilot turn failed and handed off to a maintainer. Remove it and send earlier turns from before the latest retry as `history` in the input, keeping the most recent turns that fit within 32,000 characters.
+- Bugfix: Fix `/retry` in Copilot interviews. The `interview_history` MCP script server added in v1.5.5 was unreachable from the MCP gateway, so every Copilot turn failed and handed off to a maintainer. Remove it and send earlier turns from before the latest retry as `history` in the input, keeping the most recent turns that fit within 32,000 characters. Count the turn's source and previous comment IDs toward the 32,000-character input limit, as sent to Copilot.
 
 ---
 

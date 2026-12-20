@@ -141,11 +141,11 @@ export async function interview({ issue, comment }, api, ask, expected, retryMar
     return finish(`Reporter confirmed ${link}. ${updated ? 'The issue description now holds the confirmed draft.' : 'The issue description could not be updated; copy the draft manually.'} Maintainer review is required before implementation.${updated ? '\n' + receipt(body) : ''}`, 'confirmed');
   }
   const fallback = `Thanks for your report. A maintainer will need to continue this interview. Avoid sensitive information. ${retryHelp}`;
-  if (rounds.filter(r => r.kind !== 'retry').length >= 8 || JSON.stringify(input).length > 32000) return finish(fallback, 'failed');
+  // Size the snapshot as emitted, which also carries source and previous.
+  if (rounds.filter(r => r.kind !== 'retry').length >= 8 || JSON.stringify({ ...input, source, previous }).length > 32000) return finish(fallback, 'failed');
   // Earlier turns from before the latest retry, newest first while they fit, so Copilot need not repeat answered questions.
   const history = [];
   for (const { turn } of earlier.filter(t => t.turn.assistant !== '').reverse()) {
-    // Size the snapshot as emitted, which also carries source and previous.
     if (JSON.stringify({ ...input, history: [turn, ...history], source, previous }).length > 32000) break;
     history.unshift(turn);
   }
