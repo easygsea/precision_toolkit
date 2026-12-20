@@ -2,42 +2,38 @@
 
 Use Linux x86-64, Bash, GNU tools, curl, Python 3.13, uv 0.13.5 and the
 [workflow dependencies](../README.md#dependencies). Allow GitHub, GHCR, OSV and package
-downloads. Trust the publisher. Use one unprivileged writer, shared paths, flock and
-atomic rename. The default GitHub repository is `easygsea/precision_toolkit`.
+downloads, and trust the publisher. Use one unprivileged writer, shared paths, flock and
+atomic rename. The default repository is `easygsea/precision_toolkit`.
 
 ## Bamboo plan
 
-Set one daily trigger for 01:00 in Bamboo's time zone. Use one build at a time, without
-a linked repository or environment file. Set these Bamboo variables in the plan.
+Run one build at a time, triggered daily at 01:00 in Bamboo's time zone, without a
+linked repository or environment file. Set these plan variables:
 
-- `HOST`, `USER` and `PASSWORD` configure the SSH task. Store the password as a secret.
-  Use Bash on the host and install curl, Git and jq there.
-- `DEPLOYMENT_ROOT` is an existing writable directory on the host, such as
-  `/srv/releases`, with no spaces in the absolute path.
-- `PYTHON_EXECUTABLE` is the absolute path to Python 3.13 on the host.
-- `SCRIPT_VERSION` selects the trusted GitHub tag for the script. Use X.Y.Z without the
-  leading `v`. Restrict changes to administrators.
+- `HOST`, `USER` and `PASSWORD` (a secret) for SSH. The host needs Bash, curl, Git and
+  jq.
+- `DEPLOYMENT_ROOT`: an existing writable host directory with no spaces in its absolute
+  path, such as `/srv/releases`.
+- `PYTHON_EXECUTABLE`: absolute path to Python 3.13 on the host.
+- `SCRIPT_VERSION`: trusted GitHub tag for the script, as X.Y.Z without `v`. Only
+  administrators may change it.
 
-Add one **SSH Task** that runs on the host. Copy the settings from the
-`BAMBOO_CONFIG_DOC` block in [install.sh](bamboo/install.sh). Paste the script into
-**SSH command**. The host uses curl to fetch `deployment/deploy.py` and its blob SHA
-together from the [GitHub Contents API](https://docs.github.com/en/rest/repos/contents)
-into a temporary file under `DEPLOYMENT_ROOT`. It checks the Git blob SHA of
-`$DEPLOYMENT_ROOT/precision_toolkit/deploy/$SCRIPT_VERSION/deploy.py` against GitHub's
-SHA. A match skips script installation. For a missing or damaged script, the task
-verifies a temporary copy before moving it into place atomically. A failed check stops
-the job and preserves the existing file. Remove any Script Task or SCP Task left from an
-earlier version of this plan.
-
-Each run still fetches GitHub's response and runs the verified script with `install` to
-check for new releases. Changing `SCRIPT_VERSION` keeps older scripts available.
-Production stays unchanged until manual activation.
+Add one **SSH Task** with the settings from the `BAMBOO_CONFIG_DOC` block in
+[install.sh](bamboo/install.sh), pasting the script into **SSH command**, and remove any
+Script or SCP Task left from earlier plans. Each run fetches `deployment/deploy.py` and
+its blob SHA from the
+[GitHub Contents API](https://docs.github.com/en/rest/repos/contents) into a temporary
+file under `DEPLOYMENT_ROOT`. A matching
+`$DEPLOYMENT_ROOT/precision_toolkit/deploy/$SCRIPT_VERSION/deploy.py` is kept; otherwise
+the verified copy replaces it atomically, and a failed check stops the job, leaving the
+file intact. The script then runs `install` to fetch new releases. Older script versions
+stay, and production changes only on manual activation.
 
 ## Manual activation and rollback
 
 On the host, set `PYTHON_EXECUTABLE`, `DEPLOYMENT_ROOT` and `SCRIPT_VERSION` to the plan
-values. Replace X.Y.Z with an installed release. Run the same command with the previous
-release to roll back offline.
+values and replace X.Y.Z with an installed release. Pass the previous release to roll
+back, offline.
 
 ```bash
 export DEPLOYMENT_ROOT
@@ -47,8 +43,8 @@ script="$DEPLOYMENT_ROOT/precision_toolkit/deploy/$SCRIPT_VERSION/deploy.py"
 
 ## Standalone
 
-Use this daily cron job only if Bamboo is disabled. Copy `deployment/deploy.py` from a
-trusted checkout into `/srv/releases`. Append X.Y.Z to `install` to pin a release.
+Only if Bamboo is disabled: copy `deployment/deploy.py` from a trusted checkout into
+`/srv/releases` and add this cron job. Append X.Y.Z to `install` to pin a release.
 
 ```cron
 DEPLOYMENT_ROOT=/srv/releases
@@ -58,12 +54,12 @@ DEPLOYMENT_ROOT=/srv/releases
 ## Staging and migration
 
 1. Repeat installation in isolation. Check digests, permissions, locks and unchanged
-   production. Drain jobs, back up physical `main/` and rename to unused `main.legacy`.
-   If activation fails remove only the new link and restore the backup.
-2. Set `DEPLOYMENT_ROOT` in your staging shell. Switch versions and roll back. Each time
-   in a writable scratch directory, set
-   `r=$(readlink -f "$DEPLOYMENT_ROOT/precision_toolkit/main")`. Test
+   production. Drain jobs, back up physical `main/` and rename it to unused
+   `main.legacy`. If activation fails, remove only the new link and restore the backup.
+2. With `DEPLOYMENT_ROOT` set in your staging shell, switch versions and roll back. Each
+   time, in a writable scratch directory, set
+   `r=$(readlink -f "$DEPLOYMENT_ROOT/precision_toolkit/main")`, then test
    `"$r/.venv/bin/manual-diagnostic-metric-curation" --help` and
-   `nextflow run "$r/main.nf"` with approved test inputs. Record SIF paths and results.
-   Investigate baseline differences before production.
-3. Check locks, disk, rate limits and dependencies on failure. Preserve conflicts.
+   `nextflow run "$r/main.nf"` with approved test inputs. Record SIF paths and results,
+   and investigate baseline differences before production.
+3. On failure, check locks, disk, rate limits and dependencies. Preserve conflicts.

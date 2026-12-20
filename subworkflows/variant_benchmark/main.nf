@@ -125,8 +125,8 @@ workflow variant_benchmark_workflow {
         }
 
         def enable_refine = params.enable_refine
-        if (params.enable_refine && params.truvari_bench_options.contains("--sizemax -1")) {
-            log.warn(" truvari refine is disabled when --sizemax=-1 to avoid performance issues with large SVs.")
+        if (params.enable_refine && params.truvari_bench_options =~ /(^|\s)--sizemax(=|\s+)-1(\s|$)/) {
+            log.warn(" truvari refine is disabled when --sizemax is -1 to avoid performance issues with large SVs.")
             enable_refine = false
         }
 

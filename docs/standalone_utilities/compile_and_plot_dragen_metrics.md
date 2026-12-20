@@ -2,14 +2,15 @@
 
 DRAGEN outputs several QC reports for each sample, uniquely identified by its `RGSM`,
 which contains detailed metrics for each activated module of the pipeline. The specific
-reports generated depends on the modules that are enabled, but common reports include
+reports generated depend on the modules that are enabled, but common reports include
 `cnv_metrics.csv`, `coverage_metrics.csv`, `mapping_metrics.csv`, and `umi_metrics.csv`.
 
 While these reports are comprehensive, it can be tedious to locate specific metrics of
 interest across multiple files. The `compile-dragen-metrics` Python script can be used
 to extract selected metrics for a given `RGSM` (`--rgsm`) and consolidate them into a
 single report, `<RGSM>_MetricsOutput.tsv`, based on a user-provided JSON configuration
-file (`--metric-config-json`).
+file (`--metrics-json-config`). Each source file is read as `<RGSM>.<SourceName>`, for
+example `<RGSM>.mapping_metrics.csv`.
 
 After combining each sample's `<RGSM>_MetricsOutput.tsv` into an aggregated report,
 `plot-dragen-metrics` can be used to generate summary plots of each QC metric,
@@ -50,16 +51,6 @@ MAPPING/ALIGNING SUMMARY,,Reads without mate sequenced,0,0.00
 MAPPING/ALIGNING SUMMARY,,QC-failed reads,0,0.00
 MAPPING/ALIGNING SUMMARY,,Mapped reads,51138880,95.25
 # ... additional summary metrics ...
-...
-# ... summary metrics per read group ...
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Total reads in RG,53688528,100.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Number of duplicate marked reads,0,0.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Number of duplicate marked and mate reads removed,NA
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Number of unique reads (excl. duplicate marked reads),53688528,100.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Reads with mate sequenced,53688528,100.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Reads without mate sequenced,0,0.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,QC-failed reads,0,0.00
-MAPPING/ALIGNING PER RG,22M2GWLT4_lane6_ACTCGGCAAT-TTCAGTTGTC,Mapped reads,51138880,95.25
 ...
 ```
 
@@ -207,13 +198,17 @@ something like this:
 }
 ```
 
+DRAGEN reports many percentage metrics as counts. Name such a metric with the `_BASE`
+suffix (e.g. `PCT_CHIMERIC_READS_BASE`) and also map `MAPPED_READS`: the reported count
+is divided by `MAPPED_READS` to compute the percentage reported as `PCT_CHIMERIC_READS`.
+
 #### Note about the configuration file for `plot-dragen-metrics`
 
 Some pipelines already output an aggregated QC summary report, `MetricsOutput.tsv`, such
 as DRAGEN's TSO500 pipeline. As this report includes the QC metrics and the associated
 guideline-suggested LSL/USL values, mappings of QC metrics to their corresponding source
 files and definition of `LSL`/`USL` attributes aren't necessary; thus, a simplified
-configuration file can be supplied. An example of this is shown below:
+configuration file can be supplied. An example with a few TSO500 metrics is shown below:
 
 ```json
 {
@@ -223,28 +218,7 @@ configuration file can be supplied. An example of this is shown below:
         "MEDIAN_EXON_COVERAGE",
         "PCT_EXON_50X",
         "PCT_CHIMERIC_READS",
-        "USABLE_MSI_SITES",
-        "PCT_TARGET_HRD_50X",
-        "EXCESSIVE_TF",
-        "GENE_SCALED_MAD",
-        "MEDIAN_BIN_COUNT_CNV_TARGET",
-        "TOTAL_PF_READS",
-        "MEAN_FAMILY_SIZE",
-        "MEDIAN_TARGET_COVERAGE",
-        "PCT_EXON_100X",
-        "PCT_READ_ENRICHMENT",
-        "PCT_USABLE_UMI_READS",
-        "MEAN_TARGET_COVERAGE",
-        "PCT_ALIGNED_READS",
-        "PCT_CONTAMINATION_EST",
-        "PCT_TARGET_0.4X_MEAN",
-        "PCT_TARGET_50X",
-        "PCT_TARGET_100X",
-        "PCT_TARGET_250X",
-        "PCT_SOFT_CLIPPED_BASES",
-        "PCT_Q30_BASES",
-        "ALLELE_DOSAGE_RATIO",
-        "MEDIAN_TARGET_HRD_COVERAGE"
+        "TOTAL_PF_READS"
     ],
     "DataSources": {
         "PLACEHOLDER": {
@@ -259,28 +233,7 @@ configuration file can be supplied. An example of this is shown below:
                 "MEDIAN_EXON_COVERAGE.UOM": "Count",
                 "PCT_EXON_50X.UOM": "%",
                 "PCT_CHIMERIC_READS.UOM": "%",
-                "USABLE_MSI_SITES.UOM": "Count",
-                "PCT_TARGET_HRD_50X.UOM": "%",
-                "EXCESSIVE_TF.UOM": "NA",
-                "GENE_SCALED_MAD.UOM": "Count",
-                "MEDIAN_BIN_COUNT_CNV_TARGET.UOM": "Count",
-                "TOTAL_PF_READS.UOM": "Count",
-                "MEAN_FAMILY_SIZE.UOM": "Count",
-                "MEDIAN_TARGET_COVERAGE.UOM": "Count",
-                "PCT_EXON_100X.UOM": "%",
-                "PCT_READ_ENRICHMENT.UOM": "%",
-                "PCT_USABLE_UMI_READS.UOM": "%",
-                "MEAN_TARGET_COVERAGE.UOM": "Count",
-                "PCT_ALIGNED_READS.UOM": "%",
-                "PCT_CONTAMINATION_EST.UOM": "%",
-                "PCT_TARGET_0.4X_MEAN.UOM": "%",
-                "PCT_TARGET_50X.UOM": "%",
-                "PCT_TARGET_100X.UOM": "%",
-                "PCT_TARGET_250X.UOM": "%",
-                "PCT_SOFT_CLIPPED_BASES.UOM": "%",
-                "PCT_Q30_BASES.UOM": "%",
-                "ALLELE_DOSAGE_RATIO.UOM": "NA",
-                "MEDIAN_TARGET_HRD_COVERAGE.UOM": "Count"
+                "TOTAL_PF_READS.UOM": "Count"
             },
             "FactorOperations": {},
             "Failures": {
@@ -295,7 +248,7 @@ configuration file can be supplied. An example of this is shown below:
                 "PCT_CHIMERIC_READS.THRESHOLD": 8,
                 "PCT_CHIMERIC_READS.DIRECTION": "greater_than",
                 "TOTAL_PF_READS.THRESHOLD": 100000000,
-                "TOTAL_PF_READS.DIRECTION": "less_than",
+                "TOTAL_PF_READS.DIRECTION": "less_than"
             }
         }
     }
@@ -307,23 +260,26 @@ configuration file can be supplied. An example of this is shown below:
 ### 1. Compile specified metrics for each sample
 
 Run `compile-dragen-metrics` for each RGSM to extract metrics from DRAGEN QC reports,
-resulting in a `<RGSM>_MetricsOutput.tsv`.
+resulting in a `<RGSM>_MetricsOutput.tsv`. Use `--section-name` so the report has the
+`LSL Guideline` and `USL Guideline` columns that `plot-dragen-metrics` reads.
 
 ```bash
-compile-dragen-metrics --metrics-json-config <json_config> --analysis-dir <dragen_backbone_analysis_dir> --rgsm <rgsm> --output-folder <output_folder>
+compile-dragen-metrics --metrics-json-config <json_config> --analysis-dirs <dragen_backbone_analysis_dir> --rgsm <rgsm> --section-name "QC Metrics" --output-folder <output_folder>
 ```
 
 ### 2. Aggregate all samples' metrics into a single report
 
 Before plotting, metrics from each sample need to be combined into a single file. The
-script below can be used to recursively find all `<RGSM>_MetricsOutput.tsv` files,
-extract metric values, and create an aggregated `MetricsOutput.tsv`. This can be adapted
-as a Nextflow process or implemented within other workflow orchestration frameworks.
+script below recursively finds all `<RGSM>_MetricsOutput.tsv` files compiled with the
+same configuration file and section name, and writes an aggregated `MetricsOutput.tsv`
+with one value column per sample. This can be adapted as a Nextflow process or
+implemented within other workflow orchestration frameworks.
 
 ```bash
 #!/bin/bash
+set -euo pipefail
 
-if [ $# -lt 2 ]; then
+if [ $# -ne 2 ]; then
     echo "Usage: $(basename $0) <path to recursively search for backbone metric files> <output directory>"
     exit 1
 fi
@@ -357,5 +313,5 @@ rm -r "${tmp_dir}"
 Use `plot-dragen-metrics` with the aggregated TSV.
 
 ```bash
-plot-dragen-metrics --metrics-json-config <json_config> --metrics-files <metrics_output_tsv>
+plot-dragen-metrics --metrics-json-config <json_config> --metrics-files <metrics_output_tsv> --output-folder <output_folder>
 ```

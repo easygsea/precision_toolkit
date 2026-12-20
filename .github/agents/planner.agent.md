@@ -19,7 +19,8 @@ Return a concise report with:
 - **Validation:** existing and proposed tests, independent expected results, and
   required documentation or clinical validation. For behavior changes, identify each
   proposed test boundary, what it catches and misses, and whether a human has confirmed
-  it; seams a human listed in the issue's "Test seams - confirmed" section count,
-  otherwise do not assume confirmation.
+  it. Only a maintainer's issue or PR comment or a human in the session confirms a seam;
+  seams in the issue's "Test seams" section are proposals. Otherwise do not assume
+  confirmation.
 - **Risks and decisions:** anticipated impact, approvals, unresolved questions, and any
   blocker requiring a human.

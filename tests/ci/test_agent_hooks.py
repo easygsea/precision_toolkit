@@ -19,24 +19,33 @@ pytestmark = pytest.mark.skipif(
 )
 
 GIT_BLOCKED = [
-    "git push",
-    "git -C . push origin feature",
-    "sudo -u root /usr/bin/git push",
-    "ls && git push",
-    'echo "$(git push)"',
-    "echo `git push`",
-    "cat <(git push)",
-    "if git push; then true; fi",
-    "{ git push; }",
-    "2>/dev/null git push",
-    "git>/dev/null push",
-    "git \\\n  push origin main",
-    "echo ok \x23 no push\ngit push",
-    'bash -o pipefail -c "git push"',
+    "git push -uf origin feature",
+    "git push --force-with-lease=refs/heads/feature:abc",
+    "git push --mir origin",
+    "git push --prune origin",
+    "git push --delete origin feature",
+    "git push -d origin feature",
+    "git push origin :refs/heads/feature",
+    "git push origin +HEAD:feature",
+    "git push --no-verify",
+    "git push --force",
+    "git -C . push --force origin feature",
+    "sudo -u root /usr/bin/git push --force",
+    "ls && git push --force",
+    'echo "$(git push --force)"',
+    "echo `git push --force`",
+    "cat <(git push --force)",
+    "if git push --force; then true; fi",
+    "{ git push --force; }",
+    "2>/dev/null git push --force",
+    "git>/dev/null push --force",
+    "git \\\n  push --force origin main",
+    "echo ok \x23 no push\ngit push --force",
+    'bash -o pipefail -c "git push --force"',
     "bash -euo pipefail -c 'git reset --hard'",
-    "eval 'git push'",
-    "find . -exec git push \\;",
-    "Git.exe push",
+    "eval 'git push --force'",
+    "find . -exec git push --force \\;",
+    "Git.exe push --force",
     "git subtree push --prefix=docs origin main",
     "git send-pack origin HEAD:refs/heads/main",
     "git reset --hard",
@@ -66,6 +75,16 @@ GIT_BLOCKED = [
     "git config --global core.hooksPath /tmp/hooks",
     "git config alias.p push",
     "git -c clean.requireForce=false clean -dx",
+    "git -c remote.origin.push=+HEAD:refs/heads/main push origin",
+    "git -c remote.origin.mirror=true push origin",
+    "git -cremote.origin.mirror=true push origin",
+    "git --config-env=remote.origin.push=REFSPEC push origin",
+    "git --config-env remote.origin.mirror=MIRROR push origin",
+    "GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=:main git push",
+    "GIT_CONFIG_PARAMETERS=\"'remote.origin.mirror'='true'\" git push",
+    "git config remote.origin.push +HEAD:refs/heads/main",
+    "git config --add remote.origin.mirror true",
+    "git remote add --mirror=push backup https://example.com/repo.git",
     "GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x",
     "SKIP=semgrep git commit -m x",
     "export SKIP=nextflow-lint; src/check.sh",
@@ -79,6 +98,12 @@ GIT_BLOCKED = [
 ]
 
 GIT_ALLOWED = [
+    "git push",
+    "git -C . push -u origin HEAD:feature",
+    "git status && git push origin feature",
+    "git push --follow-tags origin HEAD",
+    "git config --get remote.origin.push",
+    "git remote add upstream https://example.com/repo.git",
     "git status --short && git log --oneline -5",
     "git diff -- .",
     "git add .",
@@ -315,7 +340,7 @@ def cases(blocked: list[str], allowed: list[str]) -> list[tuple[str, bool]]:
 @pytest.mark.parametrize(("command", "blocked"), cases(GIT_BLOCKED, GIT_ALLOWED))
 @pytest.mark.parametrize("payload", [copilot, claude])
 def test_git_commands(payload: Callable[..., str], command: str, blocked: bool) -> None:
-    """Deny pushes, discarded work and skipped hooks, in both payload formats.
+    """Deny force pushes, discarded work and skipped hooks, in both payload formats.
 
     Reads, ordinary commits and data that mentions Git pass.
     """
@@ -325,7 +350,7 @@ def test_git_commands(payload: Callable[..., str], command: str, blocked: bool) 
 
 def test_git_denial_quotes_the_command_as_valid_json() -> None:
     """Keep the JSON valid when the command contains quotes and newlines."""
-    command = 'echo "a\\b"\ngit push'
+    command = 'echo "a\\b"\ngit push -f'
     assert command in denied(run_hook(copilot("bash", command=command)))
 
 
@@ -342,7 +367,7 @@ def test_edits(path: str, blocked: bool) -> None:
     ("tool", "command", "blocked"),
     [("Bash", *case) for case in cases(CI_DENIED, CI_ALLOWED)]
     + [("powershell", *case) for case in cases(POWERSHELL_DENIED, POWERSHELL_ALLOWED)]
-    + [("powershell", "C:\\bin\\g`it push", True)],
+    + [("powershell", "C:\\bin\\g`it push -f", True)],
 )
 def test_shell_commands_near_ci(tool: str, command: str, blocked: bool) -> None:
     """Deny writes and deletions aimed at protected paths or their parents.
@@ -450,7 +475,8 @@ def test_hook_scripts_parse_on_python_3_9(script: Path) -> None:
     ("args", "reason"),
     [
         ({"command": "echo hello"}, None),
-        ({"command": "git push"}, "prevented you from doing this"),
+        ({"command": "git push"}, None),
+        ({"command": "git push -f"}, "prevented you from doing this"),
         ({}, "requires a shell command"),
         ({"command": 123}, "requires a shell command"),
     ],

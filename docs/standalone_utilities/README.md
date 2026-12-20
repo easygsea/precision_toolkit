@@ -13,77 +13,16 @@
 
 ## Compile DRAGEN Metrics
 
-The `compile-dragen-metrics` tool extracts backbone QC metrics for a provided
+The `compile-dragen-metrics` tool extracts backbone QC metrics for one
 [read group sample name (RGSM)](https://help.dragen.illumina.com/product-guide/dragen-v4.4/dragen-host-software#multiple-fastq-input-files)
-from DRAGEN output files based on a JSON-formatted configuration file that specifies the
-source files (`SourceName`) and column mappings (`Mappings`). RGSM, specified with
-`--rgsm`, is an identifier used by DRAGEN to link multiple read groups to a single
-sample. This ensures that reads from the same sample, despite being distributed across
-multiple lanes or libraries, are processed collectively.
-
-For example, given the following configuration file:
-
-```json
-{
-    "ReportedMetrics": [
-        "TOTAL_PF_READS",
-        "PCT_CHIMERIC_READS",
-        "PCT_CONTAMINATION_EST"
-    ],
-    "DataSources": {
-        "MAPPING/ALIGNING SUMMARY": {
-            "SourceName": "mapping_metrics.csv",
-            "SourceType": "CSV",
-            "AllowSourceFileToBeMissing": true,
-            "DefaultValueOnMissing": null,
-            "Mappings": {
-                "TOTAL_PF_READS": "{'Row':['Total input reads', 2],'Col':[3]}",
-                "MAPPED_READS": "{'Row':['Mapped reads', 2],'Col':[3]}",
-                "PCT_CHIMERIC_READS_BASE": "{'Row':['Supplementary (chimeric) alignments', 2],'Col':[3]}",
-                "PCT_CONTAMINATION_EST": "{'Row':['Estimated sample contamination', 2],'Col':[3]}"
-            },
-            "Constants": {
-                "TOTAL_PF_READS.UOM": "Count",
-                "TOTAL_PF_READS.RAD": 0,
-                "MAPPED_READS.FACTOR": 0.0001,
-                "PCT_CHIMERIC_READS.UOM": "%",
-                "PCT_CHIMERIC_READS.RAD": 2,
-                "PCT_CHIMERIC_READS.USL": 8.0,
-                "PCT_CHIMERIC_READS.FACTOR": 100,
-                "PCT_CONTAMINATION_EST.FACTOR": 100,
-                "PCT_CONTAMINATION_EST.UOM": "%",
-                "PCT_CONTAMINATION_EST.RAD": 2
-            },
-            "FactorOperations": {
-                "MAPPED_READS.FACTOR": "add",
-                "PCT_CHIMERIC_READS.FACTOR": "multiply",
-                "PCT_CONTAMINATION_EST.FACTOR": "multiply"
-            },
-            "Failures": {
-                "PCT_CONTAMINATION_EST.THRESHOLD": 0.02,
-                "PCT_CONTAMINATION_EST.DIRECTION": "greater_than"
-            }
-        }
-    }
-}
-```
-
-`compile-dragen-metrics` will look for the source file `<RGSM>_mapping_metrics.csv` in
-each directory passed to `--analysis-dirs` and extract values for the metrics
-`TOTAL_PF_READS`, `MAPPED_READS`, `PCT_CHIMERIC_READS_BASE`, and
-`PCT_CONTAMINATION_EST`. As many metrics expressed as percentages are reported as counts
-in DRAGEN source files, further calculation is required. These metrics are specified
-with the `_BASE` suffix (e.g. `PCT_CHIMERIC_READS_BASE`), indicating that the reported
-count must be divided by `MAPPED_READS` to compute the corresponding percentage.
+from DRAGEN output files. RGSM, specified with `--rgsm`, is the identifier DRAGEN uses
+to process a sample's reads together across lanes or libraries. A JSON configuration
+file (`--metrics-json-config`) lists the metrics to report, where to find each one, and
+how to format and classify it. Source files are read as `<RGSM>.<SourceName>` from each
+directory passed to `--analysis-dirs`.
 
 Extracted QC metrics are written to `<RGSM>_MetricsOutput.tsv` in the order listed in
-the `ReportedMetrics` section, with metric names and values formatted according to
-attributes defined in the `Constants` section of the configuration file. Common
-attributes include:
-
-- `FACTOR`: scale **factor**
-- `RAD`: **r**ounding **a**t **d**isplay
-- `UOM`: **u**nit **o**f **m**easurement
+the `ReportedMetrics` section of the configuration file.
 
 By default, `<RGSM>_MetricsOutput.tsv` is a flat TSV with columns `Metric (UOM)`,
 `Category`, `<RGSM>`, `FailureDirection`, `Threshold`, and `Status`. Metrics with
@@ -128,19 +67,19 @@ For detailed documentation of how to prepare the configuration file, see
 
 ## Convert Multi-Sample VCF File into Single-Sample VCF files
 
-The `convert-multi-sample-vcf` tool allows to convert multi-sample VCF file into a
-folder of multiple single-sample VCFs for better analysis of each individual sample.
+The `convert-multi-sample-vcf` tool converts a multi-sample VCF file into a folder of
+single-sample VCFs for analysis of each individual sample.
 
 Usage:
 
-```commandline
-convert-multi-sample-vcf <PATH/TO/VCF> --output-folder <OUTPUT NAME> (--suffix <SUFFIX FOR OUTPUT FILES>)
+```bash
+convert-multi-sample-vcf <PATH/TO/VCF> --output-folder <OUTPUT_FOLDER> [--suffix <SUFFIX_FOR_OUTPUT_FILES>]
 ```
 
 ## Count Variants By Size
 
-`count-variants-by-size` is a tool that counts the number of variants in a VCF file by
-size.
+`count-variants-by-size` counts the variants in a VCF file, or in each VCF file in a
+folder, by size.
 
 Example usage:
 
@@ -162,30 +101,13 @@ Example output:
 
 ## Generate Standardized BED
 
-The `generate-standardized-bed` tool reformats a BED file in BED6+4 format into a
-4-column BED file and standardizes feature names. As intron features are not typically
-included in BED files, users can enable intron calculation using `--output-introns`.
-
-Specifically, the input BED file should have the following columns:
-
-01. chrom: chromosome
-02. chromStart: start position
-03. chromEnd: end position
-04. geneSymbol: gene symbol
-05. score: score or "." if missing
-06. strand: strand orientation or "." if missing
-07. source: GTF/GFF source field or "." if missing
-08. feature: GTF/GFF feature type
-09. frame: GTF/GFF frame field or "." if missing
-10. attributes: GTF/GFF attributes
-
-This will be converted into a 4-column BED file consisting of:
-
-1. chrom: chromosome
-2. chromStart: start position
-3. chromEnd: end position
-4. featureName: feature name with the format
-   `<gene_symbol>_<refseq_accession>_<feature><exon_number>`
+The `generate-standardized-bed` tool reformats a BED6+4 file, typically converted from a
+GTF with `bedops gtf2bed`, into a 4-column BED file (`chrom`, `chromStart`, `chromEnd`,
+`featureName`) with standardized feature names of the form
+`<gene_symbol>_<refseq_accession>_<feature><exon_number>`. As intron features are not
+typically included in BED files, users can enable intron calculation using
+`--output-introns`. The [BED Standardization Tool](generate_standardized_bed.md) guide
+lists the expected input columns.
 
 By default, `refseq_accession` is parsed from the `transcript_id` attribute; however,
 another attribute can be specified using `--attribute-key`. For features lacking the
@@ -212,26 +134,17 @@ generate-standardized-bed --bed-file <bed> --output-folder <output_folder> [--at
 Example output:
 
 ```bash
-chrX	154021572	154031450	MECP2_NM_001110792.2_EXON3
 chrX	154021572	154031450	MECP2_NM_004992.4_EXON4
-chrX	154021572	154097717	MECP2_NM_001110792.2_TRANSCRIPT
 chrX	154021572	154097717	MECP2_NM_004992.4_TRANSCRIPT
 chrX	154021572	154097717	MECP2_GENE
-chrX	154030366	154030369	MECP2_NM_001110792.2_STOP_CODON3
 chrX	154030366	154030369	MECP2_NM_004992.4_STOP_CODON4
-chrX	154030369	154031450	MECP2_NM_001110792.2_CDS3
 chrX	154030369	154031450	MECP2_NM_004992.4_CDS4
-chrX	154032206	154032557	MECP2_NM_001110792.2_CDS2
 chrX	154032206	154032557	MECP2_NM_004992.4_CDS3
-chrX	154032206	154032557	MECP2_NM_001110792.2_EXON2
 chrX	154032206	154032557	MECP2_NM_004992.4_EXON3
 chrX	154092183	154092209	MECP2_NM_004992.4_CDS2
 chrX	154092183	154092307	MECP2_NM_004992.4_EXON2
 chrX	154092206	154092209	MECP2_NM_004992.4_START_CODON2
-chrX	154097603	154097665	MECP2_NM_001110792.2_CDS1
-chrX	154097603	154097717	MECP2_NM_001110792.2_EXON1
 chrX	154097603	154097717	MECP2_NM_004992.4_EXON1
-chrX	154097662	154097665	MECP2_NM_001110792.2_START_CODON1
 ```
 
 ### Interpretation of `exon_number`
@@ -241,8 +154,8 @@ According to
 `exon_number` is a key found in the attributes field of all features except genes and
 transcripts. This integer value indicates the exon position in the transcript from its
 5' end. Thus, in the example above, `*_START_CODON2` indicates that the start codon for
-this transcript is in exon 2 and `_STOP_CODON4` indicates that the stop codon is in exon
-4\.
+this transcript is in exon 2 and `*_STOP_CODON4` indicates that the stop codon is in
+exon 4.
 
 For detailed documentation of how to use this tool to generate target BED files, see
 [BED Standardization Tool](generate_standardized_bed.md).
@@ -250,18 +163,21 @@ For detailed documentation of how to use this tool to generate target BED files,
 ## Jira Table Converter
 
 The `jira-table` tool converts structured data files (CSV, TSV, Excel, and JSON) into a
-neatly formatted JIRA table.
+neatly formatted JIRA table. Without an input file, it reads from standard input.
 
 Example Usage:
 
 ```bash
 jira-table <PATH/TO/INPUT_FILE>
+cat <PATH/TO/INPUT_FILE> | jira-table
 ```
 
 **Optional Parameters:**
 
-- `--format`: Specify input file format (e.g., TSV, CSV).
-- `--delimiter`: Specify a custom delimiter for parsing data.
+- `--format`: Input file format (`csv`, `tsv`, `excel` or `json`; detected from the file
+  extension by default).
+- `--delimiter`: Specify a custom delimiter for parsing CSV/TSV data.
+- `--no-headers`: Treat the first row as data instead of headers.
 - `--heading`: Add a table heading.
 - `--summary`: Add a short description along with the table.
 - `--float-format`: Control output format for float values.
@@ -278,7 +194,7 @@ workflow has been run.
 To view the help message, run:
 
 ```bash
-apptainer exec <path/to/precision_toolkit_latest.sif> manual-diagnostic-metric-curation -h
+apptainer exec <path/to/precision_toolkit.sif> manual-diagnostic-metric-curation -h
 ```
 
 Example usage is provided in the
@@ -324,7 +240,7 @@ datasets. Runtime and memory requirements may increase for larger-scale assays, 
 WGS, due to the increased number of variants that must be processed.
 
 By default, y-axis gridlines are not displayed. Use `--y-gridlines` to enable minor
-y-axis gridlines at 0.01 intervals, including the major y-axis tick positions
+y-axis gridlines at 0.01 intervals, including the major y-axis tick positions.
 
 Usage:
 
@@ -373,8 +289,12 @@ The `plot-dragen-metrics` tool generates summary plots for backbone QC metrics i
 `MetricsOutput.tsv` file(s) output by DRAGEN. Plot settings (i.e. metrics to plot,
 thresholds, proposed thresholds) are specified in a JSON-formatted configuration file.
 If `compile-dragen-metrics` was used previously, the same configuration file can be
-supplied to `plot-dragen-metrics` — refer to the
-[`compile-dragen-metrics` documentation](#compile-dragen-metrics) for an example.
+supplied to `plot-dragen-metrics`.
+
+Each metrics file must use the sectioned layout, with columns `Metric (UOM)`,
+`LSL Guideline`, `USL Guideline` and one value column per RGSM. DRAGEN TSO 500 writes
+this layout, as does `compile-dragen-metrics` with `--section-name`. The default flat
+output of `compile-dragen-metrics` cannot be plotted.
 
 Of particular importance for `plot-dragen-metrics` is the `ReportedMetrics` section,
 which specifies the metrics to plot, and the following attributes defined in the
@@ -430,7 +350,7 @@ utility.
 Usage:
 
 ```bash
-<path/to/precision_toolkit/src/bin/>liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain
+<path/to/precision_toolkit>/src/precision_toolkit/cli/liftover_sv_vcf.sh input.vcf output.vcf chain_file.chain
 ```
 
 For detailed documentation and examples, see

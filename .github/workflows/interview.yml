@@ -7,7 +7,7 @@ jobs:
     if: >-
       !github.event.issue.pull_request && github.event.issue.state == 'open' && github.event.issue.user.type == 'User' &&
       (github.event_name == 'issues' || (github.event.comment.user.id == github.event.issue.user.id &&
-      contains(github.event.issue.labels.*.name, 'interview')))
+      contains(github.event.issue.labels.*.name, 'interview')) || contains(github.event.comment.body, '/retry'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs: {conversation: "${{ steps.turn.outputs.conversation }}", guide: "${{ steps.turn.outputs.guide }}"}

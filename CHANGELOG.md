@@ -2,6 +2,22 @@
 
 ## Version History
 
+### v1.5.5 - 2026-12-19
+- Improvement: Allow regular `git push` in the agent hook while blocking force pushes, remote deletions, push refspec or mirror configuration and hook bypasses. Give the Orchestrator access to all available session tools.
+- Improvement: Clarify how `--read_fail_tolerance` selects the BASEQ and MAPQ percentile in target evaluation and update the example output headers.
+- Improvement: Document branch naming, `/retry` and its rollout check. Issue `Test seams` are proposals: agents need a maintainer comment or a human in the session to confirm a seam before writing tests.
+- Improvement: Drop the issue number from branch names: `(feature|hotfix|improvement|copilot)/brief_description`, without dots.
+- Improvement: Prefill proposed test seams in Copilot interview drafts under `Test seams` instead of Open questions.
+- Improvement: Replace the issue description with the confirmed draft on `/confirm` in a Copilot interview, keeping the original report as literal text in a collapsed section. After `/retry`, a new confirmation leaves the confirmed description unchanged, unless the earlier description update failed.
+- Improvement: Resume a failed, stopped or confirmed Copilot interview with `/retry` from the reporter or a user with write access. Allow three counted retries; refused retries and retries that fail again don't count. Refuse `/retry` at 99 or more comments. Send Copilot only turns since the retry; it can read earlier ones on demand.
+- Improvement: Review all documentation against the code. Correct resources and retries, engine reference requirements, option syntax, defaults, output file names, command and flag names, the DRAGEN plotting pipeline, the liftover path, the image architecture, CI triggers and broken links. Remove outdated and duplicated text.
+- Bugfix: Keep the full report when a reporter quotes the interview's original-report marker. Only a collapsed section the interview wrote counts as the original report.
+- Bugfix: Pass `--cohort_percent_library_fail_threshold 0.75` in the target evaluation threshold test. It passed the parameter's old name, `--base_fail_tolerance`, which Nextflow ignored, so it ran with the default.
+- Bugfix: Show `plot-dragen-metrics -h` instead of crashing, and show `plot-dragen-metrics` and `generate-standardized-bed` under their own names in help output.
+- Bugfix: Skip Truvari refine when `--truvari_bench_options` sets `--sizemax=-1`, as it already did for `--sizemax -1`.
+
+---
+
 ### v1.5.4 - 2026-12-19
 - Bugfix: Accept `apply_patch` edits, sent as raw patch text, in the agent hook and check every path they name.
 - Bugfix: Let agents read protected files with the `str_replace_editor` view command in the agent hook.

@@ -1,185 +1,158 @@
 # GitHub Actions Workflows
 
-Development, review, and merges happen on GitHub. These workflows check pull requests
-and prepare the Copilot coding agent.
+These workflows check pull requests and support the
+[agent-assisted process](../../docs/agent-assisted-development.md).
 
-| Workflow                                       | Trigger                                                   | Purpose                                         |
-| ---------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
-| [Check](check.yml)                             | PR, main or release tag push, manual                      | `src/check.sh` and the Apptainer workflow tests |
-| [PR Body](pr-body.yml)                         | Pull request opened, edited, reopened or pushed           | Check the body against the PR template          |
-| [Copilot Setup Steps](copilot-setup-steps.yml) | Copilot session, workflow or setup action changes, manual | Install the toolchain the agent needs           |
-| [Issue interview](interview.yml)               | New issues and reporter replies                           | Interview the reporter with Copilot             |
+- [Check](check.yml) (PRs, pushes to main or release tags, manual): `src/check.sh` and
+  the Apptainer workflow tests.
+- [PR Body](pr-body.yml) (PR opened, edited, reopened or pushed): checks the body
+  against the PR template.
+- [Copilot Setup Steps](copilot-setup-steps.yml) (Copilot sessions, PRs changing it or
+  the setup action, manual): installs the agent's toolchain.
+- [Issue interview](interview.yml) (new issues, reporter replies, `/retry`): interviews
+  the reporter with Copilot.
 
-Supporting files:
-
-- [Set up CI](../actions/setup-ci/action.yml) installs uv, the locked development
-  dependencies, Java and Nextflow for lint and workflow tests and Copilot Setup Steps.
-- The Orchestrator saves a checkpoint before starting the
-  [PR watcher](../scripts/wait_for_review.py). The watcher checks both Check jobs and
-  the Copilot review for the current PR commit immediately, then once a minute, and once
-  more 30 seconds before the budget ends. When a job ran more than once, it waits for
-  every run to finish and uses both jobs from the run that finished last. A retry
-  replaces the earlier result for that job within the same run. After both jobs pass,
-  the watcher fetches all pages if `gh pr view` returns 100 reviews. This lets it find
-  the latest Copilot review for the current head. All GitHub CLI calls in a poll share a
-  30-second limit. The default ten-minute budget includes GitHub CLI response time. If
-  the budget expires, the agent asks a developer to resume the session. See
-  [Waiting for CI and review](../../docs/agent-assisted-development.md#waiting-for-ci-and-review)
-  for timeout options and how to resume.
-
-The end-to-end process these workflows support is described in
-[Agent-assisted development](../../docs/agent-assisted-development.md).
+[Set up CI](../actions/setup-ci/action.yml) installs uv, the locked development
+dependencies, Java and Nextflow. The [PR watcher](../scripts/wait_for_review.py) polls
+the latest run of both Check jobs and the latest Copilot review on the current commit
+about once a minute (see
+[Waiting for CI and review](../../docs/agent-assisted-development.md#waiting-for-ci-and-review)).
 
 ## Issue interview
 
-The [interview workflow](interview.yml) runs from the default branch. It creates
-`interview` and `needs maintainer review` as needed and preserves existing label colors
-and descriptions. No manual label setup is required. Allow GitHub Actions to run the
-pinned GitHub Agentic Workflows actions. The caller grants the generated workflow read
-access to actions, checks, contents and pull requests, issue write access and OIDC token
-issuance. Each generated job receives a subset of those grants.
+### Setup
 
-Confirm that the organization providing the seat permits Copilot CLI automation for this
-repository. On the account with the seat, create a
+The [workflow](interview.yml) runs from the default branch and creates the `interview`
+and `needs maintainer review` labels if missing. Allow Actions to run the pinned GitHub
+Agentic Workflows actions. The caller grants read access to actions, checks, contents
+and pull requests, issue write access and OIDC tokens; each generated job gets a subset.
+
+Confirm that the organization providing the Copilot seat permits Copilot CLI automation
+here. On that account, create a
 [fine-grained personal access token](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli)
-with your personal account as resource owner, public repositories only and the **Copilot
-Requests** account permission. Grant no additional repository permissions. Save it as
-the Actions repository secret `INTERVIEW_COPILOT_TOKEN` and rotate it before expiry. The
-workflow uses its separate built-in token for issue updates. Anyone who can file issues
-can consume the token owner's Copilot usage across multiple reports. Review budgets and
-data sharing before rollout.
+owned by your personal account, for public repositories only, with only the **Copilot
+Requests** account permission. Save it as the Actions secret `INTERVIEW_COPILOT_TOKEN`
+and rotate it before expiry; issue updates use the built-in token. Anyone who can file
+issues spends the token owner's Copilot usage, so review budgets and data sharing first.
 
-Plan for delays if several reports arrive together. The outer workflow queues turns per
-issue, but all issues share one Copilot agent queue (`gh-aw-copilot-interview`). Only
-one agent job runs at a time. A stalled job can delay replies on other issues until it
-reaches its 60-minute timeout.
+All issues share one Copilot agent queue (`gh-aw-copilot-interview`), one job at a time,
+so simultaneous reports wait, and a stalled job can delay others until its 60-minute
+timeout.
 
-The assistant automatically starts an interview on new human-authored issues, including
-those opened without the form. Existing threads without an interview stay untouched. If
-Copilot is unavailable, the workflow posts a fallback reply and routes the report to a
-maintainer.
+### Behavior
 
-The [script](../scripts/interview.mjs) handles confirmation, stop requests and duplicate
-events without calling Copilot. For other turns it prepares the context for the
-[agentic workflow](interview.md). GitHub Agentic Workflows manages the Copilot CLI and
-threat detection. Copilot receives the issue number, title, body, reporter comments,
-previous assistant content, grill-me skill and README overview. The opening turn only
-asks questions. Subsequent prompts include the
-[specification template](../../.agents/skills/grill-me/agent-work.json), which defines
-the draft fields, order and allowed options. The agent has no GitHub tools. After threat
-detection, a custom safe output job validates one proposed reply before posting it. A
-new reporter comment or interview reply supersedes the pending turn. Title and body
-edits reach Copilot on the next turn. The fallback job checks for an unanswered turn and
-routes it to manual review. No model output can assign work or approve it. Invalid
-drafts, a missing token, eight model turns without confirmation, 100 comments or input
-over 32,000 characters route the report to `needs maintainer review`. Check Actions logs
-for GitHub API failures.
+Interviews start on new human-authored issues, form or not, not on existing threads. If
+Copilot is unavailable, a fallback reply routes the report to a maintainer.
 
-Removing `interview` pauses an unfinished interview. Re-add it to resume on the
-reporter's next comment. Label changes alone do not trigger a reply.
+The [script](../scripts/interview.mjs) handles `/confirm`, `/stop`, `/retry` and
+duplicate events itself and prepares context for the [agentic workflow](interview.md),
+which runs Copilot CLI with threat detection. Copilot sees the issue, reporter comments,
+earlier assistant content, the grill-me skill and the README overview; after the opening
+turn, which only asks questions, also the
+[specification template](../../.agents/skills/grill-me/agent-work.json). Its
+`interview_history` tool reads only the triggering issue, and a safe output job
+validates its one reply. A newer comment or reply supersedes a pending turn; title and
+body edits arrive next turn. A fallback job routes unanswered turns to manual review. No
+model output can assign or approve work. Invalid drafts, a missing token, eight turns
+without confirmation, 100 comments or input over 32,000 characters route the report to
+`needs maintainer review`; check Actions logs for API failures.
 
-Draft confirmation or a manual handoff ends the automated interview for that issue. If
-you replace `needs maintainer review` with `interview` after either outcome, the
-reporter's next comment restores `needs maintainer review` and removes `interview`
-without a bot reply. Continue the discussion manually on the issue.
+Removing `interview` pauses an interview; re-adding it resumes on the reporter's next
+comment.
+
+The first `/confirm` replaces the description with the draft, a link to it and the
+original report as literal text in a collapsed section, shortened if too long (edit
+history keeps it). A failed update is noted in the confirmation comment. Later
+confirmations leave the description unchanged and link the new draft for a maintainer.
+`/retry` sends Copilot the confirmed draft without the collapsed report if the
+description matches the checksum in this issue's bot confirmation; otherwise it is a
+full report.
+
+Confirmation or manual handoff ends the interview; if `interview` is re-added, the
+reporter's next comment restores `needs maintainer review` silently, so continue
+manually. `/retry` alone, from the reporter or a writer, resumes a failed, stopped or
+confirmed interview, swapping the labels back, up to three counted times. Copilot gets
+post-retry turns and can read earlier ones. Refused retries get a short reply; neither
+they nor retries that fail again count. Issues with 99 or more comments can't be
+retried.
+
+### Changing it
 
 Edit `interview.md` and regenerate [interview.lock.yml](interview.lock.yml) with `gh aw`
-v1.4.8 and the corresponding pinned `github/gh-aw-actions` commit. Commit both files
-together.
+v1.4.8 and the matching pinned `github/gh-aw-actions` commit; commit both together.
 
 ```sh
 gh aw compile interview --action-mode action --action-tag 77d9990c6365a3aec005be071518ac236abafce5
 ```
 
-Run `node --test tests/ci/interview.test.mjs` for offline tests. After rollout, open an
-issue with fictional data, answer a question, request a correction and reply with
-`/confirm` to the draft. Verify the final comment links that draft, the review label
-replaces the interview label and no agent is assigned.
+Run `node --test tests/ci/interview.test.mjs` offline. After rollout, on an issue with
+fictional data, answer a question, request a correction and `/confirm`. Check that the
+final comment links the draft, the description holds it, the review label replaced the
+interview label and no agent is assigned. Then `/retry` and check that the next question
+follows.
 
 ## Check
 
-PRs must increase the major, minor or patch version in `pyproject.toml` relative to the
-base commit and add a new changelog entry under that version. If another PR takes the
-same version, update the branch and bump again.
+PRs must raise the version in `pyproject.toml` above the base commit and add a changelog
+entry under it. If another PR takes the version, update the branch and bump again.
 
-Two required checks run on every pull request and on pushes to `main`:
+Jobs run on every pull request and push to `main`. `lint-and-python-tests` and
+`workflow-tests` are the required checks; rulesets and agent instructions name them, so
+keep both names.
 
-- `lint-and-python-tests` installs Nextflow and caches pre-commit environments.
-  `src/check.sh` runs pre-commit on all files, including the `nextflow-lint` hook,
-  followed by standalone, unit and CI safeguard tests. The summary counts skipped pytest
-  cases and hooks explicitly skipped via `SKIP`. Hooks with no matching files are
-  excluded. Each affected suite and each explicitly skipped hook produces a `SKIP` line
-  for the warning annotations. PNG checksum differences alone produce a warning because
-  plots can render differently outside the release image.
-- `image` checks the final Apptainer image cache first. A hit skips the entire build.
-  Both cache keys include the runner architecture, `Dockerfile`, `pyproject.toml`,
-  `uv.lock` and the
-  [shared Docker and Apptainer image build script](../scripts/build_apptainer_image.sh).
-  The base key ignores the toolkit's own version in both metadata files. The final key
-  includes the full metadata files, `src/`, `README.md` and `apptainer.def`. Only a miss
-  on both caches triggers the disk space check, Docker build and conversion to a base
-  SIF. The job saves a new base immediately, then builds the final image with the
-  current metadata and shares it as a one-day artifact.
-- `suite` runs standalone tests in the image with two workers and strict PNG checks,
-  alongside a separate runner for each workflow test file. Each runner uploads
-  `results.xml` as `workflow-test-results-<index>`, even if another suite fails.
-- `workflow-tests` requires a successful image job and all suite results. The local
-  `src/run_workflow_tests.sh` still runs the full directory by default.
+- `lint-and-python-tests` runs `src/check.sh` (pre-commit on all files, including
+  `nextflow-lint`, then standalone, unit and CI safeguard tests). Skips get `SKIP`
+  warning annotations; PNG-only checksum differences warn, since plots render
+  differently outside the release image.
+- `image` skips the build on a final cache hit. Both cache keys cover the runner
+  architecture, `Dockerfile`, `pyproject.toml`, `uv.lock` and the
+  [build script](../scripts/build_apptainer_image.sh); the base key ignores the
+  toolkit's own version, and the final key adds the full metadata, `src/`, `README.md`
+  and `apptainer.def`. A double miss builds and saves a base SIF, then shares the final
+  image as a one-day artifact.
+- `suite` runs the standalone tests in the image (two workers, strict PNG checks) and
+  each workflow test file on its own runner, uploading `results.xml` as
+  `workflow-test-results-<index>` even if another suite fails.
+- `workflow-tests` requires the image job and all suite results.
 
-The [summary script](../scripts/check_summary.py) reads each local pytest report once in
-`stats` mode to count skips and identify PNG-only failures. A missing or malformed
-report fails the check. Test runners also run summary steps after failures. These steps
-write a short job summary (the `check.sh` status and failed-test lines, or the JUnit
-totals and failed tests) and emit up to ten annotations per step. `gh run view <run-id>`
-lists those annotations, so agents and reviewers can see what failed without downloading
-logs. A missing JUnit report or check log fails the summary step.
-`tests/ci/test_check_summary.py` covers the script.
-
-Pushes to `main` populate the image caches, since pull request branches can restore
-caches saved from `main`. Branch rulesets and agent instructions refer to
-`lint-and-python-tests` and `workflow-tests` by name, so keep both job names unchanged.
+The [summary script](../scripts/check_summary.py) (tested by
+`tests/ci/test_check_summary.py`) counts skips and PNG-only failures from each pytest
+report; a missing or malformed report or log fails it. Summary steps run even after
+failures and emit up to ten annotations per step, visible in `gh run view <run-id>`.
+Pushes to `main` populate the image caches that PR branches restore.
 
 ### Release the tested SIF
 
-1. Add a new `vX.Y.Z` tag matching the version in `pyproject.toml`. Published tags
-   cannot be reused.
-2. On first publication, open the `precision_toolkit` package on GitHub and select
-   **Package settings → Change visibility → Public**. If the anonymous pull failed,
-   rerun only `verify` in GitHub Actions.
-3. Review the draft release, archive, commit and SIF digests before publishing manually.
+1. Add a new `vX.Y.Z` tag matching `pyproject.toml`. Published tags cannot be reused.
+2. On first publication, set the `precision_toolkit` package to public (**Package
+   settings → Change visibility → Public**). If the anonymous pull failed, rerun only
+   `verify`.
+3. Review the draft release, archive, commit and SIF digests, then publish manually.
 
 ## PR Body
 
-The [PR body checker](../scripts/check_pr_body.py) checks the sections in the
-[PR template](../pull_request_template.md), the issue link, the risk scores and the
-maximum revalidation level. In the Issue section, use a closing keyword such as
-`Closes #7`, `Fixes: #7`, or `Closes org/repo#7` for an issue in another repository.
-Write the reference as plain text outside inline code, fenced blocks and indented code
-blocks.
-
-Use exactly `**Door:** one-way` or `**Door:** two-way` on its own line. Keep the blast
-radius on the same line as its label. Give each risk a unique number and use it once in
-a heading such as `### Risk 1:` and once in the summary table. The checker also
-recognizes `### Risk #1:`, `### **Risk** 1:`, `### __Risk 1__`, `### **Risk 1:**` and
-deeper headings such as `#### Risk 1:`. Describe the risk and its controls below the
-heading in prose or a separate table. The risk summary table alone does not count as a
-description.
-
-Keep the template's column names and order. The checker also accepts the shorter
-headings `Risk Level` and `Revalidation`. It rejects reordered columns because swapping
-Severity and Probability can change the score. For every revalidation level except
-`None`, include a colon and the scope in the risk row. The maximum only needs the level.
-Escape a literal pipe as `\|` to keep it inside a cell. For example,
-`Informal Functional Testing: A \| B` fits in one revalidation cell.
-
-To check a draft saved as `BODY.md`, run
+The [checker](../scripts/check_pr_body.py) validates the
+[template](../pull_request_template.md) sections, issue link, risk scores and maximum
+revalidation level. Check a draft with
 `uv run python .github/scripts/check_pr_body.py BODY.md` from the repository root.
+
+- Issue: a closing keyword such as `Closes #7`, `Fixes: #7` or `Closes org/repo#7`, as
+  plain text outside inline code, fenced or indented code.
+- `**Door:** one-way` or `**Door:** two-way` exactly, on its own line; the blast radius
+  on the same line as its label.
+- Each risk has a unique number, used once in a heading such as `### Risk 1:` and once
+  in the summary table. `### Risk #1:`, `### **Risk** 1:`, `### __Risk 1__`,
+  `### **Risk 1:**` and deeper headings (`#### Risk 1:`) also work. Describe the risk
+  and controls below the heading; the summary table alone doesn't count.
+- Keep the template's column names and order (short forms `Risk Level` and
+  `Revalidation` are accepted): swapping Severity and Probability changes the score.
+  Revalidation levels other than `None` need a colon and scope in the risk row; the
+  maximum needs only the level. Escape literal pipes as `\|`, e.g.
+  `Informal Functional Testing: A \| B`.
 
 ## Copilot Setup Steps
 
-GitHub runs the `copilot-setup-steps` job before the Copilot coding agent starts,
-provided the workflow is on the default branch. It installs `uv`, the project
-dependencies, the pinned `ty`, `bandit` and `semgrep` versions, Java and Nextflow,
-`shellcheck` and `shfmt`, and the `pre-commit` hooks. Pushes and pull requests that
-change this workflow or the [shared setup action](../actions/setup-ci/action.yml) also
-run the setup job.
+Before the Copilot coding agent starts, GitHub runs `copilot-setup-steps` from the
+default branch. It installs `uv`, the project dependencies, pinned `ty`, `bandit` and
+`semgrep`, Java, Nextflow, `shellcheck`, `shfmt` and the `pre-commit` hooks. PRs that
+change it or the [setup action](../actions/setup-ci/action.yml) also run it.
