@@ -66,7 +66,7 @@ test('confirmation folds the original report, a retry keeps the confirmed descri
   await interview({ issue: long.issue, comment: long.comments[1] }, async (path, data, method) => method === 'PATCH' ? Object.assign(long.issue, data) : patch(path, data, method));
   assert.ok(long.issue.body.length <= 65000 && /x\n```\n\n_Shortened\. The full report is in this description's edit history\._\n\n<\/details>$/.test(long.issue.body));
 });
-test('copied or edited confirmation sections remain part of the full report', async () => {
+test('copied or edited confirmation sections remain part of the full report, which a new confirmation replaces', async () => {
   const once = await simulate([{}, edit, confirm], { body: 'original' });
   const copied = await simulate([{}, edit, confirm], { body: once.body });
   assert.equal(copied.inputs[0].report, once.body);
@@ -74,7 +74,9 @@ test('copied or edited confirmation sections remain part of the full report', as
   const report = 'Additional steps\n' + once.body;
   const edited = await simulate([{}, edit, confirm, retry(reporter, { report }), confirm], { body: 'original' });
   assert.equal(edited.inputs.at(-1).report, report);
-  assert.equal(edited.body, report);
+  const spec = once.body.slice(0, once.body.indexOf('\n\n---\n\n'));
+  assert.equal(edited.body, `${spec}\n\n---\n\n_Reporter confirmed [this draft](https://github.com/o/r/issues/7#issuecomment-8)._\n\n` +
+    `<!-- interview:original -->\n<details><summary>Original report</summary>\n\n\`\`\`\`text\n${report}\n\`\`\`\`\n\n</details>`);
 });
 test('a confirmed description survives a retry with a longer draft and stays out of the next retry input', async () => {
   const report = 'Original steps ``` ' + 'x'.repeat(64000), marker = '<!-- interview:original -->';
@@ -95,6 +97,11 @@ test('confirmation still hands off when the issue description update fails', asy
   await interview({ issue, comment: comments[1] }, api);
   assert.match(comments.at(-1).body, /^<!-- interview:confirmed:2 -->\n[\s\S]*could not be updated/);
   assert.deepEqual([issue.body, issue.labels.map(l => l.name)], ['report', [review]]);
+  const after = retried([draftBody, '/confirm', comments.at(-1).body, ' /retry', '<!-- interview:retry:4 -->\nResumed.', draftBody.replace(':0', ':4').replace('x', 'y'), '/confirm']);
+  Object.assign(after.issue, { labels: [{ name: 'interview' }], body: 'report' }); const patch = after.api;
+  await interview({ issue: after.issue, comment: after.comments[6] }, async (path, data, method) => method === 'PATCH' ? Object.assign(after.issue, data) : patch(path, data, method));
+  assert.match(after.comments.at(-1).body, /^<!-- interview:confirmed:7 -->\n[\s\S]*now holds the confirmed draft[\s\S]*\n<!-- interview:body-sha256:[0-9a-f]{64} -->$/);
+  assert.ok(after.issue.body.startsWith('**Summary**  \ny\n') && after.issue.body.includes('#issuecomment-6'));
 });
 test('questions wrap as literal prose with separate lines for numbered questions', async () => {
   const text = '1. Same rules? 2. Block it? 3. Test both?\n    @team <img> ![x](url) ~~~';

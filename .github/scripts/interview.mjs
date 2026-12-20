@@ -132,7 +132,7 @@ export async function interview({ issue, comment }, api, ask, expected, retryMar
   if (comments.length >= 100 || pending.some(r => r.command === '/stop')) return finish(`Interview stopped. Please continue with a maintainer. ${retryHelp}`);
   if (last?.kind === 'draft' && source > last.id && pending.length === 1 && pending[0].command === '/confirm') {
     const link = `[this draft](${current.html_url}#issuecomment-${last.id})`, spec = draftMarkdown(comments.find(c => c.id === last.id).body);
-    if (comments.some(c => c.user.login === 'github-actions[bot]' && /^<!-- interview:confirmed:\d+ -->\n/.test(c.body)))
+    if (comments.some(c => c.user.login === 'github-actions[bot]' && /^<!-- interview:confirmed:\d+ -->\n/.test(c.body) && c.body.endsWith('\n' + receipt(current.body))))
       return finish(`Reporter confirmed ${link}. The issue description keeps the specification confirmed earlier; a maintainer can adopt this draft by editing it. Maintainer review is required before implementation.`, 'confirmed');
     const body = confirmedBody(spec, link, current.body);
     const updated = await api(path, { body }, 'PATCH')

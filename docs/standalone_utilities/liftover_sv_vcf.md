@@ -9,8 +9,9 @@ other VCF content. For SNVs and indels, consider Picard's LiftoverVcf.
 - The UCSC [liftOver](https://genome.ucsc.edu/cgi-bin/hgLiftOver) binary on `PATH`.
 - GNU `awk` (on macOS, install `gawk` as the `awk` on `PATH`).
 - A decompressed chain file, e.g.
-  `https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz` or
-  `https://hgdownload.soe.ucsc.edu/goldenPath/hg38/liftOver/hg38ToHg19.over.chain.gz`;
+  `gunzip -c https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz > hg19ToHg38.over.chain`
+  or
+  `gunzip -c https://hgdownload.soe.ucsc.edu/goldenPath/hg38/liftOver/hg38ToHg19.over.chain.gz > hg38ToHg19.over.chain`;
   contig lengths are read from it as plain text.
 
 ## Usage
