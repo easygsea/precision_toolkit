@@ -244,7 +244,15 @@ test('retry input carries earlier turns as history, newest kept within the input
   const long = retried([...failedRound, 'x'.repeat(20000), 'y'.repeat(20000), '<!-- interview:failed:5 -->\nfailed', '/retry']);
   const bounded = JSON.parse((await interview({ issue: long.issue, comment: long.comments[6] }, long.api)).snapshot);
   assert.deepEqual(bounded.history, [{ reporter: 'y'.repeat(20000) }]);
-  assert.ok(JSON.stringify(bounded).length < 33000);
+  assert.ok(JSON.stringify(bounded).length <= 32000);
+  const sizes = [];
+  for (let n = 31850; n <= 31950; n++) {
+    const edge = retried([failedRound[0], 'y'.repeat(n), '<!-- interview:failed:2 -->\nfailed', '/retry']);
+    const { snapshot } = await interview({ issue: edge.issue, comment: edge.comments[3] }, edge.api);
+    assert.ok(snapshot.length <= 32000, `${n}: ${snapshot.length}`); sizes.push([n, snapshot.length, 'history' in JSON.parse(snapshot)]);
+  }
+  const fits = sizes.filter(s => s[2]);
+  assert.ok(fits.length && fits.length < sizes.length && Math.max(...fits.map(s => s[1])) > 31990);
   const fresh = retried([failedRound[0], 'early']);
   fresh.issue.labels = [{ name: 'interview' }];
   assert.equal(JSON.parse((await interview({ issue: fresh.issue, comment: fresh.comments[1] }, fresh.api)).snapshot).history, undefined);

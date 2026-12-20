@@ -145,7 +145,8 @@ export async function interview({ issue, comment }, api, ask, expected, retryMar
   // Earlier turns from before the latest retry, newest first while they fit, so Copilot need not repeat answered questions.
   const history = [];
   for (const { turn } of earlier.filter(t => t.turn.assistant !== '').reverse()) {
-    if (JSON.stringify({ ...input, history: [turn, ...history] }).length > 32000) break;
+    // Size the snapshot as emitted, which also carries source and previous.
+    if (JSON.stringify({ ...input, history: [turn, ...history], source, previous }).length > 32000) break;
     history.unshift(turn);
   }
   if (history.length) input.history = history;
