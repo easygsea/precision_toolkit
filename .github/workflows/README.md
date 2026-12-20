@@ -49,12 +49,13 @@ duplicate events itself and prepares context for the [agentic workflow](intervie
 which runs Copilot CLI with threat detection. Copilot sees the issue, reporter comments,
 earlier assistant content, the grill-me skill and the README overview; after the opening
 turn, which only asks questions, also the
-[specification template](../../.agents/skills/grill-me/agent-work.json). Copilot has
-no GitHub or MCP script tools, and a safe output job validates its one reply. A newer
-comment or reply supersedes a pending turn; title and body edits arrive next turn. A fallback job routes unanswered turns to manual review. No
-model output can assign or approve work. Invalid drafts, a missing token, eight turns
-without confirmation, 100 comments or input over 32,000 characters route the report to
-`needs maintainer review`; check Actions logs for API failures.
+[specification template](../../.agents/skills/grill-me/agent-work.json). Copilot has no
+GitHub or MCP script tools, and a safe output job validates its one reply. A newer
+comment or reply supersedes a pending turn; title and body edits arrive next turn. A
+fallback job routes unanswered turns to manual review. No model output can assign or
+approve work. Invalid drafts, a missing token, eight turns without confirmation, 100
+comments or input over 32,000 characters route the report to `needs maintainer review`;
+check Actions logs for API failures.
 
 Removing `interview` pauses an interview; re-adding it resumes on the reporter's next
 comment.
