@@ -35,7 +35,8 @@ def read_extended(path: Path) -> pd.DataFrame:
         )
     table = table[(table["Genotype"] == "*") & (table["QQ"] == "*")]
     counts = table[COUNTS].apply(pd.to_numeric, errors="coerce")
-    if table.empty or not ((counts >= 0) & (counts == counts.round())).all(axis=None):
+    valid = (counts >= 0) & (counts < float("inf")) & (counts == counts.round())
+    if table.empty or not valid.all(axis=None):
         raise ValueError(f"hap.py output {path} needs Genotype * rows of integers >= 0")
     return pd.concat([table[KEYS], counts.astype("int64")], axis=1)
 

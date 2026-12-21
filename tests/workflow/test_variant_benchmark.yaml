@@ -465,6 +465,9 @@
         - "INDEL,ALL,2,2,0,"
         - "SNP,ALL,7,7,0,"
     - path: tests_variant_benchmark_happy_confident_regions/variant_benchmark/raw/happy/sample2_AB00002.raw.summary.csv
+      contains:
+        - "INDEL,ALL,1,0,1,"
+        - "SNP,ALL,6,4,2,"
 
 - name: variant_benchmark_confident_regions_missing_sample
   command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_missing_sample --confident_regions_csv tests_data/confident_regions/regions_missing_sample.csv
@@ -486,6 +489,14 @@
   stderr:
     contains:
       - "strata_missing_bed.tsv line 1: BED file not found"
+
+- name: variant_benchmark_stratification_bad_encoding
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_stratification_bad_encoding --stratification_tsv tests_data/stratification/strata_bad_encoding.tsv
+  exit_code: 1
+  stderr:
+    contains:
+      - "Invalid 'stratification_tsv': cannot read"
+      - "strata_bad_encoding.tsv as text: java.nio.charset.MalformedInputException"
 
 - name: variant_benchmark_confident_regions_bad_header
   command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_bad_header --confident_regions_csv tests_data/confident_regions/regions_bad_header.csv

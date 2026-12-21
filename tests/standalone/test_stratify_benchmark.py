@@ -71,7 +71,7 @@ def test_not_applicable_metrics(
         ("Type,Filter,TRUTH.TP\nSNP,ALL,1\n", "missing Subset, Subtype"),
         *[
             (HEADER + f"SNP,*,*,ALL,*,QUAL,*,{count},0,1,1,0\n", "integers >= 0")
-            for count in ["x", "-1", "1.5", ""]
+            for count in ["x", "-1", "1.5", "", "inf"]
         ],
         (HEADER, "needs Genotype * rows"),
         (HEADER + "SNP,*,*,ALL,het,QUAL,*,1,0,1,1,0\n", "needs Genotype * rows"),

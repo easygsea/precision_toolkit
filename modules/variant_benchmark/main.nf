@@ -88,7 +88,14 @@ def stratification_inputs(stratification_tsv) {
     if (!stratification_tsv) {
         return [beds: [], index: '']
     }
-    def lines = file(stratification_tsv).readLines().indexed(1).findAll { _number, line -> line.trim() && !line.trim().startsWith('#') }
+    def text
+    try {
+        text = file(stratification_tsv).readLines()
+    }
+    catch (error: Exception) {
+        throw new IllegalArgumentException("Invalid 'stratification_tsv': cannot read ${stratification_tsv} as text: ${error}")
+    }
+    def lines = text.indexed(1).findAll { _number, line -> line.trim() && !line.trim().startsWith('#') }
     def beds = named_beds('stratification_tsv', stratification_tsv, 'line', lines.collectEntries { number, line -> [number, line.split('\t', -1)*.trim()] })
     def index = beds.keySet().toList().indexed(1).collect { number, name -> "${name}\tstratification_beds/${number}/${beds[name].name}\n" }
     return [beds: beds.values().toList(), index: index.join('')]
