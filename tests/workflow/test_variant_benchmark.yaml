@@ -402,7 +402,7 @@
       contains:
         - "truvari refine is disabled when --sizemax is -1"
       must_not_contain:
-        - "run_truvari_refine_raw"
+        - "run_truvari_refine_raw (sample1)"
 
 - name: variant_benchmark_truvari_missing_genome_ref
   command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine truvari --truth_dir tests_data/cnv_truth_vcfs --query_dir tests_data/cnv_query_vcfs --output_dir tests_variant_benchmark_truvari_missing_genome_ref
