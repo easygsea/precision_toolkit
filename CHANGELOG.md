@@ -2,6 +2,11 @@
 
 ## Version History
 
+### v1.5.7 - 2026-12-21
+- Improvement: Add tests for the Truvari refine, pass-only, default `--sizemax`, missing reference and summary parser behaviour of `variant_benchmark`.
+
+---
+
 ### v1.5.6 - 2026-12-19
 - Bugfix: Fix `/retry` in Copilot interviews: remove the unreachable `interview_history` tool and send earlier turns as `history` within the 32,000-character limit.
 
