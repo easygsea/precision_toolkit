@@ -24,13 +24,17 @@ listed in [Containerized Tools](./docs/containerized_tools/README.md).
 
 ## Quick Start
 
-1. Clone the [release](https://github.com/easygsea/precision_toolkit/tags) you need:
+1. Install a [release](https://github.com/easygsea/precision_toolkit/tags) with its
+   container (v1.5.1+; older releases use the Quay image in that tag's README):
 
    ```bash
-   git clone --branch v1.5.7 https://github.com/easygsea/precision_toolkit.git
+   git clone --branch v1.5.7 https://github.com/easygsea/precision_toolkit.git &&
+   cd precision_toolkit &&
+   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.7 &&
+   sed -i "s|oras://[^\"]*|$PWD/precision_toolkit.sif|" nextflow.config
    ```
 
-2. Run one or more workflows, for example:
+2. Run one or more workflows from any directory, for example:
 
    ```bash
    nextflow run <path/to/precision_toolkit>/main.nf \
@@ -42,28 +46,14 @@ listed in [Containerized Tools](./docs/containerized_tools/README.md).
        --output_dir output_precision_toolkit
    ```
 
-> Nextflow pulls the tested SIF anonymously from GHCR, possibly caching a copy per work
-> directory ([docs](https://nextflow.io/docs/latest/container.html)). To share one,
-> export `NXF_APPTAINER_CACHEDIR=/shared/nextflow_apptainer_cache` or set
-> `apptainer.cacheDir` in `nextflow.config`. [Deployments](deployment/README.md) already
-> use a local SIF.
-
 ### Using Containerized Tools
 
-1. Use a cached image (see above) or pull the one matching your checkout tag. From
-   v1.5.1 onward, no login is needed; older releases use the Quay image in that tag's
-   README.
+Run a tool from the installed SIF
+([apptainer exec](https://apptainer.org/docs/user/main/cli/apptainer_exec.html)):
 
-   ```bash
-   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.7
-   ```
-
-2. Run a tool inside the container
-   ([apptainer exec](https://apptainer.org/docs/user/main/cli/apptainer_exec.html)):
-
-   ```bash
-   apptainer exec -B <data_path> precision_toolkit.sif manual-diagnostic-metric-curation -h
-   ```
+```bash
+apptainer exec -B <data_path> <path/to/precision_toolkit>/precision_toolkit.sif manual-diagnostic-metric-curation -h
+```
 
 `liftover_sv_vcf.sh` runs from source without a container.
 

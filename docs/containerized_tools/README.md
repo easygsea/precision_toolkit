@@ -1,8 +1,8 @@
 # Containerized Tools
 
 The Precision Toolkit image (Linux, amd64 only) bundles these tools.
-[Download it](../../README.md#using-containerized-tools) or reuse a workflow's cached
-copy, and bind your data paths
+[Use the SIF installed with the code](../../README.md#quick-start) or a workflow's
+cached copy, and bind your data paths
 ([bind paths](https://apptainer.org/docs/user/main/bind_paths_and_mounts.html#user-defined-bind-paths)):
 
 ```bash
