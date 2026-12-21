@@ -188,6 +188,18 @@ excluded) with Apptainer and `sudo`, and prints its path under `$RUNNER_TEMP` or
 matching the builder, `Dockerfile`, `pyproject.toml` and `uv.lock`; the toolkit's own
 version is ignored for this match.
 
+### Testing a Branch with Its Container
+
+Build a SIF from the checked-out branch, or download the one-day `precision_toolkit`
+artifact from its latest CI run, then run the branch's code with `-with-apptainer`,
+which overrides the release image in `nextflow.config`:
+
+```bash
+sif=$(src/test_image.sh | tail -n 1)
+# or: gh run download <run-id> -n precision_toolkit && sif=$PWD/precision_toolkit.sif
+nextflow run main.nf -with-apptainer "$sif" --workflows variant_benchmark ...
+```
+
 # Citation
 
 If you use Precision Toolkit in your work, please cite our abstract:
