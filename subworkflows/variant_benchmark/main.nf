@@ -16,6 +16,8 @@ include {
     stratify_benchmark as stratify_benchmark_raw ;
     stratify_benchmark as stratify_benchmark_curated ;
     stratification_inputs ;
+    confident_regions_by_sample ;
+    with_confident_regions ;
     summarize_diagnostic_metrics
 } from '../../modules/variant_benchmark'
 
@@ -44,6 +46,8 @@ workflow variant_benchmark_workflow {
         }
 
         def genome_ref_path = file(params.genome_ref)
+        def strata = stratification_inputs(params.stratification_tsv)
+        def regions = confident_regions_by_sample(params.confident_regions_csv)
 
         // Check if .fai index file exists, if not generate it
         def genome_fai_path = file("${params.genome_ref}.fai")
@@ -54,38 +58,40 @@ workflow variant_benchmark_workflow {
         // Only run raw analysis if skip_raw is false
         if (!params.skip_raw) {
             def happy_raw = run_happy_raw(
-                vcf_pairs,
+                with_confident_regions(vcf_pairs, regions),
                 genome_ref_path,
                 genome_fai_path,
                 params.happy_engine,
                 params.happy_options,
                 "${params.variant_benchmark_subdir}/raw",
                 "raw",
+                strata.beds,
+                strata.index,
             )
             summary_files = happy_raw.happy_summary.collect()
 
             if (params.stratification_tsv) {
-                def strata = stratification_inputs(params.stratification_tsv)
-                stratify_benchmark_raw("happy", happy_raw.happy_vcf.collect(), strata.beds, strata.index, "raw")
+                stratify_benchmark_raw(happy_raw.happy_extended.collect(), "raw")
             }
         }
 
         // If spurious variants VCF is provided, run happy on curated VCFs
         if (params.spurious_variants_vcf) {
             def happy_curated = run_happy_curated(
-                curated_vcf_pairs,
+                with_confident_regions(curated_vcf_pairs, regions),
                 genome_ref_path,
                 genome_fai_path,
                 params.happy_engine,
                 params.happy_options,
                 "${params.variant_benchmark_subdir}/curated",
                 "curated",
+                strata.beds,
+                strata.index,
             )
             summary_files_curated = happy_curated.happy_summary.collect()
 
             if (params.stratification_tsv) {
-                def strata = stratification_inputs(params.stratification_tsv)
-                stratify_benchmark_curated("happy", happy_curated.happy_vcf.collect(), strata.beds, strata.index, "curated")
+                stratify_benchmark_curated(happy_curated.happy_extended.collect(), "curated")
             }
         }
     }

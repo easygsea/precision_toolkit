@@ -87,6 +87,7 @@ nextflow run main.nf \
 - [Variant Benchmark Parameters](#variant-benchmark-parameters)
 - [VCF Comparison Engine Selection Guidelines](#vcf-comparison-engine-selection-guidelines)
 - [Spurious Variant Filtering](#spurious-variant-filtering)
+- [Confident Regions per Sample](#confident-regions-per-sample)
 - [Stratified hap.py Metrics](#stratified-happy-metrics)
 - [Variant Benchmark Output](#variant-benchmark-output)
 - [Diagnostic Metrics Manual Curation](#diagnostic-metrics-manual-curation)
@@ -124,12 +125,14 @@ will be used.
   `xcmp`, `scmp-distance`, `scmp-somatic`. Note: `vcfeval` mode only evaluates PASS
   variants as hap.py does not support `vcfeval --all-records`.
 - `--happy_options`: Additional hap.py options (default: `--write-vcf --write-counts`).
-  Must quote the string and use = to assign the value.
-- `--stratification_tsv`: hap.py only. Stratification index for
-  [Stratified hap.py Metrics](#stratified-happy-metrics) (default: `null`, off). Needs
-  `--write-vcf` in `--happy_options`, as by default.
-- `--indel_size_bins`: hap.py only. Contiguous indel bins from 1, ending open-ended
-  (default: `'1 2-25 26-49 50+'`).
+  Must quote the string and use = to assign the value. `--threads` defaults to the
+  task's CPUs.
+- `--stratification_tsv`: hap.py only. Stratum index for per-stratum metrics (default:
+  off); not with `--no-write-counts`. See
+  [Stratified hap.py Metrics](#stratified-happy-metrics).
+- `--confident_regions_csv`: hap.py only. `sample,bed` CSV of per-sample confident
+  regions, e.g. GIAB `noinconsistent` (default: off). See
+  [Confident Regions per Sample](#confident-regions-per-sample).
 - `--sompy_options`: Additional som.py options (default: `--include-nonpass`). Must
   quote the string and use = to assign the value.
 - `--truvari_bench_options`: Additional Truvari bench options (default:
@@ -300,13 +303,25 @@ chr17   43099821	DRAGEN:LOSS:chr17:43099822-43101081 N   <DEL>   .   .   .
 - Document the source and criteria for spurious variant identification
 - Update the VCF based on new findings
 
+### Confident Regions per Sample
+
+`--confident_regions_csv` runs hap.py with `-f <bed>` per sample: calls outside the BED
+are not counted (query calls there become `UNK`). Each sample, named as in its VCF file
+name, needs exactly one row; BED paths are relative to the CSV, and a path containing a
+comma must be quoted. Missing, duplicate or malformed rows stop the workflow.
+
+```
+sample,bed
+HG002_AB00001,HG002_GRCh38_1_22_v4.2.1_benchmark_noinconsistent.bed
+HG003_AB00002,HG003_GRCh38_1_22_v4.2.1_benchmark_noinconsistent.bed
+```
+
 ### Stratified hap.py Metrics
 
-With `--stratification_tsv`, the hap.py benchmark also runs `stratify-benchmark happy`
-on the raw and curated results. It writes `stratified/stratified_metrics.<label>.tsv`
-under `raw` and `curated`, with TP, FP, FN, recall, precision and F1 per stratum, pooled
-across samples, for SNVs and each `--indel_size_bins` bin. Overall diagnostic metrics
-are unchanged. Stratified metrics are informational, not clinical performance claims.
+`--stratification_tsv` runs hap.py with `--stratification`, then `stratify-benchmark`
+pools the per-stratum counts in each `<sample>.<label>.extended.csv` across samples into
+`<label>/stratified/stratified_metrics.<label>.tsv`. Overall metrics are unchanged.
+Stratified metrics are informational only.
 
 ```bash
 nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy \
@@ -314,43 +329,38 @@ nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine ha
 --stratification_tsv <GRCh38@all/GRCh38-all-stratifications.tsv>
 ```
 
-The index has one stratum per line: a name, a tab and a BED path, as in the
-user-supplied
+The index lists one stratum per line: a name, a tab and a BED path relative to the
+index; blank lines and `#` comments, even indented, are skipped, and malformed lines,
+duplicate names or missing BEDs stop the workflow before hap.py runs. Use the index
+shipped with
 [GIAB stratifications v3.5](https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.5/)
-(`chrY_ampliconic	XY/GRCh38_chrY_ampliconic.bed.gz`). Relative paths resolve against the
-index's directory; in the workflow, every BED file must be under it. Blank and `#` lines
-are skipped. Each BED file is its own stratum, so overlapping strata are reported
-separately; don't sum them. BED files may be gzipped; `#`, `track` and `browser` lines
-and zero-length intervals are skipped.
-
-- **Counts** come from hap.py's annotated VCF, written with `--write-vcf` (in the
-  default `--happy_options`): `TRUTH.TP` and `TRUTH.FN` from the `TRUTH` column of
-  `FORMAT/BD`, `QUERY.TP` and `QUERY.FP` from `QUERY`. Missing, `UNK` and `N` decisions
-  and `FORMAT/BVT` types other than `SNP` and `INDEL` are not counted; any other `BD`
-  value, or a counted decision without `BVT`, is an error. An indel's size is the
-  largest REF/ALT length difference among the sample's called ALT alleles, at least 1.
-  Every sample must have an annotated VCF; a missing one fails the hap.py task.
-- **Coordinates:** BED intervals are 0-based and half-open, so `chr1 100 200` holds VCF
-  positions 101–200. A record counts for a stratum when any base from `POS` to
-  `POS + len(REF) - 1` is in it, so a variant spanning a boundary counts for the region.
-  An insertion counts by its padding base.
-- **Metrics** have 4 decimals. Recall is `TRUTH.TP / (TRUTH.TP + TRUTH.FN)` and
-  precision `QUERY.TP / (QUERY.TP + QUERY.FP)`, as in hap.py; each is `NA` when its
-  denominator is 0. F1 is their harmonic mean: `NA` when either is `NA`, and 0 when both
-  are 0.
-- **Rows:** for stratum `*` (all calls), each stratum in index order, then
-  `outside_all_strata` (calls in no stratum): `SNV *`, `INDEL *` (all sizes), then one
-  `INDEL` row per bin. The `*` rows can differ from hap.py's summary, which applies its
-  own filters.
-- **Errors:** a missing or malformed index, BED file, bin list or hap.py VCF, or a file
-  that is not a hap.py annotated VCF, stops the run with a message naming the file and
-  the line or variant position where known. In the workflow, index errors name the
-  task's local copy, `stratification.tsv`, with the original line numbers.
+or a smaller one in the same directory:
 
 ```
-Stratum	Variant Type	Indel Size	TRUTH.TP	TRUTH.FN	QUERY.TP	QUERY.FP	Recall	Precision	F1
-chrY_ampliconic	SNV	*	2	1	2	2	0.6667	0.5000	0.5714
-chrY_ampliconic	INDEL	2-25	0	0	0	0	NA	NA	NA
+all_difficult	Union/GRCh38_alldifficultregions.bed.gz
+not_in_all_difficult	Union/GRCh38_notinalldifficultregions.bed.gz
+low_mappability	Mappability/GRCh38_lowmappabilityall.bed.gz
+```
+
+- **Strata and subtypes** come from hap.py: a variant counts in every stratum
+  overlapping its reference bases after the anchor base (an insertion needs both
+  flanking bases inside), and one crossing a stratum edge also counts in `TS_boundary`.
+  Indel subtypes are `I`, `D` or `C` (complex) by size: `1_5`, `6_15` and `16_PLUS`.
+  Subset `*` holds all calls; overlapping strata are reported separately and empty
+  strata as zero rows.
+- **Pooling** sums `TRUTH.TP`, `TRUTH.FN`, `QUERY.TP`, `QUERY.FP` and `QUERY.UNK` per
+  `Subset`, `Type`, `Subtype` and `Filter` (`Genotype *` rows only).
+- **Metrics** are percentages with `--decimals` places (default 2) from the pooled
+  counts: recall `TRUTH.TP / (TRUTH.TP + TRUTH.FN)`, precision
+  `QUERY.TP / (QUERY.TP + QUERY.FP)` and F1. They match hap.py's `METRIC.*` columns,
+  except that a 0 denominator gives `NA` (hap.py: 0) and F1 is 0 when recall and
+  precision are both 0 (hap.py: blank).
+
+```
+Subset	Type	Subtype	Filter	TRUTH.TP	TRUTH.FN	QUERY.TP	QUERY.FP	QUERY.UNK	Recall	Precision	F1
+*	SNP	*	PASS	9950	50	9950	25	0	99.50%	99.75%	99.62%
+all_difficult	SNP	*	PASS	960	40	960	20	0	96.00%	97.96%	96.97%
+low_mappability	INDEL	D16_PLUS	PASS	0	0	0	0	0	NA	NA	NA
 ```
 
 ### Variant Benchmark Output
@@ -370,6 +380,7 @@ selected engine is created.
     │   ├── happy/                        # hap.py reports if using happy engine
     │   │   ├── <sample>.raw.summary.csv  # hap.py statistics per sample
     │   │   ├── <sample>.raw.vcf.gz       # Variant-level calls, e.g. TP FN FP
+    │   │   ├── <sample>.raw.extended.csv # Counts per stratum and subtype
     │   │   └── ...                       # Additional hap.py reports
     │   ├── stratified/                   # hap.py with --stratification_tsv only
     │   │   └── stratified_metrics.raw.tsv # Pooled metrics per stratum

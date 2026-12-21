@@ -1,2 +1,14 @@
-chr1_25_60	beds/chr1_25_60.bed
-chr2_all	beds/chr2_all.bed.gz
+# GIAB-style index: stratum name<TAB>BED path relative to this file
+chr1_25_60	chr1_25_60.bed
+
+  # indented comments are skipped too
+	# tab-indented comment
+chr1_10_60	chr1 10-60.bed
+chr1_1_500	chr1_1_500.bed
+chr1_501_1000	chr1_501_1000.bed
+chr1_no_variants	chr1_no_variants.bed
+chr2_all	chr2_all.bed.gz
+chr1_751_800	chr1_751_800.bed
+chr1_751_810	chr1_751_810.bed
+chr1_805_900	chr1_805_900.bed
+chr1_819_900	chr1_819_900.bed

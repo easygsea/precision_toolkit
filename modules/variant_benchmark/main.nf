@@ -4,23 +4,30 @@ process run_happy {
     publishDir { "${params.output_dir}${output_dir ? '/' + output_dir : ''}/happy" }, mode: 'copy'
 
     input:
-    tuple val(sample_name), path(truth_vcf), path(query_vcf)
+    tuple val(sample_name), path(truth_vcf), path(query_vcf), path(confident_regions, stageAs: 'confident_regions/*')
     path genome_ref
     path genome_fai
     val happy_engine
     val happy_options
     val output_dir
     val label
+    path stratification_beds, stageAs: 'stratification_beds/?/*'
+    val stratification_index
 
     output:
     path ("${sample_name}.${label}.summary.csv"), emit: happy_summary
-    path ("${sample_name}.${label}.vcf.gz"), optional: !params.stratification_tsv, emit: happy_vcf
+    path ("${sample_name}.${label}.extended.csv"), optional: !params.stratification_tsv, emit: happy_extended
     path ("${sample_name}*"), emit: happy_outputs
 
     script:
+    def write_index = stratification_index ? "printf '%s' ${shell_quote(stratification_index)} > stratification.tsv" : ''
+    def stratification = stratification_index ? '--stratification stratification.tsv' : ''
+    def false_positives = confident_regions ? "-f ${shell_quote(confident_regions)}" : ''
+    def threads = happy_options =~ /(^|\s)--threads(\s|=|$)/ ? '' : "--threads ${task.cpus}"
     """
     export HGREF="${genome_ref}"
     mkdir -p scratch_happy
+    ${write_index}
 
     /opt/hap.py/bin/hap.py \
     "${truth_vcf}" \
@@ -29,33 +36,25 @@ process run_happy {
     -o "${sample_name}.${label}" \
     --engine=${happy_engine} \
     --scratch-prefix scratch_happy \
-    ${happy_options}
+    ${threads} ${happy_options} ${stratification} ${false_positives}
     """
 }
 
 process stratify_benchmark {
     label "dynamic_resource"
-    tag "${engine} ${label}"
+    tag "${label}"
     publishDir { "${params.output_dir}/${params.variant_benchmark_subdir}/${label}/stratified" }, mode: 'copy'
 
     input:
-    val engine
-    path benchmark_vcfs
-    path stratification_beds, stageAs: 'stratification_beds/?/*'
-    val stratification_index
+    path extended_csvs, stageAs: 'extended_?.csv'
     val label
 
     output:
     path ("stratified_metrics.${label}.tsv"), emit: stratified_metrics
 
     script:
-    def quoted_vcfs = (benchmark_vcfs instanceof List ? benchmark_vcfs : [benchmark_vcfs]).collect { vcf -> shell_quote(vcf) }.join(' ')
-    def quoted_bins = params.indel_size_bins.toString().trim().split(/\s+/).collect { bin -> shell_quote(bin) }.join(' ')
     """
-    printf '%s' ${shell_quote(stratification_index)} > stratification.tsv
-    stratify-benchmark "${engine}" --vcfs ${quoted_vcfs} \
-        --stratification stratification.tsv \
-        --output "stratified_metrics.${label}.tsv" --indel-size-bins ${quoted_bins}
+    stratify-benchmark happy --inputs extended_*.csv --output "stratified_metrics.${label}.tsv" --decimals ${shell_quote(params.decimals)}
     """
 }
 
@@ -63,23 +62,56 @@ def shell_quote(value) {
     return "'" + value.toString().replace("'", "'\\''") + "'"
 }
 
-// Stage each BED file as its own input so symlinked files are resolved and mounted;
-// lines that do not name an existing BED file are kept for stratify-benchmark to report
-def stratification_inputs(stratification_tsv) {
-    def index = file(stratification_tsv)
-    def beds = []
-    def lines = index
-        .readLines()
-        .collect { line ->
-            def columns = line.split('\t', -1)
-            def bed = !line.startsWith('#') && columns.size() == 2 && columns[1].trim() ? index.parent.resolve(columns[1].trim()) : null
-            if (!bed?.isFile()) {
-                return line
-            }
-            beds << bed
-            return "${columns[0]}\tstratification_beds/${beds.size()}/${bed.name}"
+def named_beds(param, table, unit, rows) {
+    def beds = [:]
+    rows.each { number, columns ->
+        def where = "Invalid '${param}' ${table} ${unit} ${number}"
+        if (columns.size() != 2 || !columns.every()) {
+            throw new IllegalArgumentException("${where}: expected a name and a BED path.")
         }
-    return [beds: beds, index: lines.join('\n') + '\n']
+        def bed = file(table).parent.resolve(columns[1])
+        if (beds.containsKey(columns[0])) {
+            throw new IllegalArgumentException("${where}: duplicate name '${columns[0]}'.")
+        }
+        if (!bed.isFile()) {
+            throw new IllegalArgumentException("${where}: BED file not found: ${bed}.")
+        }
+        beds[columns[0]] = bed
+    }
+    if (!beds) {
+        throw new IllegalArgumentException("Invalid '${param}': ${table} lists no BED files.")
+    }
+    return beds
+}
+
+def stratification_inputs(stratification_tsv) {
+    if (!stratification_tsv) {
+        return [beds: [], index: '']
+    }
+    def lines = file(stratification_tsv).readLines().indexed(1).findAll { _number, line -> line.trim() && !line.trim().startsWith('#') }
+    def beds = named_beds('stratification_tsv', stratification_tsv, 'line', lines.collectEntries { number, line -> [number, line.split('\t', -1)*.trim()] })
+    def index = beds.keySet().toList().indexed(1).collect { number, name -> "${name}\tstratification_beds/${number}/${beds[name].name}\n" }
+    return [beds: beds.values().toList(), index: index.join('')]
+}
+
+def confident_regions_by_sample(confident_regions_csv) {
+    if (!confident_regions_csv) {
+        return null
+    }
+    def rows = file(confident_regions_csv).splitCsv(quote: '"').collect { row -> row*.trim() }
+    if (!rows || rows[0] != ['sample', 'bed']) {
+        throw new IllegalArgumentException("Invalid 'confident_regions_csv': ${confident_regions_csv}. The header must be 'sample,bed'.")
+    }
+    return named_beds('confident_regions_csv', confident_regions_csv, 'row', rows.drop(1).indexed(1))
+}
+
+def with_confident_regions(vcf_pairs, regions) {
+    return vcf_pairs.map { sample_name, truth_vcf, query_vcf ->
+        if (regions != null && !regions.containsKey(sample_name)) {
+            throw new IllegalArgumentException("'confident_regions_csv' has no row for sample '${sample_name}'.")
+        }
+        tuple(sample_name, truth_vcf, query_vcf, regions?.get(sample_name) ?: [])
+    }
 }
 
 process run_sompy {

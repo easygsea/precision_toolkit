@@ -344,19 +344,17 @@ fetch-pull-requests --bitbucket_url <URL_TO_BITBUCKET> --project <PROJECT_NAME> 
 
 ## Stratify Benchmark
 
-`stratify-benchmark <engine>` reports pooled TP, FP, FN, recall, precision and F1 per
-genomic stratum for SNVs and indel size bins. The engine is the first, positional
-argument; only `happy` (hap.py annotated VCFs from `--write-vcf`) is supported. See
-[Stratified hap.py Metrics](../workflows/variant_benchmark.md#stratified-happy-metrics)
-for the index format, counting rules and output.
+Pools hap.py per-stratum counts (`extended.csv` from a `--stratification` run) across
+samples and reports recall, precision and F1 as percentages; see
+[Stratified hap.py Metrics](../workflows/variant_benchmark.md#stratified-happy-metrics).
+`happy` is the only engine.
 
 ```bash
-stratify-benchmark happy --vcfs <sample.vcf.gz> [...] --stratification <index.tsv> --output <out.tsv> [--indel-size-bins <bin> ...] [--decimals <n>]
+stratify-benchmark happy --inputs <sample.extended.csv> [...] --output <out.tsv> [--decimals <n>]
 ```
 
-`--indel-size-bins` defaults to `1 2-25 26-49 50+`; bins must start at 1, be contiguous
-and end open-ended. `--decimals` defaults to 4. Invalid input exits 1 with an error
-message; an unsupported engine or negative `--decimals` exits 2.
+`--decimals` defaults to 2. Invalid input exits 1; an unsupported engine or negative
+`--decimals` exits 2.
 
 ## Structural Variant VCF Liftover
 

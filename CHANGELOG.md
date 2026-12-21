@@ -3,7 +3,9 @@
 ## Version History
 
 ### v1.5.7 - 2026-12-20
-- Feature: Add `stratify-benchmark` and the `--stratification_tsv` and `--indel_size_bins` variant benchmark parameters. Its first, positional argument names the benchmarking engine, so other engines can be added; only `happy` is supported. With the happy engine, report pooled TP, FP, FN, recall, precision and F1 per genomic stratum from hap.py annotated VCFs, for SNVs and indel size bins (default `1 2-25 26-49 50+`), plus all calls and calls outside all strata. Strata come from a tab-separated index of names and BED paths relative to the index, such as the GIAB v3.5 stratifications. Overall diagnostic metrics are unchanged.
+- Feature: Add `--confident_regions_csv` to pass each sample's confident regions (e.g. GIAB noinconsistent) to hap.py `-f`.
+- Feature: Add `--stratification_tsv` to run hap.py with native `--stratification` and `stratify-benchmark` to pool per-stratum counts across samples into recall, precision and F1 per stratum, such as GIAB v3.5 stratifications.
+- Improvement: Default hap.py `--threads` to the task's CPUs instead of every core on the node.
 
 ---
 

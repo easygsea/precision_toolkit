@@ -48,8 +48,8 @@ def helpMessage() {
             --variant_benchmark_subdir  Subdirectory for variant benchmark results (default: variant_benchmark)
             --happy_engine           hap.py engine to use (default: vcfeval) Options: vcfeval, xcmp, scmp-distance, scmp-somatic. Note: vcfeval mode only evaluates PASS variants.
             --happy_options          Additional hap.py options (default: '--write-vcf --write-counts'). Must quote the string and use = to assign the value.
-            --stratification_tsv     hap.py only: tab-separated index of stratum names and BED paths (relative to the index) for per-stratum metrics (default: null, off). Needs --write-vcf in --happy_options.
-            --indel_size_bins        hap.py only: indel size bins for per-stratum metrics, as a quoted space-separated list (default: '1 2-25 26-49 50+')
+            --stratification_tsv     hap.py only: stratum name and BED path TSV for pooled per-stratum metrics (default: off)
+            --confident_regions_csv  hap.py only: 'sample,bed' CSV of confident regions passed to hap.py -f (default: off)
             --sompy_options          Additional som.py options (default: '--include-nonpass'). Must quote the string and use = to assign the value.
             --truvari_bench_options  Additional Truvari bench options (default: '--refdist 5000 --chunksize 10000 --sizemax -1'). Must quote the string and use = to assign the value.
             --enable_refine          Run Truvari refine after Truvari bench (flag)
