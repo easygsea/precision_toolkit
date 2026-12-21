@@ -346,8 +346,9 @@ low_mappability	Mappability/GRCh38_lowmappabilityall.bed.gz
   overlapping its reference bases after the anchor base (an insertion needs both
   flanking bases inside), and one crossing a stratum edge also counts in `TS_boundary`.
   Indel subtypes are `I`, `D` or `C` (complex) by size: `1_5`, `6_15` and `16_PLUS`.
-  Subset `*` holds all calls; overlapping strata are reported separately and empty
-  strata as zero rows.
+  hap.py splits query complex indels into SNPs and simpler indels, so `C` rows count
+  truth calls only and their precision is NA. Subset `*` holds all calls; overlapping
+  strata are reported separately and empty strata as zero rows.
 - **Pooling** sums `TRUTH.TP`, `TRUTH.FN`, `QUERY.TP`, `QUERY.FP` and `QUERY.UNK` per
   `Subset`, `Type`, `Subtype` and `Filter` (`Genotype *` rows only).
 - **Metrics** are percentages with `--decimals` places (default 2) from the pooled
