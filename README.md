@@ -31,7 +31,7 @@ listed in [Containerized Tools](./docs/containerized_tools/README.md).
    git clone --branch v1.5.7 https://github.com/easygsea/precision_toolkit.git &&
    cd precision_toolkit &&
    apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.7 &&
-   sed -i "s|oras://[^\"]*|$PWD/precision_toolkit.sif|" nextflow.config
+   perl -pi -e 's|oras://[^"]*|$ENV{PWD}/precision_toolkit.sif|' nextflow.config
    ```
 
 2. Run one or more workflows from any directory, for example:
@@ -190,13 +190,15 @@ version is ignored for this match.
 
 ### Testing a Branch with Its Container
 
-Build a SIF from the checked-out branch, or download the one-day `precision_toolkit`
-artifact from its latest CI run, then run the branch's code with `-with-apptainer`,
-which overrides the release image in `nextflow.config`:
+Run a branch with its own SIF via `-with-apptainer`, which overrides the release image
+in `nextflow.config`. Download the one-day `precision_toolkit` artifact of the branch's
+latest CI run from its Actions page (then unzip) or with the
+[GitHub CLI](https://cli.github.com/); otherwise build it locally with
+`src/test_image.sh`, which needs Apptainer, `sudo` and Docker:
 
 ```bash
-sif=$(src/test_image.sh | tail -n 1)
-# or: gh run download <run-id> -n precision_toolkit && sif=$PWD/precision_toolkit.sif
+gh run download <run-id> -n precision_toolkit && sif=$PWD/precision_toolkit.sif
+# or: sif=$(src/test_image.sh | tail -n 1)
 nextflow run main.nf -with-apptainer "$sif" --workflows variant_benchmark ...
 ```
 
