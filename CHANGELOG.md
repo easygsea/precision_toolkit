@@ -2,6 +2,11 @@
 
 ## Version History
 
+### v1.5.8 - 2026-12-21
+- Improvement: Check the published Truvari refine summary file in the `variant_benchmark` refine test.
+
+---
+
 ### v1.5.7 - 2026-12-21
 - Improvement: Add tests for the Truvari refine, pass-only, default `--sizemax`, missing reference and summary parser behaviour of `variant_benchmark`.
 
