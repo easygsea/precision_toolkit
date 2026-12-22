@@ -18,7 +18,7 @@ jobs:
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
           test "$GITHUB_REF_NAME" = "v$version"
       - name: Require a version bump and a new changelog entry
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main'
         env: {BASE_SHA: "${{ github.event.pull_request.base.sha }}"}
         shell: python
         run: |
