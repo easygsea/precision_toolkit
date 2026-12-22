@@ -379,6 +379,8 @@
       contains:
         - "run_truvari_refine_raw (sample1)"
     - path: tests_variant_benchmark_truvari_refine_raw/variant_benchmark/diagnostic_metrics_truvari_raw_concordance.csv
+    - path: tests_variant_benchmark_truvari_refine_raw/variant_benchmark/raw/truvari/sample1.raw/refine.variant_summary.json
+    - path: tests_variant_benchmark_truvari_refine_raw/variant_benchmark/raw/truvari/sample1.raw/summary.json
 
 - name: variant_benchmark_truvari_refine_curated
   command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine truvari --truth_dir tests_data/cnv_truth_vcfs --query_dir tests_data/cnv_query_vcfs --genome_ref tests_data/genome.fa --spurious_variants_vcf tests_data/spurious_cnv.vcf --output_dir tests_variant_benchmark_truvari_refine_curated --truvari_bench_options="--refdist 5000 --chunksize 10000 --sizemax 1000000" --enable_refine
