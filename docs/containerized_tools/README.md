@@ -29,7 +29,7 @@ apptainer exec -B "$(pwd)" /path/to/precision_toolkit.sif bcftools view <input_v
   bundled with hap.py
 - [`samtools`](https://github.com/samtools/samtools/blob/1.21/README.md) 1.21:
   SAM/BAM/CRAM processing
-- [`truvari`](https://github.com/ACEnglish/truvari/blob/v5.4.0/README.md) 5.4.0: SV
+- [`truvari`](https://github.com/ACEnglish/truvari/blob/v5.6.0/README.md) 5.6.0: SV
   benchmarking, merging, annotation
 - [`uv`](https://github.com/astral-sh/uv/blob/0.13.5/README.md) 0.13.5: Python
   environments
