@@ -38,7 +38,7 @@ FROM mcr.microsoft.com/dotnet/runtime:${DOTNET_CHANNEL} AS dotnet_runtime
 # Stage 3: uv binary
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv_binary
 
-# Stage 4: hap.py quantify with indel size bins 1-5, 6-15, 16-25, 26-50 and 51+ bp
+# Stage 4: hap.py quantify with indel size bins 1-5, 6-15, 16-25, 26-49 and 50+ bp
 FROM mgibio/hap.py:v${HAPPY_VERSION} AS happy_builder
 ARG HAPPY_VERSION
 WORKDIR /opt/hap.py-source

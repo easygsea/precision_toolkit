@@ -1,4 +1,4 @@
-"""Split hap.py's 16+ bp indel bins at 25 and 50 bp, run in its source tree."""
+"""Split hap.py's 16+ bp indel bins at 25 and 49 bp, run in its source tree."""
 
 import re
 from pathlib import Path
@@ -7,8 +7,8 @@ BINS = [
     ("1_5", 1, 5),
     ("6_15", 6, 15),
     ("16_25", 16, 25),
-    ("26_50", 26, 50),
-    ("51_PLUS", 51, None),
+    ("26_49", 26, 49),
+    ("50_PLUS", 50, None),
 ]
 NAMES = [kind + name for kind in "IDC" for name, _, _ in BINS]
 
