@@ -1,15 +1,23 @@
 # Environment variables
 ARG BEDOPS_VERSION=2.4.41
 ARG BEDTOOLS_VERSION=2.31.0
+ARG BX_PYTHON_VERSION=0.8.9
+ARG CYTHON_VERSION=0.29.37
 ARG D2_VERSION=0.7.0
 ARG DOTNET_CHANNEL=10.0
 ARG HAPPY_VERSION=0.3.15
 ARG HTSLIB_VERSION=1.21
 ARG JOBLIB_VERSION=0.14.1
 ARG MAFFT_VERSION=7.505-1
+ARG NOSE_VERSION=1.3.7
+ARG NUMPY_VERSION=1.16.6
+ARG PANDAS_VERSION=0.24.2
 ARG PSUTIL_VERSION=6.1.1
+ARG PYSAM_PY2_VERSION=0.16.0.1
 ARG PYTHON_VERSION=3.13.12
+ARG SCIPY_VERSION=1.2.3
 ARG TRUVARI_VERSION=5.4.0
+ARG UBUNTU_VERSION=22.04
 ARG UV_VERSION=0.13.5
 ARG WITTYER_DOTNET=net6.0
 ARG WITTYER_VERSION=0.5.2
@@ -39,32 +47,46 @@ FROM mcr.microsoft.com/dotnet/runtime:${DOTNET_CHANNEL} AS dotnet_runtime
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv_binary
 
 # Stage 4: Final runtime
-FROM mgibio/hap.py:v${HAPPY_VERSION}
+FROM ubuntu:${UBUNTU_VERSION}
 ARG BEDOPS_VERSION
 ARG BEDTOOLS_VERSION
+ARG BX_PYTHON_VERSION
+ARG CYTHON_VERSION
 ARG D2_VERSION
+ARG DEBIAN_FRONTEND=noninteractive
+ARG HAPPY_VERSION
 ARG HTSLIB_VERSION
 ARG JOBLIB_VERSION
 ARG MAFFT_VERSION
+ARG NOSE_VERSION
+ARG NUMPY_VERSION
+ARG PANDAS_VERSION
 ARG PSUTIL_VERSION
+ARG PYSAM_PY2_VERSION
 ARG PYTHON_VERSION
+ARG SCIPY_VERSION
 ARG TRUVARI_VERSION
 ARG WITTYER_DOTNET
 ARG WITTYER_VERSION
 WORKDIR /app
 
-# Update system libraries and build tools, upgrade python2.7 libraries, and uninstall vulnerable packages
+# Install system libraries and build tools, build hap.py on python2.7, and build the other tools
 RUN apt-get update && apt-get upgrade -y && \
-    apt-get install -y --no-install-recommends software-properties-common && \
-    add-apt-repository ppa:ubuntu-toolchain-r/test && \
-    apt-get update && \
+    # Java 8 first, so ant does not pull in a newer default Java
+    apt-get install -y --no-install-recommends openjdk-8-jre-headless openjdk-8-jdk-headless && \
     apt-get install -y --no-install-recommends \
     gawk \
+    ant \
     apt-transport-https \
+    autoconf \
     build-essential \
+    bzip2 \
+    ca-certificates \
+    cmake \
     gcc-10 \
     g++-10 \
     curl \
+    git \
     libbz2-dev \
     libdb5.3-dev \
     libexpat1-dev \
@@ -76,16 +98,29 @@ RUN apt-get update && apt-get upgrade -y && \
     libreadline-dev \
     libsqlite3-dev \
     libssl-dev \
-    software-properties-common \
+    pkg-config \
+    python-pip \
+    python2.7 \
+    python2.7-dev \
     unzip \
     wget \
     zlib1g-dev && \
     update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-10 100 --slave /usr/bin/g++ g++ /usr/bin/g++-10 && \
-    # Python 2.7 packages upgrade, rebuild, and remove vulnerable packages
-    pip install --upgrade --no-cache-dir "joblib==${JOBLIB_VERSION}" "psutil==${PSUTIL_VERSION}" && \
-    pip uninstall -y bx-python && \
-    pip install --no-cache-dir bx-python --no-binary bx-python && \
-    pip uninstall -y cryptography cvxopt idna lxml numexpr pillow pip py pyxdg pycrypto setuptools && \
+    # Python 2.7 packages for hap.py, pinned to the last releases that support python2.7
+    python2.7 -m pip install --no-cache-dir \
+    "Cython==${CYTHON_VERSION}" \
+    "bx-python==${BX_PYTHON_VERSION}" \
+    "joblib==${JOBLIB_VERSION}" \
+    "nose==${NOSE_VERSION}" \
+    "numpy==${NUMPY_VERSION}" \
+    "pandas==${PANDAS_VERSION}" \
+    "psutil==${PSUTIL_VERSION}" \
+    "pysam==${PYSAM_PY2_VERSION}" \
+    "scipy==${SCIPY_VERSION}" && \
+    # Build hap.py with rtg-tools (vcfeval); the installer sets each script's shebang to python2.7
+    git clone --depth 1 --branch "v${HAPPY_VERSION}" https://github.com/Illumina/hap.py.git /opt/hap.py-source && \
+    python2.7 /opt/hap.py-source/install.py /opt/hap.py --with-rtgtools --no-tests && \
+    rm -rf /opt/hap.py-source && \
     # Install mafft (dependency for truvari)
     wget --quiet "https://mafft.cbrc.jp/alignment/software/mafft_${MAFFT_VERSION}_amd64.deb" && \
     dpkg -i "mafft_${MAFFT_VERSION}_amd64.deb" && \
@@ -134,7 +169,7 @@ RUN apt-get update && apt-get upgrade -y && \
     make -j "$(nproc)" && \
     make install && cd .. && rm -rf "Python-${PYTHON_VERSION}" "Python-${PYTHON_VERSION}.tgz" && \
     python3 -m pip wheel pysam==0.24.1 --no-binary pysam -w /wheels/ && \
-    apt-get remove --purge -y wget apt-transport-https software-properties-common build-essential && \
+    apt-get remove --purge -y wget apt-transport-https build-essential ant autoconf cmake git openjdk-8-jdk-headless pkg-config python-pip python-setuptools python2.7-dev && \
     apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Install .NET runtime
@@ -153,10 +188,9 @@ ENV PATH="$PATH:/usr/bin"
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# Update shebangs, create wrapper script, smoke-test witty.er, set python defaults, and install truvari
-RUN find /opt/hap.py/bin -type f -name "*.py" -exec sed -i 's~#!/usr/bin/python~#!/usr/bin/env python2.7~' {} \; && \
+# Create wrapper script, smoke-test witty.er, set python defaults, and install truvari
+RUN mkdir -p /witty.er/bin && \
     # Wrapper: DOTNET_ROLL_FORWARD=Major lets witty.er (built for net6.0) run on the .NET 10 runtime
-    mkdir -p /witty.er/bin && \
     printf '#!/bin/bash\nexport DOTNET_ROLL_FORWARD=Major\nexec dotnet /witty.er/lib/Wittyer.dll "$@"\n' > /witty.er/bin/witty.er && \
     chmod +x /witty.er/bin/witty.er && \
     dotnet --info && \
