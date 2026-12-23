@@ -9,7 +9,6 @@
 - [Plot Contamination VAFs](#plot-contamination-vafs)
 - [Plot DRAGEN Metrics](#plot-dragen-metrics)
 - [Pull Request Fetcher](#pull-request-fetcher)
-- [Stratify Benchmark](#stratify-benchmark)
 - [Structural Variant VCF Liftover](#structural-variant-vcf-liftover)
 
 ## Compile DRAGEN Metrics
@@ -341,20 +340,6 @@ Example Usage:
 ```bash
 fetch-pull-requests --bitbucket_url <URL_TO_BITBUCKET> --project <PROJECT_NAME> [--repo <REPO_NAME>] --token <TOKEN>
 ```
-
-## Stratify Benchmark
-
-Pools hap.py per-stratum counts (`extended.csv` from a `--stratification` run) across
-samples and reports recall, precision and F1 as percentages; see
-[Stratified hap.py Metrics](../workflows/variant_benchmark.md#stratified-happy-metrics).
-`happy` is the only engine.
-
-```bash
-stratify-benchmark happy --inputs <sample.extended.csv> [...] --output <out.tsv> [--decimals <n>]
-```
-
-`--decimals` defaults to 2. Invalid input exits 1; an unsupported engine or negative
-`--decimals` exits 2.
 
 ## Structural Variant VCF Liftover
 

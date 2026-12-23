@@ -13,8 +13,6 @@ include {
     run_truvari_refine as run_truvari_refine_raw ;
     run_wittyer as run_wittyer_raw ;
     run_wittyer as run_wittyer_curated ;
-    stratify_benchmark as stratify_benchmark_raw ;
-    stratify_benchmark as stratify_benchmark_curated ;
     stratification_inputs ;
     confident_regions_by_sample ;
     with_confident_regions ;
@@ -57,7 +55,7 @@ workflow variant_benchmark_workflow {
 
         // Only run raw analysis if skip_raw is false
         if (!params.skip_raw) {
-            def happy_raw = run_happy_raw(
+            summary_files = run_happy_raw(
                 with_confident_regions(vcf_pairs, regions),
                 genome_ref_path,
                 genome_fai_path,
@@ -67,17 +65,12 @@ workflow variant_benchmark_workflow {
                 "raw",
                 strata.beds,
                 strata.index,
-            )
-            summary_files = happy_raw.happy_summary.collect()
-
-            if (params.stratification_tsv) {
-                stratify_benchmark_raw(happy_raw.happy_extended.collect(), "raw")
-            }
+            ).happy_summary.collect()
         }
 
         // If spurious variants VCF is provided, run happy on curated VCFs
         if (params.spurious_variants_vcf) {
-            def happy_curated = run_happy_curated(
+            summary_files_curated = run_happy_curated(
                 with_confident_regions(curated_vcf_pairs, regions),
                 genome_ref_path,
                 genome_fai_path,
@@ -87,12 +80,7 @@ workflow variant_benchmark_workflow {
                 "curated",
                 strata.beds,
                 strata.index,
-            )
-            summary_files_curated = happy_curated.happy_summary.collect()
-
-            if (params.stratification_tsv) {
-                stratify_benchmark_curated(happy_curated.happy_extended.collect(), "curated")
-            }
+            ).happy_summary.collect()
         }
     }
     else if (params.variant_benchmark_engine == "sompy") {

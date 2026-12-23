@@ -86,8 +86,8 @@ nextflow run <path/to/precision_toolkit>/main.nf \
 - [Standalone Utilities](./docs/standalone_utilities/README.md):
   `compile-dragen-metrics`, `convert-multi-sample-vcf`, `count-variants-by-size`,
   `generate-standardized-bed`, `jira-table`, `manual-diagnostic-metric-curation`,
-  `plot-contamination-vafs`, `plot-dragen-metrics`, `fetch-pull-requests`,
-  `stratify-benchmark` and `liftover_sv_vcf.sh`
+  `plot-contamination-vafs`, `plot-dragen-metrics`, `fetch-pull-requests` and
+  `liftover_sv_vcf.sh`
 - [Containerized Tools](./docs/containerized_tools/README.md)
 - [Third-Party Tools](./docs/third_party/README.md): `convert-inversions`
 

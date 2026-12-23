@@ -16,7 +16,6 @@ process run_happy {
 
     output:
     path ("${sample_name}.${label}.summary.csv"), emit: happy_summary
-    path ("${sample_name}.${label}.extended.csv"), optional: !params.stratification_tsv, emit: happy_extended
     path ("${sample_name}*"), emit: happy_outputs
 
     script:
@@ -37,24 +36,6 @@ process run_happy {
     --engine=${happy_engine} \
     --scratch-prefix scratch_happy \
     ${threads} ${happy_options} ${stratification} ${false_positives}
-    """
-}
-
-process stratify_benchmark {
-    label "dynamic_resource"
-    tag "${label}"
-    publishDir { "${params.output_dir}/${params.variant_benchmark_subdir}/${label}/stratified" }, mode: 'copy'
-
-    input:
-    path extended_csvs, stageAs: 'extended_?.csv'
-    val label
-
-    output:
-    path ("stratified_metrics.${label}.tsv"), emit: stratified_metrics
-
-    script:
-    """
-    stratify-benchmark happy --inputs extended_*.csv --output "stratified_metrics.${label}.tsv" --decimals ${shell_quote(params.decimals)}
     """
 }
 

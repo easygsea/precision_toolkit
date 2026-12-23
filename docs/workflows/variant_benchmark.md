@@ -318,10 +318,10 @@ HG003_AB00002,HG003_GRCh38_1_22_v4.2.1_benchmark_noinconsistent.bed
 
 ### Stratified hap.py Metrics
 
-`--stratification_tsv` runs hap.py with `--stratification`, then `stratify-benchmark`
-pools the per-stratum counts in each `<sample>.<label>.extended.csv` across samples into
-`<label>/stratified/stratified_metrics.<label>.tsv`. Overall metrics are unchanged.
-Stratified metrics are informational only.
+`--stratification_tsv` runs hap.py with `--stratification`, which writes recall,
+precision, F1 and counts per stratum and indel subtype to each sample's
+`<sample>.<label>.extended.csv`. Overall metrics are unchanged. Stratified metrics are
+informational only.
 
 ```bash
 nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy \
@@ -347,22 +347,12 @@ low_mappability	Mappability/GRCh38_lowmappabilityall.bed.gz
   flanking bases inside), and one crossing a stratum edge also counts in `TS_boundary`.
   Indel subtypes are `I`, `D` or `C` (complex) by size: `1_5`, `6_15` and `16_PLUS`.
   hap.py splits query complex indels into SNPs and simpler indels, so `C` rows count
-  truth calls only and their precision is NA. Subset `*` holds all calls; overlapping
-  strata are reported separately and empty strata as zero rows.
-- **Pooling** sums `TRUTH.TP`, `TRUTH.FN`, `QUERY.TP`, `QUERY.FP` and `QUERY.UNK` per
-  `Subset`, `Type`, `Subtype` and `Filter` (`Genotype *` rows only).
-- **Metrics** are percentages with `--decimals` places (default 2) from the pooled
-  counts: recall `TRUTH.TP / (TRUTH.TP + TRUTH.FN)`, precision
-  `QUERY.TP / (QUERY.TP + QUERY.FP)` and F1. They match hap.py's `METRIC.*` columns,
-  except that a 0 denominator gives `NA` (hap.py: 0) and F1 is 0 when recall and
-  precision are both 0 (hap.py: blank).
-
-```
-Subset	Type	Subtype	Filter	TRUTH.TP	TRUTH.FN	QUERY.TP	QUERY.FP	QUERY.UNK	Recall	Precision	F1
-*	SNP	*	PASS	9950	50	9950	25	0	99.50%	99.75%	99.62%
-all_difficult	SNP	*	PASS	960	40	960	20	0	96.00%	97.96%	96.97%
-low_mappability	INDEL	D16_PLUS	PASS	0	0	0	0	0	NA	NA	NA
-```
+  truth calls only. Subset `*` holds all calls; overlapping strata are reported
+  separately and empty strata as zero rows.
+- **Metrics** are hap.py's `METRIC.Recall`, `METRIC.Precision` and `METRIC.F1_Score`
+  fractions per sample, from `TRUTH.TP`, `TRUTH.FN`, `QUERY.TP` and `QUERY.FP`. Rows
+  with `Genotype *` and `QQ *` cover all genotypes and quality scores. A 0 denominator
+  gives 0 or blank, and F1 is blank when recall and precision are both 0.
 
 ### Variant Benchmark Output
 
@@ -381,10 +371,8 @@ selected engine is created.
     │   ├── happy/                        # hap.py reports if using happy engine
     │   │   ├── <sample>.raw.summary.csv  # hap.py statistics per sample
     │   │   ├── <sample>.raw.vcf.gz       # Variant-level calls, e.g. TP FN FP
-    │   │   ├── <sample>.raw.extended.csv # Counts per stratum and subtype
+    │   │   ├── <sample>.raw.extended.csv # Metrics per stratum and subtype
     │   │   └── ...                       # Additional hap.py reports
-    │   ├── stratified/                   # hap.py with --stratification_tsv only
-    │   │   └── stratified_metrics.raw.tsv # Pooled metrics per stratum
     │   ├── sompy/                        # som.py reports if using sompy engine
     │   │   ├── <sample>.raw.stats.csv    # som.py statistics per sample
     │   │   ├── <sample>.raw.scratch_sompy/ # Scratch reports detailing TP/FN/FP calls
