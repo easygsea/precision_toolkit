@@ -24,8 +24,10 @@ process run_happy {
     def false_positives = confident_regions ? "-f ${shell_quote(confident_regions)}" : ''
     def gender = sex ? "--gender ${sex}" : ''
     def threads = happy_options =~ /(^|\s)--threads(\s|=|$)/ ? '' : "--threads ${task.cpus}"
+    def rtg_mem = task.memory ? "export RTG_MEM=${(task.memory.toMega() * 0.75) as Integer}m" : ''
     """
     export HGREF="${genome_ref}"
+    ${rtg_mem}
     mkdir -p scratch_happy
     ${write_index}
 
