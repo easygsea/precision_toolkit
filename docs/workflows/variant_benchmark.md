@@ -360,10 +360,11 @@ low_mappability	Mappability/GRCh38_lowmappabilityall.bed.gz
 - **Strata and subtypes** come from hap.py: a variant counts in every stratum
   overlapping its reference bases after the anchor base (an insertion needs both
   flanking bases inside), and one crossing a stratum edge also counts in `TS_boundary`.
-  Indel subtypes are `I`, `D` or `C` (complex) by size: `1_5`, `6_15` and `16_PLUS`.
-  hap.py splits query complex indels into SNPs and simpler indels, so `C` rows count
-  truth calls only. Subset `*` holds all calls; overlapping strata are reported
-  separately and empty strata as zero rows.
+  Indel subtypes are `I`, `D` or `C` (complex) by size: `1_5`, `6_15`, `16_25`, `26_50`
+  and `51_PLUS` (the image patches hap.py's single `16_PLUS` bin). hap.py splits query
+  complex indels into SNPs and simpler indels, so `C` rows count truth calls only.
+  Subset `*` holds all calls; overlapping strata are reported separately and empty
+  strata as zero rows.
 - **Metrics** are hap.py's `METRIC.Recall`, `METRIC.Precision` and `METRIC.F1_Score`
   fractions per sample, from `TRUTH.TP`, `TRUTH.FN`, `QUERY.TP` and `QUERY.FP`. Rows
   with `Genotype *` and `QQ *` cover all genotypes and quality scores. A 0 denominator

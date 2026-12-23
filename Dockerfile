@@ -38,7 +38,18 @@ FROM mcr.microsoft.com/dotnet/runtime:${DOTNET_CHANNEL} AS dotnet_runtime
 # Stage 3: uv binary
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv_binary
 
-# Stage 4: Final runtime
+# Stage 4: hap.py quantify with indel size bins 1-5, 6-15, 16-25, 26-50 and 51+ bp
+FROM mgibio/hap.py:v${HAPPY_VERSION} AS happy_builder
+ARG HAPPY_VERSION
+WORKDIR /opt/hap.py-source
+COPY src/happy_indel_bins.py /tmp/
+RUN git clone --depth 1 --branch "v${HAPPY_VERSION}" https://github.com/Illumina/hap.py.git . && \
+    python3 /tmp/happy_indel_bins.py && \
+    mkdir build && cd build && \
+    cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_VCFEVAL=OFF && \
+    make -j "$(nproc)" quantify
+
+# Stage 5: Final runtime
 FROM mgibio/hap.py:v${HAPPY_VERSION}
 ARG BEDOPS_VERSION
 ARG BEDTOOLS_VERSION
@@ -143,6 +154,9 @@ RUN ln -sf /usr/share/dotnet/dotnet /usr/bin/dotnet
 ENV DOTNET_ROOT=/usr/share/dotnet \
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1
+
+# Copy hap.py quantify with the extra indel size bins
+COPY --from=happy_builder /opt/hap.py-source/build/bin/quantify /opt/hap.py/bin/quantify
 
 # Copy witty.er binary
 COPY --from=witty_er_builder /opt/witty.er/Wittyer/bin/Release/${WITTYER_DOTNET} /witty.er/lib

@@ -5,7 +5,7 @@ set -euxo pipefail
 # Ignore only the version line following the toolkit name.
 CONFIG_HASH=$(
   {
-    cat Dockerfile "${BASH_SOURCE[0]}"
+    cat Dockerfile src/happy_indel_bins.py "${BASH_SOURCE[0]}"
     sed '/^name = "precision-toolkit"$/ { n; /^version = /d; }' pyproject.toml uv.lock
   } | sha256sum | cut -d' ' -f1
 )

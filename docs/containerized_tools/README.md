@@ -19,7 +19,7 @@ apptainer exec -B "$(pwd)" /path/to/precision_toolkit.sif bcftools view <input_v
 - [`d2`](https://github.com/terrastruct/d2/blob/v0.7.0/README.md) 0.7.0: diagram
   compiler
 - [`hap.py`](https://github.com/Illumina/hap.py/blob/v0.3.15/README.md) 0.3.15: small
-  variant benchmarking
+  variant benchmarking, with indel size bins split at 25 and 50 bp
 - [`htslib`](https://github.com/samtools/htslib/blob/1.21/README.md) 1.21: HTS library,
   `bgzip`, `tabix`
 - [`mafft`](https://mafft.cbrc.jp/alignment/software) 7.505-1: multiple sequence
