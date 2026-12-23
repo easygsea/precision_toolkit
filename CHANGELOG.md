@@ -2,6 +2,11 @@
 
 ## Version History
 
+### v1.5.7 - 2026-12-23
+- Improvement: Use 49 instead of 50 as the upper size stratification point in the `count-variants-by-size` example, matching the default `1 25 49 999`.
+
+---
+
 ### v1.5.6 - 2026-12-19
 - Bugfix: Fix `/retry` in Copilot interviews: remove the unreachable `interview_history` tool and send earlier turns as `history` within the 32,000-character limit.
 

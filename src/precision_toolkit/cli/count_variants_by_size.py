@@ -6,14 +6,14 @@ Usage:
 
 Arguments:
     input_path: Path to the VCF file or folder containing VCF files
-    size-stratification: Size stratification points (e.g., 1 25 50)
+    size-stratification: Size stratification points (e.g., 1 25 49)
     count-occurrences: Count variant occurrences in multi-sample VCF
 
 Example Output:
     1: 200
     2-25: 25
-    26-50: 2
-    >50: 0
+    26-49: 2
+    >49: 0
 """
 
 import argparse

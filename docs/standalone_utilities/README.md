@@ -86,7 +86,7 @@ Example usage:
 ```
 count-variants-by-size \
 tests/standalone/data/two_sample.vcf \
---size-stratification 1 25 50 \
+--size-stratification 1 25 49 \
 --count-occurrences
 ```
 
@@ -95,8 +95,8 @@ Example output:
 ```
 1: 200
 2-25: 25
-26-50: 2
->50: 0
+26-49: 2
+>49: 0
 ```
 
 ## Generate Standardized BED

@@ -1,6 +1,6 @@
 [project]
 name = "precision-toolkit"
-version = "1.5.6"
+version = "1.5.7"
 description = "An integrated toolset to support clinical validation"
 readme = "README.md"
 requires-python = ">=3.11,<4"
