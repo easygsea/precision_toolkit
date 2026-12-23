@@ -88,6 +88,7 @@ nextflow run main.nf \
 - [VCF Comparison Engine Selection Guidelines](#vcf-comparison-engine-selection-guidelines)
 - [Spurious Variant Filtering](#spurious-variant-filtering)
 - [Confident Regions per Sample](#confident-regions-per-sample)
+- [Sex per Sample](#sex-per-sample)
 - [Stratified hap.py Metrics](#stratified-happy-metrics)
 - [Variant Benchmark Output](#variant-benchmark-output)
 - [Diagnostic Metrics Manual Curation](#diagnostic-metrics-manual-curation)
@@ -133,6 +134,8 @@ will be used.
 - `--confident_regions_csv`: hap.py only. `sample,bed` CSV of per-sample confident
   regions, e.g. GIAB `noinconsistent` (default: off). See
   [Confident Regions per Sample](#confident-regions-per-sample).
+- `--sample_sex_csv`: hap.py only. `sample,sex` CSV for hap.py `--gender` (default:
+  off). See [Sex per Sample](#sex-per-sample).
 - `--sompy_options`: Additional som.py options (default: `--include-nonpass`). Must
   quote the string and use = to assign the value.
 - `--truvari_bench_options`: Additional Truvari bench options (default:
@@ -314,6 +317,18 @@ comma must be quoted. Missing, duplicate or malformed rows stop the workflow.
 sample,bed
 HG002_AB00001,HG002_GRCh38_1_22_v4.2.1_benchmark_noinconsistent.bed
 HG003_AB00002,HG003_GRCh38_1_22_v4.2.1_benchmark_noinconsistent.bed
+```
+
+### Sex per Sample
+
+`--sample_sex_csv` passes each sample's sex (`male`, `female`, `auto` or `none`) to
+hap.py `--gender`, one row per sample. `male` turns haploid chrX genotypes (`1`) into
+`1/1`; hap.py's default `auto` guesses the sex from the truth VCF.
+
+```
+sample,sex
+HG002_AB00001,male
+HG001_AB00002,female
 ```
 
 ### Stratified hap.py Metrics

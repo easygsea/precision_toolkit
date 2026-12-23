@@ -15,7 +15,8 @@ include {
     run_wittyer as run_wittyer_curated ;
     stratification_inputs ;
     confident_regions_by_sample ;
-    with_confident_regions ;
+    sample_sex_by_sample ;
+    with_sample_inputs ;
     summarize_diagnostic_metrics
 } from '../../modules/variant_benchmark'
 
@@ -46,6 +47,7 @@ workflow variant_benchmark_workflow {
         def genome_ref_path = file(params.genome_ref)
         def strata = stratification_inputs(params.stratification_tsv)
         def regions = confident_regions_by_sample(params.confident_regions_csv)
+        def sexes = sample_sex_by_sample(params.sample_sex_csv)
 
         // Check if .fai index file exists, if not generate it
         def genome_fai_path = file("${params.genome_ref}.fai")
@@ -56,7 +58,7 @@ workflow variant_benchmark_workflow {
         // Only run raw analysis if skip_raw is false
         if (!params.skip_raw) {
             summary_files = run_happy_raw(
-                with_confident_regions(vcf_pairs, regions),
+                with_sample_inputs(vcf_pairs, regions, sexes),
                 genome_ref_path,
                 genome_fai_path,
                 params.happy_engine,
@@ -71,7 +73,7 @@ workflow variant_benchmark_workflow {
         // If spurious variants VCF is provided, run happy on curated VCFs
         if (params.spurious_variants_vcf) {
             summary_files_curated = run_happy_curated(
-                with_confident_regions(curated_vcf_pairs, regions),
+                with_sample_inputs(curated_vcf_pairs, regions, sexes),
                 genome_ref_path,
                 genome_fai_path,
                 params.happy_engine,

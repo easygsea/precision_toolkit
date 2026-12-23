@@ -50,6 +50,7 @@ def helpMessage() {
             --happy_options          Additional hap.py options (default: '--write-vcf --write-counts'). Must quote the string and use = to assign the value.
             --stratification_tsv     hap.py only: stratum name and BED path TSV for per-stratum hap.py metrics (default: off)
             --confident_regions_csv  hap.py only: 'sample,bed' CSV of confident regions passed to hap.py -f (default: off)
+            --sample_sex_csv         hap.py only: 'sample,sex' CSV of male, female, auto or none passed to hap.py --gender (default: off)
             --sompy_options          Additional som.py options (default: '--include-nonpass'). Must quote the string and use = to assign the value.
             --truvari_bench_options  Additional Truvari bench options (default: '--refdist 5000 --chunksize 10000 --sizemax -1'). Must quote the string and use = to assign the value.
             --enable_refine          Run Truvari refine after Truvari bench (flag)

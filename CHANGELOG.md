@@ -4,6 +4,7 @@
 
 ### v1.5.7 - 2026-12-20
 - Feature: Add `--confident_regions_csv` to pass each sample's confident regions (e.g. GIAB noinconsistent) to hap.py `-f`.
+- Feature: Add `--sample_sex_csv` to pass each sample's sex to hap.py `--gender`.
 - Feature: Add `--stratification_tsv` to run hap.py with native `--stratification` for per-stratum recall, precision and F1 in each sample's `extended.csv`, such as GIAB v3.5 stratifications.
 - Improvement: Default hap.py `--threads` to the task's CPUs instead of every core on the node.
 - Improvement: Document testing a branch with a container built from it.

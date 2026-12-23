@@ -474,6 +474,36 @@
         - "INDEL,ALL,1,0,1,"
         - "SNP,ALL,6,4,2,"
 
+- name: variant_benchmark_happy_sample_sex
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/sex_truth_vcfs --query_dir tests_data/sex_query_vcfs --genome_ref tests_data/sample_sex/genome_chrX.fa --output_dir tests_variant_benchmark_happy_sample_sex --sample_sex_csv tests_data/sample_sex/sexes.csv
+  files:
+    - path: tests_variant_benchmark_happy_sample_sex/variant_benchmark/raw/happy/sample4_AB00004.raw.summary.csv
+      contains:
+        - "SNP,ALL,2,2,0,2,0,"
+    - path: tests_variant_benchmark_happy_sample_sex/variant_benchmark/raw/happy/sample4_AB00004.raw.runinfo.json
+      contains:
+        - "--write-counts --gender male"
+    - path: tests_variant_benchmark_happy_sample_sex/variant_benchmark/raw/happy/sample5_AB00005.raw.summary.csv
+      contains:
+        - "SNP,ALL,2,0,2,2,2,"
+    - path: tests_variant_benchmark_happy_sample_sex/variant_benchmark/raw/happy/sample5_AB00005.raw.runinfo.json
+      contains:
+        - "--write-counts --gender female"
+
+- name: variant_benchmark_sample_sex_bad_value
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/sex_truth_vcfs --query_dir tests_data/sex_query_vcfs --genome_ref tests_data/sample_sex/genome_chrX.fa --output_dir tests_variant_benchmark_sample_sex_bad_value --sample_sex_csv tests_data/sample_sex/sexes_bad_value.csv
+  exit_code: 1
+  stderr:
+    contains:
+      - "sexes_bad_value.csv row 1: expected a sample and male, female, auto or none."
+
+- name: variant_benchmark_sample_sex_gender_conflict
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/sex_truth_vcfs --query_dir tests_data/sex_query_vcfs --genome_ref tests_data/sample_sex/genome_chrX.fa --output_dir tests_variant_benchmark_sample_sex_gender_conflict --sample_sex_csv tests_data/sample_sex/sexes.csv --happy_options="--write-vcf --write-counts --gender male"
+  exit_code: 1
+  stderr:
+    contains:
+      - "'sample_sex_csv' cannot be used with '--gender' in 'happy_options'."
+
 - name: variant_benchmark_confident_regions_missing_sample
   command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_missing_sample --confident_regions_csv tests_data/confident_regions/regions_missing_sample.csv
   exit_code: 1

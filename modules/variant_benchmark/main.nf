@@ -4,7 +4,7 @@ process run_happy {
     publishDir { "${params.output_dir}${output_dir ? '/' + output_dir : ''}/happy" }, mode: 'copy'
 
     input:
-    tuple val(sample_name), path(truth_vcf), path(query_vcf), path(confident_regions, stageAs: 'confident_regions/*')
+    tuple val(sample_name), path(truth_vcf), path(query_vcf), path(confident_regions, stageAs: 'confident_regions/*'), val(sex)
     path genome_ref
     path genome_fai
     val happy_engine
@@ -22,6 +22,7 @@ process run_happy {
     def write_index = stratification_index ? "printf '%s' ${shell_quote(stratification_index)} > stratification.tsv" : ''
     def stratification = stratification_index ? '--stratification stratification.tsv' : ''
     def false_positives = confident_regions ? "-f ${shell_quote(confident_regions)}" : ''
+    def gender = sex ? "--gender ${sex}" : ''
     def threads = happy_options =~ /(^|\s)--threads(\s|=|$)/ ? '' : "--threads ${task.cpus}"
     """
     export HGREF="${genome_ref}"
@@ -35,7 +36,7 @@ process run_happy {
     -o "${sample_name}.${label}" \
     --engine=${happy_engine} \
     --scratch-prefix scratch_happy \
-    ${threads} ${happy_options} ${stratification} ${false_positives}
+    ${threads} ${happy_options} ${stratification} ${false_positives} ${gender}
     """
 }
 
@@ -93,12 +94,42 @@ def confident_regions_by_sample(confident_regions_csv) {
     return named_beds('confident_regions_csv', confident_regions_csv, 'row', rows.drop(1).indexed(1))
 }
 
-def with_confident_regions(vcf_pairs, regions) {
-    return vcf_pairs.map { sample_name, truth_vcf, query_vcf ->
-        if (regions != null && !regions.containsKey(sample_name)) {
-            throw new IllegalArgumentException("'confident_regions_csv' has no row for sample '${sample_name}'.")
+def sample_sex_by_sample(sample_sex_csv) {
+    if (!sample_sex_csv) {
+        return null
+    }
+    def rows = file(sample_sex_csv).splitCsv(quote: '"').collect { row -> row*.trim() }
+    if (!rows || rows[0] != ['sample', 'sex']) {
+        throw new IllegalArgumentException("Invalid 'sample_sex_csv': ${sample_sex_csv}. The header must be 'sample,sex'.")
+    }
+    def sexes = [:]
+    rows
+        .drop(1)
+        .indexed(1)
+        .each { number, columns ->
+            def where = "Invalid 'sample_sex_csv' ${sample_sex_csv} row ${number}"
+            if (columns.size() != 2 || !columns[0] || !(columns[1] in ['male', 'female', 'auto', 'none'])) {
+                throw new IllegalArgumentException("${where}: expected a sample and male, female, auto or none.")
+            }
+            if (sexes.containsKey(columns[0])) {
+                throw new IllegalArgumentException("${where}: duplicate name '${columns[0]}'.")
+            }
+            sexes[columns[0]] = columns[1]
         }
-        tuple(sample_name, truth_vcf, query_vcf, regions?.get(sample_name) ?: [])
+    if (!sexes) {
+        throw new IllegalArgumentException("Invalid 'sample_sex_csv': ${sample_sex_csv} lists no samples.")
+    }
+    return sexes
+}
+
+def with_sample_inputs(vcf_pairs, regions, sexes) {
+    return vcf_pairs.map { sample_name, truth_vcf, query_vcf ->
+        [confident_regions_csv: regions, sample_sex_csv: sexes].each { param, values ->
+            if (values != null && !values.containsKey(sample_name)) {
+                throw new IllegalArgumentException("'${param}' has no row for sample '${sample_name}'.")
+            }
+        }
+        tuple(sample_name, truth_vcf, query_vcf, regions?.get(sample_name) ?: [], sexes?.get(sample_name) ?: '')
     }
 }
 

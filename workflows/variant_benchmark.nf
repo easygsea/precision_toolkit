@@ -81,7 +81,7 @@ def validate_ci_method(method) {
     validate_enum_value([method], ConfidenceIntervalMethod)
 }
 
-def validate_happy_regions(files, engine, happy_options) {
+def validate_happy_inputs(files, engine, happy_options) {
     files
         .findAll { _name, path -> path }
         .each { name, path ->
@@ -95,6 +95,9 @@ def validate_happy_regions(files, engine, happy_options) {
     if (files.stratification_tsv && happy_options =~ /(^|\s)--no-write-counts(\s|$)/) {
         throw new IllegalArgumentException("'stratification_tsv' cannot be used with '--no-write-counts' in 'happy_options', which stops hap.py writing per-stratum counts.")
     }
+    if (files.sample_sex_csv && happy_options =~ /(^|\s)--gender(\s|=|$)/) {
+        throw new IllegalArgumentException("'sample_sex_csv' cannot be used with '--gender' in 'happy_options'.")
+    }
 }
 
 include { prepare_variant_benchmark_inputs } from '../subworkflows/prepare_variant_benchmark_inputs'
@@ -106,7 +109,7 @@ workflow variant_benchmark {
     validate_happy_engine(params.happy_engine)
     validate_tp_method(params.concordance_tp)
     validate_ci_method(params.ci_method)
-    validate_happy_regions([stratification_tsv: params.stratification_tsv, confident_regions_csv: params.confident_regions_csv], params.variant_benchmark_engine, params.happy_options)
+    validate_happy_inputs([stratification_tsv: params.stratification_tsv, confident_regions_csv: params.confident_regions_csv, sample_sex_csv: params.sample_sex_csv], params.variant_benchmark_engine, params.happy_options)
     if (params.variant_benchmark_engine in ['happy', 'sompy', 'truvari']) {
         validate_genome_ref(params.genome_ref)
     }
