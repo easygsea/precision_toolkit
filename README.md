@@ -97,11 +97,15 @@ Workflows run locally with the default `standard` profile or on SLURM with
 `-profile slurm`, processing samples in parallel where possible.
 
 - Most tasks request 2 CPUs and 4 GB. Resource-intensive tasks scale per retry: 4 CPUs,
-  8 GB, 4 hours; then 6 CPUs, 16 GB, 8 hours; then up to 8 CPUs, 32 GB, 12 hours. Under
-  `standard`, their time limit is 24 hours on every attempt.
+  8 GB, 4 hours; then 6 CPUs, 16 GB, 8 hours; then at least 8 CPUs, 32 GB, and 12 hours,
+  subject to the configured per-task limits. With defaults, later attempts request 8
+  CPUs, 32 GB, and 12 hours.
 - They retry up to 5 times on exit status 104, 134, 137, 139, 140 or 143 (out of memory
   or time, or killed by the scheduler). Other failures stop the run.
-- `--max_cpus` (default: 16) and `--max_memory` (default: 64 GB) cap any task.
+- `--max_cpus` (default: 8), `--max_memory` (default: 32 GB) and `--max_hours` (default:
+  12h) cap per-task CPU, memory, and time.
+- On SLURM, hap.py requests the configured `--max_cpus`, `--max_memory`, and
+  `--max_hours` on every attempt.
 - On SLURM, the optional `--slurm_account` sets the billing account (not your login) and
   `--slurm_queue` the partition.
 

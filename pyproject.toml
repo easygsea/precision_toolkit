@@ -101,6 +101,8 @@ preview-features = ["malware-check", "audit-command"]
 
 [tool.uv.audit]
 malware-check = true
+# Unfixed Pillow ImageMath advisory; precision toolkit doesn't use ImageMath.
+ignore-until-fixed = ["GHSA-rr9w-vmjp-9cg9"]
 
 [build-system]
 requires = ["uv_build>=0.10.7,<0.14.0"]

@@ -124,8 +124,9 @@ def helpMessage() {
     Resource Management
     ====================
     Resource Adjustment:
-        --max_cpus <num_cpus>               # Maximum CPUs per task (default: 16)
-        --max_memory <memory_size>          # Maximum memory per task (default: 64.GB)
+        --max_cpus <num_cpus>               # Maximum CPUs per task, and hap.py's CPUs on SLURM (default: 8)
+        --max_memory <memory_size>          # Maximum memory per task, and hap.py's memory on SLURM (default: 32GB)
+        --max_hours <duration>              # Maximum time per task (default: 12h)
 
     SLURM Execution:
         -profile slurm                      # Enable SLURM execution
