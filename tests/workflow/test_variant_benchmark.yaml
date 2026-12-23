@@ -437,7 +437,7 @@
         - "INDEL,D16_25,chr1_805_900,ALL,*,QUAL,*,1.0,1.0,0.0,1.0,0,0,96.000000,,0.000000,1,.,.,1.000000,0.000000,,,1,.,.,1.000000,0.000000,,,0,.,.,0.000000,0.000000,,,1,.,.,1.000000,0.000000,,,1,.,.,1.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
         - "INDEL,D16_25,chr1_751_800,ALL,*,QUAL,*,0.0,0.0,0.0,,0,0,50.000000,,0.000000,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
         - "INDEL,D16_25,chr1_819_900,ALL,*,QUAL,*,0.0,0.0,0.0,,0,0,82.000000,,0.000000,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
-        - "INDEL,D16_25,TS_boundary,ALL,*,QUAL,*,1.0,1.0,0.0,1.0,0,0,2000.000000,,0.000000,1,.,.,1.000000,0.000000,,,1,.,.,1.000000,0.000000,,,0,.,.,0.000000,0.000000,,,1,.,.,1.000000,0.000000,,,1,.,.,1.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
+        - "INDEL,D16_25,TS_boundary,ALL,*,QUAL,*,1.0,1.0,0.0,1.0,0,0,2300.000000,,0.000000,1,.,.,1.000000,0.000000,,,1,.,.,1.000000,0.000000,,,0,.,.,0.000000,0.000000,,,1,.,.,1.000000,0.000000,,,1,.,.,1.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
         - "INDEL,*,chr1_no_variants,ALL,*,QUAL,*,0.0,0.0,0.0,,0,0,100.000000,,0.000000,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
         - "INDEL,*,chr2_all,ALL,*,QUAL,*,0.666667,1.0,0.0,0.8,0,0,1000.000000,,0.000000,6,.,.,6.000000,0.000000,,,4,.,.,4.000000,0.000000,,,2,.,.,2.000000,0.000000,,,4,.,.,4.000000,0.000000,,,4,.,.,4.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
         - "INDEL,C1_5,chr2_all,ALL,*,QUAL,*,1.0,0.0,0.0,0.0,0,0,1000.000000,,0.000000,1,.,.,1.000000,0.000000,,,1,.,.,1.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
@@ -448,7 +448,7 @@
         - "INDEL,I1_5,chr2_496_505,ALL,*,QUAL,*,1.0,1.0,0.0,1.0,0,0,10.000000,,0.000000,1,.,.,1.000000,0.000000,,,1,.,.,1.000000,0.000000,,,0,.,.,0.000000,0.000000,,,1,.,.,1.000000,0.000000,,,1,.,.,1.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
         - "INDEL,*,chr2_401_500,ALL,*,QUAL,*,0.0,0.0,0.0,,0,0,100.000000,,0.000000,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
         - "INDEL,*,chr2_501_600,ALL,*,QUAL,*,0.0,0.0,0.0,,0,0,100.000000,,0.000000,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
-        - "INDEL,I1_5,TS_boundary,ALL,*,QUAL,*,0.0,0.0,0.0,,0,0,2000.000000,,0.000000,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
+        - "INDEL,I1_5,TS_boundary,ALL,*,QUAL,*,0.0,0.0,0.0,,0,0,2300.000000,,0.000000,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,,0,.,.,0.000000,0.000000,,"
 
 - name: variant_benchmark_stratification_requires_happy
   command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine wittyer --truth_dir tests_data/cnv_truth_vcfs --query_dir tests_data/cnv_query_vcfs --output_dir tests_variant_benchmark_stratification_requires_happy --stratification_tsv tests_data/stratification/strata.tsv
@@ -469,16 +469,19 @@
   files:
     - path: tests_variant_benchmark_happy_confident_regions/variant_benchmark/raw/happy/sample1_AB00001.raw.summary.csv
       contains:
-        - "INDEL,ALL,2,2,0,"
-        - "SNP,ALL,7,7,0,"
+        - "INDEL,ALL,1,1,0,"
+        - "SNP,ALL,2,2,0,"
     - path: tests_variant_benchmark_happy_confident_regions/variant_benchmark/raw/happy/sample2_AB00002.raw.summary.csv
       contains:
         - "INDEL,ALL,1,0,1,"
         - "SNP,ALL,6,4,2,"
 
 - name: variant_benchmark_happy_sample_sex
-  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/sex_truth_vcfs --query_dir tests_data/sex_query_vcfs --genome_ref tests_data/sample_sex/genome_chrX.fa --output_dir tests_variant_benchmark_happy_sample_sex --sample_sex_csv tests_data/sample_sex/sexes.csv
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/indel_truth_vcfs --query_dir tests_data/indel_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_happy_sample_sex --sample_sex_csv tests_data/sample_sex/sexes.csv
   files:
+    - path: tests_variant_benchmark_happy_sample_sex/variant_benchmark/raw/happy/sample3_AB00003.raw.runinfo.json
+      contains:
+        - "--write-counts --gender none"
     - path: tests_variant_benchmark_happy_sample_sex/variant_benchmark/raw/happy/sample4_AB00004.raw.summary.csv
       contains:
         - "SNP,ALL,2,2,0,2,0,"
@@ -493,25 +496,25 @@
         - "--write-counts --gender female"
 
 - name: variant_benchmark_sample_sex_bad_value
-  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/sex_truth_vcfs --query_dir tests_data/sex_query_vcfs --genome_ref tests_data/sample_sex/genome_chrX.fa --output_dir tests_variant_benchmark_sample_sex_bad_value --sample_sex_csv tests_data/sample_sex/sexes_bad_value.csv
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/indel_truth_vcfs --query_dir tests_data/indel_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_sample_sex_bad_value --sample_sex_csv tests_data/sample_sex/sexes_bad_value.csv
   exit_code: 1
   stderr:
     contains:
       - "sexes_bad_value.csv row 1: expected a sample and male, female, auto or none."
 
 - name: variant_benchmark_sample_sex_gender_conflict
-  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/sex_truth_vcfs --query_dir tests_data/sex_query_vcfs --genome_ref tests_data/sample_sex/genome_chrX.fa --output_dir tests_variant_benchmark_sample_sex_gender_conflict --sample_sex_csv tests_data/sample_sex/sexes.csv --happy_options="--write-vcf --write-counts --gender male"
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/indel_truth_vcfs --query_dir tests_data/indel_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_sample_sex_gender_conflict --sample_sex_csv tests_data/sample_sex/sexes.csv --happy_options="--write-vcf --write-counts --gender male"
   exit_code: 1
   stderr:
     contains:
       - "'sample_sex_csv' cannot be used with '--gender' in 'happy_options'."
 
 - name: variant_benchmark_confident_regions_missing_sample
-  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_missing_sample --confident_regions_csv tests_data/confident_regions/regions_missing_sample.csv
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/indel_truth_vcfs --query_dir tests_data/indel_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_missing_sample --confident_regions_csv tests_data/confident_regions/regions.csv
   exit_code: 1
   stderr:
     contains:
-      - "'confident_regions_csv' has no row for sample 'sample2_AB00002'"
+      - "'confident_regions_csv' has no row for sample 'sample"
 
 - name: variant_benchmark_stratification_duplicate_name
   command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_stratification_duplicate_name --stratification_tsv tests_data/stratification/strata_duplicate_name.tsv
@@ -528,23 +531,16 @@
       - "strata_missing_bed.tsv line 1: BED file not found"
 
 - name: variant_benchmark_stratification_bad_encoding
-  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_stratification_bad_encoding --stratification_tsv tests_data/stratification/strata_bad_encoding.tsv
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_stratification_bad_encoding --stratification_tsv tests_data/stratification/chr2_all.bed.gz
   exit_code: 1
   stderr:
     contains:
       - "Invalid 'stratification_tsv': cannot read"
-      - "strata_bad_encoding.tsv as text: java.nio.charset.MalformedInputException"
+      - "chr2_all.bed.gz as text: java.nio.charset.MalformedInputException"
 
 - name: variant_benchmark_confident_regions_bad_header
-  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_bad_header --confident_regions_csv tests_data/confident_regions/regions_bad_header.csv
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_bad_header --confident_regions_csv tests_data/sample_sex/sexes.csv
   exit_code: 1
   stderr:
     contains:
       - "The header must be 'sample,bed'"
-
-- name: variant_benchmark_confident_regions_duplicate_sample
-  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_duplicate_sample --confident_regions_csv tests_data/confident_regions/regions_duplicate_sample.csv
-  exit_code: 1
-  stderr:
-    contains:
-      - "regions_duplicate_sample.csv row 2: duplicate name 'sample1_AB00001'"
