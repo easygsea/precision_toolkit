@@ -72,7 +72,7 @@ workflow variant_benchmark_workflow {
             )
             summary_files = happy_raw.happy_summary.collect()
             if (params.stratification_tsv && !params.skip_strata_summary) {
-                summarise_strata_raw(happy_raw.happy_extended.collect(), "raw")
+                summarise_strata_raw(happy_raw.happy_extended.toSortedList { a, b -> a.name <=> b.name }, "raw")
             }
         }
 
@@ -91,7 +91,7 @@ workflow variant_benchmark_workflow {
             )
             summary_files_curated = happy_curated.happy_summary.collect()
             if (params.stratification_tsv && !params.skip_strata_summary) {
-                summarise_strata_curated(happy_curated.happy_extended.collect(), "curated")
+                summarise_strata_curated(happy_curated.happy_extended.toSortedList { a, b -> a.name <=> b.name }, "curated")
             }
         }
     }
