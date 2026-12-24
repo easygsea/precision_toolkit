@@ -132,7 +132,7 @@ git config core.commentChar ';'
 uv run pre-commit run --all-files
 ```
 
-Name branches `(feature|hotfix|improvement|copilot)/brief_description`. Start commit
+Name branches `(bugfix|feature|hotfix|improvement)/brief_description`. Start commit
 subjects with `#<issue>`; `core.commentChar` stops Git from discarding them as comments.
 The first run needs network access, and `uv` must support the audit and malware checks
 configured in [pyproject.toml](./pyproject.toml).

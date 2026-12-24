@@ -6,6 +6,7 @@
 - Feature: Add hap.py metrics by region with `--stratification_tsv`. Skip the Excel report with `--skip_strata_summary`.
 - Feature: Set hap.py confident regions and sex per sample with `--confident_regions_csv` and `--sample_sex_csv`.
 - Feature: Split hap.py's 16+ bp indel bin into `16_25`, `26_49` and `50_PLUS`.
+- Improvement: Add `bugfix/` branches and drop `copilot/`.
 - Improvement: Default hap.py threads to task CPUs and allocate 75% of task memory to RTG Tools.
 - Improvement: Document installation and branch testing with matching containers. Improve the [Variant Benchmark guide](docs/workflows/variant_benchmark.md).
 - Improvement: Rename `summarize-diagnostic-metrics` to `summarise-diagnostic-metrics`.
