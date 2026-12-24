@@ -131,6 +131,7 @@ will be used.
 - `--stratification_tsv`: hap.py only. Stratum index for per-stratum metrics (default:
   off); not with `--no-write-counts`. See
   [Stratified hap.py Metrics](#stratified-happy-metrics).
+- `--skip_strata_summary`: Skip the stratified Excel summary (flag).
 - `--confident_regions_csv`: hap.py only. `sample,bed` CSV of per-sample confident
   regions, e.g. GIAB `noinconsistent` (default: off). See
   [Confident Regions per Sample](#confident-regions-per-sample).
@@ -369,6 +370,9 @@ low_mappability	Mappability/GRCh38_lowmappabilityall.bed.gz
   fractions per sample, from `TRUTH.TP`, `TRUTH.FN`, `QUERY.TP` and `QUERY.FP`. Rows
   with `Genotype *` and `QQ *` cover all genotypes and quality scores. A 0 denominator
   gives 0 or blank, and F1 is blank when recall and precision are both 0.
+- **Excel summary**: `strata_summary_<label>.xlsx` lists metrics per sample and
+  `combined` (pooled counts, not an average), and charts recall and precision loss for
+  `PASS` strata and indel sizes with 100+ truth variants. A failure only warns.
 
 ### Variant Benchmark Output
 
@@ -404,6 +408,8 @@ selected engine is created.
     │           └── ...                   # Variant-level VCF and additional reports
     ├── curated/                          # Same layout, after spurious variant filtering,
     │   └── ...                           # with "curated" in place of "raw"
+    ├── strata_summary_raw.xlsx           # hap.py with --stratification_tsv only
+    ├── strata_summary_curated.xlsx
     ├── diagnostic_metrics_<engine>_raw_concordance.csv     # One CSV per metric
     ├── diagnostic_metrics_<engine>_raw_sensitivity.csv
     ├── diagnostic_metrics_<engine>_raw_precision.csv

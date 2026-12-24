@@ -414,10 +414,18 @@
         - "SNP,*,chr1_10_60,ALL,*,QUAL,*,0.666667,0.8,0.0,0.727273,1,0,51.000000,,0.000000,6,0.000000,6.000000,4.000000,2.000000,0.0,2.0,4,0.000000,4.000000,2.000000,2.000000,0.0,1.0,2,0.000000,2.000000,2.000000,0.000000,0.0,,5,0.000000,5.000000,2.000000,3.000000,0.0,0.666666666667,4,0.000000,4.000000,2.000000,2.000000,0.0,1.0,1,0.000000,1.000000,0.000000,1.000000,0.0,0.0,0,0.000000,0.000000,0.000000,0.000000,,"
     - path: tests_variant_benchmark_happy_stratified/variant_benchmark/raw/stratified
       should_exist: false
+    - path: tests_variant_benchmark_happy_stratified/variant_benchmark/strata_summary_raw.xlsx
     - path: tests_variant_benchmark_happy_stratified/variant_benchmark/diagnostic_metrics_happy_raw_concordance.csv
       md5sum: a69b4e362b83c45d4faa1128f373a110
     - path: tests_variant_benchmark_happy_stratified/variant_benchmark/diagnostic_metrics_happy_raw_sensitivity.csv
       md5sum: a2226b1c6f484bb71f26e28223ea33ea
+
+- name: variant_benchmark_happy_stratified_skip_strata_summary
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_happy_stratified_skip_strata_summary --stratification_tsv tests_data/stratification/strata.tsv --skip_strata_summary
+  files:
+    - path: tests_variant_benchmark_happy_stratified_skip_strata_summary/variant_benchmark/raw/happy/sample1_AB00001.raw.extended.csv
+    - path: tests_variant_benchmark_happy_stratified_skip_strata_summary/variant_benchmark/strata_summary_raw.xlsx
+      should_exist: false
 
 - name: variant_benchmark_happy_stratified_indel_sizes
   command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/indel_truth_vcfs --query_dir tests_data/indel_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_happy_stratified_indel_sizes --stratification_tsv tests_data/stratification/strata.tsv

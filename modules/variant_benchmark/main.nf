@@ -16,6 +16,7 @@ process run_happy {
 
     output:
     path ("${sample_name}.${label}.summary.csv"), emit: happy_summary
+    path ("${sample_name}.${label}.extended.csv"), optional: !params.stratification_tsv, emit: happy_extended
     path ("${sample_name}*"), emit: happy_outputs
 
     script:
@@ -39,6 +40,25 @@ process run_happy {
     --engine=${happy_engine} \
     --scratch-prefix scratch_happy \
     ${threads} ${happy_options} ${stratification} ${false_positives} ${gender}
+    """
+}
+
+process summarize_strata {
+    tag "${label}"
+    // The report is informational: a failure warns instead of stopping the run
+    errorStrategy 'ignore'
+    publishDir { "${params.output_dir}/${params.variant_benchmark_subdir}" }, mode: 'copy'
+
+    input:
+    path extended_csvs
+    val label
+
+    output:
+    path ("strata_summary_${label}.xlsx"), emit: report
+
+    script:
+    """
+    summarize-strata ${extended_csvs} --label ${label} --output "strata_summary_${label}.xlsx"
     """
 }
 

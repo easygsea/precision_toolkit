@@ -46,6 +46,7 @@ plot-gene-boxplots = "precision_toolkit.cli.plot_gene_boxplots:main"
 plot-signal-correlation = "precision_toolkit.cli.plot_signal_correlation:main"
 plot-target-tracts = "precision_toolkit.cli.plot_target_tracts:main"
 summarize-diagnostic-metrics = "precision_toolkit.cli.summarize_diagnostic_metrics:main"
+summarize-strata = "precision_toolkit.cli.summarize_strata:main"
 
 [tool.pytest.ini_options]
 testpaths = [

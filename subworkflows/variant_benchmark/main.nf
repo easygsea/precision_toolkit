@@ -5,6 +5,8 @@ include {
 include {
     run_happy as run_happy_raw ;
     run_happy as run_happy_curated ;
+    summarize_strata as summarize_strata_raw ;
+    summarize_strata as summarize_strata_curated ;
     run_sompy as run_sompy_raw ;
     run_sompy as run_sompy_curated ;
     run_truvari_bench as run_truvari_bench_curated ;
@@ -57,7 +59,7 @@ workflow variant_benchmark_workflow {
 
         // Only run raw analysis if skip_raw is false
         if (!params.skip_raw) {
-            summary_files = run_happy_raw(
+            def happy_raw = run_happy_raw(
                 with_sample_inputs(vcf_pairs, regions, sexes),
                 genome_ref_path,
                 genome_fai_path,
@@ -67,12 +69,16 @@ workflow variant_benchmark_workflow {
                 "raw",
                 strata.beds,
                 strata.index,
-            ).happy_summary.collect()
+            )
+            summary_files = happy_raw.happy_summary.collect()
+            if (params.stratification_tsv && !params.skip_strata_summary) {
+                summarize_strata_raw(happy_raw.happy_extended.collect(), "raw")
+            }
         }
 
         // If spurious variants VCF is provided, run happy on curated VCFs
         if (params.spurious_variants_vcf) {
-            summary_files_curated = run_happy_curated(
+            def happy_curated = run_happy_curated(
                 with_sample_inputs(curated_vcf_pairs, regions, sexes),
                 genome_ref_path,
                 genome_fai_path,
@@ -82,7 +88,11 @@ workflow variant_benchmark_workflow {
                 "curated",
                 strata.beds,
                 strata.index,
-            ).happy_summary.collect()
+            )
+            summary_files_curated = happy_curated.happy_summary.collect()
+            if (params.stratification_tsv && !params.skip_strata_summary) {
+                summarize_strata_curated(happy_curated.happy_extended.collect(), "curated")
+            }
         }
     }
     else if (params.variant_benchmark_engine == "sompy") {
