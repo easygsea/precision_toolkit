@@ -2,7 +2,7 @@
 
 ## Version History
 
-### v1.5.7 - 2026-12-20
+### v1.5.7 - 2026-12-24
 - Feature: Add `--confident_regions_csv` to pass each sample's confident regions (e.g. GIAB noinconsistent) to hap.py `-f`.
 - Feature: Add `--sample_sex_csv` to pass each sample's sex to hap.py `--gender`.
 - Feature: Add `--stratification_tsv` to run hap.py with native `--stratification` for per-stratum recall, precision and F1 in each sample's `extended.csv`, such as GIAB v3.5 stratifications.
