@@ -77,21 +77,26 @@ def write(path: Path, rows: list[list], header: list[str] = HEADER) -> Path:
     return path
 
 
-def run(mp: pytest.MonkeyPatch, *argv: str | Path) -> None:
-    """Run the CLI with ``argv``."""
-    mp.setattr(sys, "argv", ["summarise-strata", *map(str, argv)])
-    main()
+def run(*argv: str | Path) -> None:
+    """Run the CLI on paths and options."""
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(sys, "argv", ["summarise-strata", *map(str, argv)])
+        main()
 
 
-def test_two_samples_build_every_tab(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def workbook(*paths: Path, **options: str) -> Workbook:
+    """Generate and reopen a workbook in the fixture directory."""
+    output = paths[0].parent / "out" / "report.xlsx"
+    args = [arg for k, v in options.items() for arg in ("--" + k.replace("_", "-"), v)]
+    run(*paths, "--output", output, *args)
+    return load_workbook(output)
+
+
+def test_two_samples_build_every_tab(tmp_path: Path) -> None:
     """Sample tabs copy hap.py rows; combined pools them with live formulas."""
     a = write(tmp_path / "s1.raw.extended.csv", extended())
     b = write(tmp_path / "s2.raw.extended.csv.gz", extended(2))
-    output = tmp_path / "out" / "report.xlsx"
-    run(monkeypatch, a, b, "--label", "raw", "--output", output, "--min-truth", "40")
-    book = load_workbook(output)
+    book = workbook(a, b, label="raw", min_truth="40")
     assert book.sheetnames == ["s1", "s2", "combined", "Charts", "Chart data"]
     assert book.active.title == "Charts"
     s1 = list(book["s1"].iter_rows(values_only=True))
@@ -110,7 +115,7 @@ def test_two_samples_build_every_tab(
     het_rows = 1
     assert combined.max_row == 1 + len(extended()) - het_rows
     charts = book["Charts"]
-    titles = [c.title.tx.rich.p[0].r[0].t for c in charts._charts]
+    titles = chart_titles(book)
     assert [c.value for c in charts[4][1:9]] == [
         *("Variant", "Sample", "Recall", "Precision", "F1", "TP", "FN", "FP")
     ]
@@ -127,18 +132,14 @@ def test_two_samples_build_every_tab(
     assert any("Not in the input files" in n and "VDJ" in n for n in notes)
 
 
-def test_missing_counts_are_numeric_in_workbook(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_missing_counts_are_numeric_in_workbook(tmp_path: Path) -> None:
     """Missing counts contribute zero to the model and to Excel formulas."""
     rows = extended()
     for column, missing in (("QUERY.FP", "."), ("TRUTH.FN", "")):
         rows[0][HEADER.index(column)] = missing
     path = write(tmp_path / "s.extended.csv", rows)
     sample = Sample("s", path)
-    output = tmp_path / "report.xlsx"
-    run(monkeypatch, path, "--output", output)
-    sheet = load_workbook(output)["s"]
+    sheet = workbook(path)["s"]
     for column in ("QUERY.FP", "TRUTH.FN"):
         assert sample.data[("SNP", "*", "*", "PASS")][column] == 0
         assert sheet.cell(2, HEADER.index(column) + 1).value == 0
@@ -197,7 +198,7 @@ def test_one_sample_has_no_combined_series(
     """With one sample the combined tab has no pooled columns."""
     a = write(tmp_path / "s1.extended.csv", extended())
     monkeypatch.chdir(tmp_path)
-    run(monkeypatch, a, "--label", "raw", "--title", "Run 7")
+    run(a, "--label", "raw", "--title", "Run 7")
     output = tmp_path / "strata_summary_raw.xlsx"
     book = load_workbook(output)
     assert book["Charts"]["B1"].value == "Run 7"
@@ -206,72 +207,50 @@ def test_one_sample_has_no_combined_series(
 
 
 def test_config_and_list_subsets(
-    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """--write-config writes the defaults; --list-subsets prints region names."""
     config = tmp_path / "config.json"
-    run(monkeypatch, "--write-config", config)
+    run("--write-config", config)
     assert json.loads(config.read_text()) == DEFAULTS
     a = write(tmp_path / "s1.extended.csv", extended())
-    run(monkeypatch, a, "--list-subsets")
+    run(a, "--list-subsets")
     printed = capsys.readouterr().out.splitlines()
     assert printed[0] == "*"
     assert "GRCh38_segdups" in printed
 
 
 @pytest.mark.parametrize(
-    ("names", "rows", "header", "config", "message"),
+    ("message", "case"),
     [
-        (["combined.extended.csv"], None, HEADER, None, "is reserved"),
-        (["s.raw.extended.csv", "S.extended.csv"], None, HEADER, None, "not unique"),
+        ("is reserved", {"names": ["combined.extended.csv"]}),
+        ("not unique", {"names": ["s.raw.extended.csv", "S.extended.csv"]}),
+        ("No PASS rows", {"rows": [line("SNP", "*", "x", "PASS", 1, 1, 1, 0)]}),
+        ("integer counts", {"rows": [[*line(*WHOLE[0])[:-1], "x"]]}),
         (
-            ["s.csv"],
-            [line("SNP", "*", "x", "PASS", 1, 1, 1, 0)],
-            HEADER,
-            None,
-            "No PASS rows",
-        ),
-        (
-            ["s.csv"],
-            [["SNP", "*", "*", "PASS", "*", "Q", "*", *[1] * 12, "x"]],
-            HEADER,
-            None,
-            "integer counts",
-        ),
-        (
-            ["s.summary.csv"],
-            [],
-            HEADER[:4] + ["TRUTH.TOTAL"],
-            None,
             "missing METRIC.Recall",
+            {"names": ["s.summary.csv"], "header": HEADER[:4] + ["TRUTH.TOTAL"]},
         ),
-        (["s.csv"], [], ["Type", "Filter", "TRUTH.TOTAL"], None, "missing Subtype"),
-        (["s.csv"], None, HEADER, {"regions": [["only label"]]}, "[label, subset]"),
-        (["s.csv"], None, HEADER, {"colours": []}, "Unknown setting"),
-        (["s.csv"], None, HEADER, {"gc_pattern": "gc(\\d+)"}, "two groups"),
+        ("missing Subtype", {"header": ["Type", "Filter", "TRUTH.TOTAL"]}),
+        ("[label, subset]", {"config": {"regions": [["only label"]]}}),
+        ("Unknown setting", {"config": {"colours": []}}),
+        ("two groups", {"config": {"gc_pattern": r"gc(\d+)"}}),
     ],
 )
 def test_invalid_input_exits_1(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-    names: list[str],
-    rows: list[list] | None,
-    header: list[str],
-    config: dict | None,
-    message: str,
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, message: str, case: dict
 ) -> None:
     """Bad names, counts, columns and config exit 1 with a clear message."""
-    data = extended() if rows is None else rows
-    paths = [write(tmp_path / name, data, header) for name in names]
+    names = case.get("names", ["s.csv"])
+    rows = [] if "header" in case else case.get("rows", extended())
+    paths = [write(tmp_path / name, rows, case.get("header", HEADER)) for name in names]
     extra: list[str | Path] = ["--label", "raw", "--output", tmp_path / "r.xlsx"]
-    if config is not None:
-        (tmp_path / "c.json").write_text(json.dumps(config))
+    if "config" in case:
+        (tmp_path / "c.json").write_text(json.dumps(case["config"]))
         extra += ["--config", tmp_path / "c.json"]
     with pytest.raises(SystemExit) as exit_info:
-        run(monkeypatch, *paths, *extra)
+        run(*paths, *extra)
     assert exit_info.value.code == 1
     assert message in caplog.text
 
@@ -281,17 +260,13 @@ def chart_titles(book: Workbook) -> list[str]:
     return [c.title.tx.rich.p[0].r[0].t for c in book["Charts"]._charts]
 
 
-def test_whole_number_float_counts_are_accepted(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_whole_number_float_counts_are_accepted(tmp_path: Path) -> None:
     """Counts written as 1000.0 read as integers; 1.5 is still refused."""
     rows = extended()
     for row in rows:
         row[11:20] = [float(v) for v in row[11:20]]
     a = write(tmp_path / "s1.extended.csv", rows)
-    output = tmp_path / "r.xlsx"
-    run(monkeypatch, a, "--output", output)
-    assert "SNP by region: F1 loss" in chart_titles(load_workbook(output))
+    assert "SNP by region: F1 loss" in chart_titles(workbook(a))
     sample = Sample("s1", a)
     assert sample.data[("SNP", "*", "*", "PASS")]["TRUTH.TOTAL"] == 1000
     rows[0][11] = 1.5
@@ -299,16 +274,12 @@ def test_whole_number_float_counts_are_accepted(
         Sample("s1", write(tmp_path / "bad.csv", rows))
 
 
-def test_long_sample_names_get_short_unique_sheets(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_long_sample_names_get_short_unique_sheets(tmp_path: Path) -> None:
     """Names over 31 characters keep their full name but get a shortened tab."""
     long = "HG002_NA24385_WGS_30x_PCRfree_rep"
     a = write(tmp_path / f"{long}1.raw.extended.csv", extended())
     b = write(tmp_path / f"{long}2.raw.extended.csv", extended(2))
-    output = tmp_path / "r.xlsx"
-    run(monkeypatch, a, b, "--label", "raw", "--output", output)
-    book = load_workbook(output)
+    book = workbook(a, b, label="raw")
     first, second = long[:31], long[:29] + "~2"
     assert book.sheetnames[:2] == [first, second]
     combined = book["combined"]
@@ -318,9 +289,7 @@ def test_long_sample_names_get_short_unique_sheets(
     assert f"METRIC.Recall.{long}2_minus_{long}1" in heads
 
 
-def test_regions_fall_back_to_input_names(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_regions_fall_back_to_input_names(tmp_path: Path) -> None:
     """With no configured region in the input, every other region is charted."""
     rows = [r for r in extended() if r[2] == "*"]
     for kind in ("SNP", "INDEL"):
@@ -328,9 +297,7 @@ def test_regions_fall_back_to_input_names(
         rows.append(line(kind, "*", "low_mappability", "PASS", 150, 140, 135, 6))
         rows.append(line(kind, "*", "gc15to20_slop50", "PASS", 200, 194, 190, 2))
     a = write(tmp_path / "s1.extended.csv", rows)
-    output = tmp_path / "r.xlsx"
-    run(monkeypatch, a, "--output", output)
-    book = load_workbook(output)
+    book = workbook(a)
     assert "SNP by region: F1 loss" in chart_titles(book)
     labels = [c.value for c in book["Chart data"]["A"]]
     assert {"not_in_all_difficult", "low_mappability"} <= set(labels)
@@ -340,18 +307,14 @@ def test_regions_fall_back_to_input_names(
     assert not any("by region" in n for n in notes if "Not in the input" in n)
 
 
-def test_truth_share_is_blank_without_truth(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_truth_share_is_blank_without_truth(tmp_path: Path) -> None:
     """A type with only false positives leaves its truth share blank."""
     rows = extended()
     for row in rows:
         if row[0] == "INDEL":
             row[:] = line(*row[:4], 0, 0, 0, 5)
     a = write(tmp_path / "s1.extended.csv", rows)
-    output = tmp_path / "r.xlsx"
-    run(monkeypatch, a, "--output", output)
-    data = load_workbook(output)["Chart data"]
+    data = workbook(a)["Chart data"]
     head = next(
         c for r in data.iter_rows() for c in r if c.value == "INDEL truth share"
     )

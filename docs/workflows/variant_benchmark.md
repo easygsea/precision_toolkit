@@ -1,15 +1,13 @@
 # Variant Benchmark
 
-Compare truth and query VCFs across samples. By default, the workflow reports
-concordance, sensitivity, precision and F1, with 95% Wilson confidence intervals for all
-metrics except F1.
+Compare paired truth and query VCFs across samples. The workflow reports concordance,
+sensitivity, precision and F1, with 95% Wilson intervals except for F1.
 
 ## Quick Start
 
-Place one VCF pair per sample in separate directories, for example
-`truth/HG002.truth.vcf.gz` and `query/HG002.query.vcf.gz`. Uncompressed `.vcf` files
-also work. The workflow takes the sample ID from the filename before the first dot and
-uses only the first matching query.
+Pair files by the sample ID before the first dot, e.g. `truth/HG002.truth.vcf.gz` and
+`query/HG002.query.vcf.gz`. Plain `.vcf` also works. Only the first matching query is
+used.
 
 ```bash
 nextflow run main.nf --workflows variant_benchmark \
@@ -17,13 +15,9 @@ nextflow run main.nf --workflows variant_benchmark \
   --variant_benchmark_engine happy --genome_ref genome.fa
 ```
 
-To select metrics, add `--diagnostic_metrics "sensitivity precision"`. To compare raw
-and filtered results, add [`--spurious_variants_vcf`](#spurious-variant-filtering).
-
 ## VCF Comparison Engine Selection Guidelines
 
-Set `--variant_benchmark_engine` to one of the following. All engines except `wittyer`
-require a reference FASTA via `--genome_ref`.
+Set `--variant_benchmark_engine` and supply `--genome_ref` unless using witty.er.
 
 | Engine                                                                                                | Use for                                                                       | Input requirements                                         |
 | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- |
@@ -45,37 +39,28 @@ See also [general workflow parameters](./README.md#general-workflow-parameters).
 | `--variant_benchmark_subdir` | `variant_benchmark`                            | [Results directory](#variant-benchmark-output) under `--output_dir`        |
 | `--include_all_data_csv`     | Off                                            | Export compiled data for plotting or analysis                              |
 
-Engine option strings replace their defaults. Use `=` and quotes, for example
+Engine options replace defaults. Quote the whole string, e.g.
 `--happy_options="--write-vcf --write-counts --pass-only"`.
 
 ### hap.py and som.py
 
-- `--happy_engine` defaults to `vcfeval`, which evaluates PASS calls only and does not
-  support `--all-records`. Alternatives are `xcmp`, `scmp-distance` and `scmp-somatic`.
-- `--happy_options` defaults to `--write-vcf --write-counts`. Unless overridden,
-  `--threads` uses the task's CPU count.
-- hap.py also supports [confident regions](#confident-regions-per-sample),
-  [sample sex](#sex-per-sample) and [stratification](#stratified-happy-metrics).
+- `--happy_engine` defaults to `vcfeval` (PASS only, incompatible with `--all-records`).
+  Alternatives include `xcmp`, `scmp-distance` and `scmp-somatic`.
+- `--happy_options` defaults to `--write-vcf --write-counts`. Threads default to task
+  CPUs.
 - `--sompy_options` defaults to `--include-nonpass`.
 
 ### Truvari
 
-`--truvari_bench_options` defaults to `--refdist 5000 --chunksize 10000 --sizemax -1`.
-This disables the upper
+The default `--truvari_bench_options="--refdist 5000 --chunksize 10000 --sizemax -1"`
+disables the upper
 [size limit](https://github.com/ACEnglish/truvari/wiki/bench#size-filtering). Variants
-outside the configured limits are excluded from counts.
+outside the limits are excluded. With `--sizemax -1` or `--sizemax=-1`, the workflow
+warns and skips refine for
+[performance reasons](https://github.com/ACEnglish/truvari/issues/287#issuecomment-3085666675).
 
-To run refine after bench, use the following options with
-`--variant_benchmark_engine truvari`. Omitting `--sizemax` restores Truvari's default
-upper limit.
-
-```bash
---truvari_bench_options="--passonly --refdist 5000 --chunksize 10000" \
---enable_refine
-```
-
-With `--sizemax -1` or `--sizemax=-1`, the workflow warns and skips refine due to
-[performance issues](https://github.com/ACEnglish/truvari/issues/287#issuecomment-3085666675).
+To run refine with Truvari's default size limit, use
+`--truvari_bench_options="--passonly --refdist 5000 --chunksize 10000" --enable_refine`.
 `--truvari_refine_options` defaults to `--use-original-vcfs`.
 
 ### witty.er
@@ -91,65 +76,45 @@ Set `--wittyer_options` directly or let the workflow build it from these paramet
 
 ## Spurious Variant Filtering
 
-Add `--spurious_variants_vcf spurious.vcf` to benchmark both the original VCFs (`raw`)
-and the VCFs after excluding known spurious calls (`curated`). Add `--skip_raw` for
-curated results only.
-
-Use a deduplicated, high-confidence VCF with matching chromosome names, positions and
-alleles. By default,
-[bcftools isec](https://samtools.github.io/bcftools/bcftools.html#isec) requires
-identical REF and ALT alleles (`--collapse none`). Record the VCF version and exclusion
-criteria with your results.
+Use `--spurious_variants_vcf spurious.vcf` for both original (`raw`) and filtered
+(`curated`) results. Add `--skip_raw` for curated results only. Supply deduplicated,
+high-confidence calls.
+[bcftools isec](https://samtools.github.io/bcftools/bcftools.html#isec) matches
+chromosome, position, REF and ALT by default (`--collapse none`). Record the VCF version
+and exclusion criteria.
 
 ## Confident Regions per Sample
 
-For hap.py, pass `--confident_regions_csv regions.csv` to restrict scoring to each
-sample's BED (`-f`). Query calls outside the BED become `UNK`. BED paths resolve
-relative to the CSV. Quote paths containing commas.
+Pass `--confident_regions_csv` with header `sample,bed` and rows like
+`HG002,HG002_benchmark_noinconsistent.bed`. Paths resolve relative to the CSV. Quote
+paths containing commas. hap.py uses `-f` and marks query calls outside the BED as
+`UNK`.
 
-```csv
-sample,bed
-HG002,HG002_benchmark_noinconsistent.bed
-HG003,HG003_benchmark_noinconsistent.bed
-```
-
-Both sample CSVs require exactly one row per input sample. Use the sample ID from the
-VCF filename. Missing, duplicate or malformed entries stop the workflow.
+Both optional CSVs need one row per input sample ID. Missing, duplicate or malformed
+entries stop the workflow.
 
 ## Sex per Sample
 
-Pass `--sample_sex_csv sex.csv` to set hap.py's `--gender` per sample. Omit `--gender`
-from `--happy_options` when using this CSV.
-
-```csv
-sample,sex
-HG002,male
-HG003,female
-```
-
-Allowed values are `male`, `female`, `auto` and `none`. The default `auto` infers sex
-from the truth VCF. With `male`, hap.py converts haploid chrX calls such as `1` to
-`1/1`.
+Pass `--sample_sex_csv` with header `sample,sex` and rows like `HG002,male`. Omit
+`--gender` from `--happy_options`. Values are `male`, `female`, `auto` (default,
+inferred from truth) and `none`. With `male`, hap.py converts haploid chrX calls such as
+`1` to `1/1`.
 
 ## Stratified hap.py Metrics
 
-Add `--stratification_tsv strata.tsv` to run hap.py with `--stratification`. This adds
-regional metrics to `<sample>.<label>.extended.csv` without changing overall metrics.
-Omit `--no-write-counts`. Stratified results are informational only.
-
-Use the
+Use `--stratification_tsv strata.tsv` with the
 [GIAB v3.6 index](https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/)
-or create a headerless TSV with a unique name and a BED or BED.gz path per line.
-Separate fields with a tab. Relative paths resolve from the index directory.
+or a headerless TSV like this one. Separate each unique name and BED path with a tab.
 
 ```tsv
 all_difficult	Union/GRCh38_alldifficultregions.bed.gz
-not_in_all_difficult	Union/GRCh38_notinalldifficultregions.bed.gz
 low_mappability	Mappability/GRCh38_lowmappabilityall.bed.gz
 ```
 
-Blank lines and `#` comments are ignored. Malformed lines, duplicate names and missing
-BED files stop the workflow before hap.py runs.
+BED paths resolve from the index directory. Blank lines and `#` comments are ignored.
+Malformed lines, duplicate names and missing files stop the workflow. Omit
+`--no-write-counts`. Regional metrics are informational and leave overall metrics
+unchanged.
 
 ### Reading the per-sample extended CSV
 
@@ -167,14 +132,11 @@ BED files stop the workflow before hap.py runs.
 
 ### Excel summary
 
-`strata_summary_<label>.xlsx` includes sample sheets, a combined sheet that pools counts
-before calculating metrics, and charts of errors and metric loss (100% minus the
-metric). Charts cover regions, indel size, homopolymer length and GC content. Grouped
-loss charts require at least 100 truth variants. If no configured GIAB region matches,
-the report uses input region names.
-
-Use `--skip_strata_summary` to skip the workbook. Report failures produce a warning and
-leave the benchmark results available.
+`strata_summary_<label>.xlsx` pools sample counts. Charts show errors and metric loss
+(100% minus the metric) by region, indel size, homopolymer length and GC content.
+Grouped loss charts require 100 truth variants. If no configured GIAB region matches,
+charts use input names. Use `--skip_strata_summary` to skip the workbook. A report
+failure warns and leaves the other results available.
 
 ## Variant Benchmark Output
 

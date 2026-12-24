@@ -15,9 +15,11 @@ import logging
 import math
 import re
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
+from copy import deepcopy
+from itertools import product
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from openpyxl import Workbook
 from openpyxl.cell.cell import Cell
@@ -30,6 +32,7 @@ from openpyxl.drawing import text as draw
 from openpyxl.drawing.line import LineProperties as Line
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as col_letter
+from openpyxl.utils import quote_sheetname
 from openpyxl.utils.indexed_list import IndexedList
 from openpyxl.worksheet.pagebreak import Break
 from openpyxl.worksheet.worksheet import Worksheet
@@ -91,33 +94,32 @@ PANELS = (("B", "recall", RECALL), ("K", "precision", PRECISION), ("T", "F1", F1
 HIDDEN_LABEL_PARTS = dict.fromkeys(
     ("showSerName", "showCatName", "showLegendKey", "showPercent"), False
 )
-POOLED_NOTE = 1
 NOTES = [
-    " ".join(note.split())
-    for note in """
-Loss = 100% - metric. TP = true positive (TRUTH.TP); FN = false negative (TRUTH.FN);
-FP = false positive (QUERY.FP).
-
-Combined recall = summed TRUTH.TP / summed TRUTH.TOTAL.
-Combined precision = summed QUERY.TP / (summed QUERY.TP + QUERY.FP).
-
-Recall, precision and F1 share a chart scale within each row, except the first.
-
-Recall is N/A without truth variants; precision is N/A without scored calls.
-hap.py often reports 0 instead.
-
-Regions can overlap, so do not add counts.
-Indel bins may exceed the overall INDEL count.
-
-The combined tab pulls rows from sample tabs. Filtering is fine; do not sort.
-
-Chart scales and displayed groups are fixed at generation. Adjust as needed.
-""".strip().split("\n\n")
+    (
+        "Loss = 100% - metric. TP = true positive (TRUTH.TP); FN = false negative "
+        "(TRUTH.FN); FP = false positive (QUERY.FP)."
+    ),
+    (
+        "Combined recall = summed TRUTH.TP / summed TRUTH.TOTAL. "
+        "Combined precision = summed QUERY.TP / (summed QUERY.TP + QUERY.FP)."
+    ),
+    "Recall, precision and F1 share a chart scale within each row, except the first.",
+    (
+        "Recall is N/A without truth variants; precision is N/A without scored calls. "
+        "hap.py often reports 0 instead."
+    ),
+    (
+        "Regions can overlap, so do not add counts. Indel bins may exceed the overall "
+        "INDEL count."
+    ),
+    "The combined tab pulls rows from sample tabs. Filtering is fine; do not sort.",
+    "Chart scales and displayed groups are fixed at generation. Adjust as needed.",
 ]
 
 Key = tuple[str, str, str, str]
 Item = tuple[str, Key]
 ChartSeries = list[tuple[int, str, str]]
+ChartKind = Literal["bar", "col", "line"]
 
 
 def to_value(text: str) -> int | float | str | None:
@@ -137,18 +139,12 @@ def norm_subset(name: object) -> str:
     return re.sub(r"^(GRCh3[78]|hg19|hg38|CHM13(v?[\d.]+)?)_", "", name)
 
 
-def sample_name(path: Path, label: str | None) -> str:
-    """Return the file name without ``.extended.csv[.gz]`` and ``.<label>``."""
-    name = re.sub(r"\.extended\.csv(\.gz)?$", "", path.name)
-    return name.removesuffix(f".{label}") if label else name
-
-
 class Sample:
     """One hap.py extended.csv: raw rows plus Genotype * and QQ * counts."""
 
     def __init__(self, name: str, path: Path, sheet: str | None = None) -> None:
         """Read ``path``, raising ValueError on unusable input."""
-        self.name, self.path, self.sheet = name, path, sheet or name
+        self.name, self.sheet = name, sheet or name
         opener = gzip.open if path.name.endswith(".gz") else open
         try:
             with opener(path, "rt", newline="", encoding="utf-8-sig") as handle:
@@ -168,10 +164,10 @@ class Sample:
             + [None] * (len(head) - len(line))
             for line in lines[1:]
         ]
-        self.col = {h: col_letter(i + 1) for i, h in enumerate(head)}
+        at = {h: i for i, h in enumerate(head)}
+        self.col = {h: col_letter(i + 1) for h, i in at.items()}
         self.index: dict[Key, int] = {}
         self.data: dict[Key, dict[str, int]] = {}
-        at = {h: i for i, h in enumerate(head)}
         split = [at[c] for c in ("Genotype", "QQ") if c in at]
         for number, row in enumerate(self.rows, start=2):
             if any(row[i] not in ("*", "", None) for i in split):
@@ -213,7 +209,9 @@ def read_samples(paths: Sequence[Path], label: str | None) -> list[Sample]:
     sheets = set(RESERVED)
     samples = []
     for path in paths:
-        name = sample_name(path, label)
+        name = re.sub(r"\.extended\.csv(\.gz)?$", "", path.name)
+        if label:
+            name = name.removesuffix(f".{label}")
         if not name:
             raise ValueError(f"{path} gives an empty sample name")
         if name.lower() == COMBINED:
@@ -235,7 +233,8 @@ class Model:
     def __init__(self, samples: list[Sample]) -> None:
         """Index the strata of ``samples`` in first-seen order."""
         self.samples = samples
-        self.names = [s.name for s in samples]
+        self.by_name = {s.name: s for s in samples}
+        self.names = list(self.by_name)
         self.pool = COMBINED if len(samples) > 1 else samples[0].name
         self.series = self.names + ([COMBINED] if len(samples) > 1 else [])
         self.keys = list(dict.fromkeys(k for s in samples for k in s.index))
@@ -254,7 +253,7 @@ class Model:
 
     def count(self, key: Key, column: str, who: str) -> int:
         """Return ``column`` of ``key`` for one sample or summed over all."""
-        picked = [s for s in self.samples if who in (COMBINED, s.name)]
+        picked = self.samples if who == COMBINED else [self.by_name[who]]
         return sum(s.data[key][column] for s in picked if key in s.data)
 
     def loss(self, key: Key, metric: str, who: str) -> float | None:
@@ -263,14 +262,13 @@ class Model:
         tp, total, qtp, qfp = (self.count(key, c, who) for c in columns)
         recall = tp / total if total else None
         precision = qtp / (qtp + qfp) if qtp + qfp else None
-        value = {RECALL: recall, PRECISION: precision}.get(metric)
-        if metric == F1 and recall is not None and precision is not None:
-            value = (
-                2 * recall * precision / (recall + precision)
-                if recall + precision
-                else None
-            )
-        return None if value is None else 1 - value
+        if metric == RECALL:
+            return None if recall is None else 1 - recall
+        if metric == PRECISION:
+            return None if precision is None else 1 - precision
+        if recall is None or precision is None or not (recall + precision):
+            return None
+        return 1 - 2 * recall * precision / (recall + precision)
 
     def key(
         self, kind: str, subtype: str = "*", subset: str = "*", filt: str = "PASS"
@@ -279,12 +277,6 @@ class Model:
         name = self.resolve_subset(subset)
         key = (kind, subtype, name or "", filt)
         return key if name is not None and key in self.row else None
-
-    def need(self, kind: str) -> Key:
-        """Return the overall PASS key of ``kind``, known to exist."""
-        if key := self.key(kind):
-            return key
-        raise ValueError(f"No {kind} PASS row (Subtype *, Subset *)")
 
     def size_bins(self) -> dict[str, list[tuple[str, str]]]:
         """Return deletion and insertion (label, subtype) bins, small to large."""
@@ -307,28 +299,21 @@ class Model:
                 low, high = int(match[1]), match[2]
                 if high:
                     found.append((low, f"{low}-{high}", short))
+                elif low < HIGH_GC:
+                    found.append((-1, f"<{low}", short))
                 else:
-                    found.append(
-                        (-1, f"<{low}", short)
-                        if low < HIGH_GC
-                        else (low, f">{low}", short)
-                    )
+                    found.append((low, f">{low}", short))
         return [(b, c) for _, b, c in sorted(found)]
 
 
 def nice_scale(top: float) -> tuple[float, float]:
     """Return a round axis maximum and step for values from 0 to ``top``."""
-    if not top or top <= 0:
+    if top <= 0:
         return 0.01, 0.002
     raw = top * 1.1 / 7
     magnitude = 10 ** math.floor(math.log10(raw))
     step = next(m * magnitude for m in (1, 2, 5, 10) if m * magnitude >= raw * 0.999)
     return round(step * math.ceil(top * 1.1 / step - 1e-9), 10), round(step, 10)
-
-
-def scale_of(losses: Iterable[float | None]) -> tuple[float, float]:
-    """Return the nice scale of the defined ``losses``."""
-    return nice_scale(max([v for v in losses if v is not None], default=0))
 
 
 def loss_axis(word: str) -> str:
@@ -339,11 +324,6 @@ def loss_axis(word: str) -> str:
 def crowded(categories: int, series: int) -> bool:
     """Return whether bars are too narrow for value labels."""
     return categories * series > MAX_LABELLED_BARS
-
-
-def quoted(sheet: str) -> str:
-    """Return a sheet name quoted for a formula."""
-    return "'" + sheet.replace("'", "''") + "'"
 
 
 def put(
@@ -433,16 +413,13 @@ class Report:
         self.write_samples()
         self.write_combined()
         self.ch = self.wb.create_sheet("Charts")
+        self.chart_count = 0
+        columns = product(RATES + CHART_COUNTS, model.series)
+        self.cols = {pair: i for i, pair in enumerate(columns, start=6)}
         self.cd = self.wb.create_sheet("Chart data")
         self.write_chart_data()
         self.write_charts()
         self.wb.active = self.wb.sheetnames.index("Charts")
-
-    @property
-    def chart_count(self) -> int:
-        """Return the number of charts on the Charts tab."""
-        sheet: Any = self.ch
-        return len(sheet._charts)
 
     def write_samples(self) -> None:
         """Copy each sample's hap.py rows to its own tab."""
@@ -497,7 +474,7 @@ class Report:
             return f"{self.cc[f'{column}.{who}']}{r}"
 
         def raw(s: Sample, column: str) -> str:
-            return f"{quoted(s.sheet)}!{s.col[column]}{s.index[key]}"
+            return f"{quote_sheetname(s.sheet)}!{s.col[column]}{s.index[key]}"
 
         f = {k: f"={raw(here[0], k)}" for k in KEYS}
         for x in COUNTS:
@@ -533,56 +510,46 @@ class Report:
         """Return the combined-tab cell of column ``name`` for ``key``."""
         return f"{COMBINED}!{self.cc[name]}{self.m.row[key]}"
 
-    def dcol(self, group: str, who: str) -> int:
-        """Return a Chart data column: the three losses, then truth, FN, FP."""
-        series = self.m.series
-        return 6 + (RATES + CHART_COUNTS).index(group) * len(series) + series.index(who)
-
     def dcell(self, group: str, who: str, row: int) -> str:
         """Return a Chart data cell reference."""
-        return f"{col_letter(self.dcol(group, who))}{row}"
+        return f"{col_letter(self.cols[group, who])}{row}"
 
     def block(self, title: str, items: list[Item]) -> int:
         """Write one Chart data row per (label, key) and return the first row."""
-        m, cd, first = self.m, self.cd, self.next + 2
-        put(cd, f"A{self.next}", title, bold=True)
-        heads = ["Label", *KEYS]
-        heads += [
-            f"{SHORT_LOSS.get(g, g)} {s}"
-            for g in RATES + CHART_COUNTS
-            for s in m.series
-        ]
-        header(cd, first - 1, 1, heads, 5)
-        cd.row_dimensions[first - 1].height = 34
-        for r, (label, key) in enumerate(items, start=first):
-            put(cd, f"A{r}", label)
-            for i, k in enumerate(KEYS, start=2):
-                put(cd, f"{col_letter(i)}{r}", f"={self.ref(k, key)}")
-            for who in m.series:
-                for x in RATES + CHART_COUNTS:
-                    q = self.ref(f"{x}.{who}", key)
-                    if x in CHART_COUNTS:
-                        put(cd, self.dcell(x, who, r), f"={q}", COUNT)
-                    elif m.loss(key, x, who) is not None:
-                        put(cd, self.dcell(x, who, r), f"=1-{q}", LOSS)
-        self.next = first + len(items) + 1
+        heads = [f"{SHORT_LOSS.get(g, g)} {s}" for g, s in self.cols]
+        formats = [LOSS if g in RATES else COUNT for g, _ in self.cols]
+        rows = []
+        for label, key in items:
+            row: list[Any] = [label, *(f"={self.ref(k, key)}" for k in KEYS)]
+            for x, who in self.cols:
+                ref = self.ref(f"{x}.{who}", key)
+                if x in CHART_COUNTS:
+                    row.append(f"={ref}")
+                else:
+                    row.append(
+                        f"=1-{ref}" if self.m.loss(key, x, who) is not None else None
+                    )
+            rows.append(row)
+        first, _ = self.small_table(title, ["Label", *KEYS, *heads], rows, formats)
         return first
 
     def small_table(
         self, title: str, heads: list[str], rows: list[list[Any]], formats: list[str]
     ) -> tuple[int, int]:
-        """Write a titled Chart data table; return its first and last data rows."""
+        """Write labels followed by formatted values and return the data row range."""
         cd, first = self.cd, self.next + 2
+        left = len(heads) - len(formats)
         put(cd, f"A{self.next}", title, bold=True)
-        header(cd, first - 1, 1, heads, 1)
+        header(cd, first - 1, 1, heads, left)
+        if left > 1:
+            cd.row_dimensions[first - 1].height = 34
+        styles: list[str | None] = [None] * left + formats
         for r, row in enumerate(rows, start=first):
-            for i, (v, nf) in enumerate(
-                zip(row, [None, *formats], strict=False), start=1
-            ):
+            for i, (v, nf) in enumerate(zip(row, styles, strict=True), start=1):
                 if v is not None:
                     put(cd, f"{col_letter(i)}{r}", v, nf)
         self.next = first + len(rows) + 1
-        return first, first + len(rows) - 1
+        return first, self.next - 2
 
     def all_keys(self, subset: str) -> list[Key] | None:
         """Return the PASS keys of ``subset`` per type, or None if one lacks it."""
@@ -610,17 +577,13 @@ class Report:
         """Write the Chart data tab that every chart reads."""
         m, cd, cfg = self.m, self.cd, self.cfg
         put(cd, "A1", "Chart data from the combined tab", bold=True, size=14)
-        put(
-            cd,
-            "A2",
-            "Loss = 100% minus recall, precision or F1. Empty = undefined.",
-        )
-        self.types = [t for t in ("SNP", "INDEL") if m.key(t)]
-        if not self.types:
-            raise ValueError(
-                "No PASS rows (Subtype *, Subset *, Filter PASS) for SNP or INDEL"
-            )
-        whole = [(f"{t}, PASS", m.need(t)) for t in self.types]
+        note = "Loss = 100% minus recall, precision or F1. Empty = undefined."
+        put(cd, "A2", note)
+        self.overall = {t: k for t in ("SNP", "INDEL") if (k := m.key(t))}
+        if not self.overall:
+            raise ValueError("No PASS rows (Subtype *, Subset *) for SNP or INDEL")
+        self.types = list(self.overall)
+        whole = [(f"{t}, PASS", key) for t, key in self.overall.items()]
         self.w = self.block("Overall", whole)
         kinds = (("missed (FN)", "TRUTH.FN"), ("false (FP)", "QUERY.FP"))
         rows = [
@@ -649,7 +612,7 @@ class Report:
         self._gc_content()
         for column, width in zip("ABCDE", (50, 14, 14, 46, 18), strict=True):
             cd.column_dimensions[column].width = width
-        for i in range(6, 6 + 6 * len(m.series)):
+        for i in self.cols.values():
             cd.column_dimensions[col_letter(i)].width = 16
 
     def _regions(self) -> list[tuple[str, str]]:
@@ -677,7 +640,6 @@ class Report:
     def _error_contexts(self) -> None:
         m, pool, types = self.m, self.m.pool, self.types
         self.ctx: tuple[int, int] | None = None
-        self.ctx_top: dict[str, tuple[float, str]] = {}
         ctx = []
         for lab, sub in self.cfg["error_contexts"]:
             if keys := self.all_keys(sub):
@@ -698,8 +660,7 @@ class Report:
         def truth(row: int) -> str:
             return self.dcell("TRUTH.TOTAL", pool, row)
 
-        totals = [errors(m.need(t)) for t in types]
-        if not ctx or not all(totals):
+        if not ctx or not all(errors(k) for k in self.overall.values()):
             return
         items = [(f"{t}: {lab}", ks[i]) for i, t in enumerate(types) for lab, ks in ctx]
         first, rows = self.block("Error context", items), []
@@ -713,8 +674,6 @@ class Report:
         heads = ["Context", *types, *(f"{t} truth share" for t in types)]
         title = "Errors (FN + FP) by context. Contexts can overlap."
         self.ctx = self.small_table(title, heads, rows, ["0.0%"] * 2 * len(types))
-        for i, t in enumerate(types):
-            self.ctx_top[t] = max((errors(ks[i]) / totals[i], lab) for lab, ks in ctx)
 
     def _gc_content(self) -> None:
         m, pool, types = self.m, self.m.pool, self.types
@@ -723,9 +682,8 @@ class Report:
         for lab, sub in m.gc_bins(self.cfg["gc_pattern"]):
             if not (keys := self.all_keys(sub)):
                 continue
-            if (
-                low := min(m.count(k, "TRUTH.TOTAL", pool) for k in keys)
-            ) < self.min_truth:
+            low = min(m.count(k, "TRUTH.TOTAL", pool) for k in keys)
+            if low < self.min_truth:
                 self.dropped.append(f"GC content: {lab}% ({low:,})")
             else:
                 self.gc_items.append((lab, keys))
@@ -762,17 +720,17 @@ class Report:
         series: ChartSeries,
         nf: str,
         scale: tuple[float, float] | None = None,
-        horizontal: bool = False,
-        line: bool = False,
-        labels: bool = True,
-        xtitle: str | None = None,
-        height: float = CHART_HEIGHT,
+        kind: ChartKind = "col",
+        labels: bool | None = None,
     ) -> None:
         """Add a bar or line chart of Chart data ``rows`` at column ``col``."""
         first, last = rows
+        horizontal, line = kind == "bar", kind == "line"
         c: Any = LineChart() if line else BarChart()
+        if labels is None:
+            labels = horizontal or not crowded(last - first + 1, len(series))
         if not line:
-            c.type = "bar" if horizontal else "col"
+            c.type = kind
             c.gapWidth = 60 if last - first < FEW_BARS or horizontal else 35
             c.overlap = -5
         for column, color, name in series:
@@ -796,8 +754,8 @@ class Report:
         c.set_categories(Reference(self.cd, min_col=1, min_row=first, max_row=last))
         c.title = heading(title, 1300, True, DARK)
         c.y_axis.title = heading(ytitle)
-        if xtitle:
-            c.x_axis.title = heading(xtitle)
+        if line:
+            c.x_axis.title = heading("GC % of region")
         if len(series) > 1:
             c.legend.position, c.legend.overlay, c.legend.txPr = "t", False, rich()
         else:
@@ -816,21 +774,18 @@ class Report:
         if horizontal:
             c.x_axis.scaling.orientation, y.crosses = "maxMin", "max"
         c.graphical_properties = Shape(solidFill="FFFFFF", ln=Line(solidFill=GREY))
-        c.width, c.height = 18, height
+        c.width, c.height = 18, self.height
         self.ch.add_chart(c, f"{col}{self.row}")
+        self.chart_count += 1
 
     def by_sample(self, group: str) -> ChartSeries:
         """Return one Chart data series of ``group`` per sample."""
-        names = self.m.names
-        return list(
-            zip([self.dcol(group, s) for s in names], self.colors, names, strict=True)
-        )
+        pairs = zip(self.m.names, self.colors, strict=True)
+        return [(self.cols[group, name], color, name) for name, color in pairs]
 
     def by_type(self, start: int) -> ChartSeries:
         """Return one series per variant type from column ``start``."""
-        colors = [TYPE_COLORS[t] for t in self.types]
-        columns = range(start, start + len(self.types))
-        return list(zip(columns, colors, self.types, strict=True))
+        return [(i, TYPE_COLORS[t], t) for i, t in enumerate(self.types, start)]
 
     def table(self, col0: int, items: list[Item]) -> int:
         """Write a summary table linked to the combined tab; return the next row."""
@@ -846,14 +801,8 @@ class Report:
                 for i, x in enumerate(RATES + TABLE_COUNTS, start=col0 + 2):
                     q, ref = self.ref(f"{x}.{who}", key), f"{col_letter(i)}{r}"
                     if x in RATES:
-                        put(
-                            ws,
-                            ref,
-                            f'=IF(ISNUMBER({q}),{q},"n/a")',
-                            LOSS,
-                            bold,
-                            align="right",
-                        )
+                        formula = f'=IF(ISNUMBER({q}),{q},"n/a")'
+                        put(ws, ref, formula, LOSS, bold, align="right")
                     else:
                         put(ws, ref, f"={q}", COUNT, bold)
                 r += 1
@@ -861,9 +810,10 @@ class Report:
                 ws[f"{col_letter(i)}{r - 1}"].border = Border(bottom=THIN)
         return r
 
-    def next_row(self, height: float = CHART_HEIGHT) -> None:
+    def next_row(self) -> None:
         """Move below a row of charts, with a page break after every two."""
-        self.row += math.ceil((height / 2.54 * 72 + 48) / ROW_HEIGHT)
+        self.row += math.ceil((self.height / 2.54 * 72 + 48) / ROW_HEIGHT)
+        self.height = CHART_HEIGHT
         self.on_page += 1
         if self.on_page % 2 == 0:
             self.ch.row_breaks.append(Break(id=self.row - 1))
@@ -871,116 +821,82 @@ class Report:
     def write_charts(self) -> None:
         """Write the Charts tab: summary tables, charts and notes."""
         ws, m, names, types = self.ch, self.m, self.m.names, self.types
-        sheet: Any = ws
-        sheet.sheet_view.showGridLines = False
-        sheet.sheet_format.defaultRowHeight, sheet.sheet_format.customHeight = (
-            ROW_HEIGHT,
-            True,
-        )
+        ws.sheet_view.showGridLines = False
+        ws.sheet_format.defaultRowHeight = ROW_HEIGHT
+        ws.sheet_format.customHeight = True
         ws.column_dimensions["A"].width = 3
         for i in range(2, 29):
             ws.column_dimensions[col_letter(i)].width = 14 if i in (2, 11, 20) else 11
         put(ws, "B1", self.title, bold=True, size=18)
         put(ws, "B2", "PASS calls", color=MUTED)
         ws.row_dimensions[1].height, ws.row_dimensions[4].height = 24, 34
-        end = self.table(2, [(t, m.need(t)) for t in types])
+        end = self.table(2, list(self.overall.items()))
         for col0, kind in ((11, "D"), (20, "I")) if "INDEL" in types else ():
             if items := [
                 (lab, k) for lab, s in self.bins[kind] if (k := m.key("INDEL", s))
             ]:
                 end = max(end, self.table(col0, items))
         self.row = end + 1
+        self.height = CHART_HEIGHT
         tail = {1: "", 2: ", both samples"}.get(len(names), ", all samples")
 
-        n = 2 * len(types)
+        suffix = " and sample" if len(names) > 1 else ""
         errors = list(zip(range(2, 2 + len(names)), self.colors, names, strict=True))
-        title = "Errors by type and sample" if len(names) > 1 else "Errors by type"
-        labels = not crowded(n, len(names))
-        self.chart(
-            "B", title, "Number of errors", self.err, errors, COUNT, labels=labels
-        )
+        title = f"Errors by type{suffix}"
+        self.chart("B", title, "Number of errors", self.err, errors, COUNT)
         if self.ctx:
             title = f"Errors by genomic context{tail}"
-            self.chart("K", title, "Share of FN + FP", self.ctx, self.by_type(2), "0%")
-        rows, labels = (self.w, self.w + len(types) - 1), not crowded(2, len(names))
-        f1_axis = loss_axis("F1")
-        self.chart(
-            "T",
-            "F1 loss by type and sample" if len(names) > 1 else "F1 loss by type",
-            f1_axis,
-            rows,
-            self.by_sample(F1),
-            LOSS,
-            labels=labels,
-        )
+            series = self.by_type(2)
+            self.chart(
+                "K", title, "Share of FN + FP", self.ctx, series, "0%", labels=True
+            )
+        rows = (self.w, self.w + len(types) - 1)
+        title = f"F1 loss by type{suffix}"
+        labels = not crowded(2, len(names))
+        series = self.by_sample(F1)
+        self.chart("T", title, loss_axis("F1"), rows, series, LOSS, labels=labels)
         self.next_row()
 
         for name, items, rows, across in self.triples:
-            scale = scale_of(
-                m.loss(k, x, s) for _, k in items for x in RATES for s in names
-            )
-            height = (
-                max(CHART_HEIGHT, 4.5 + 0.42 * len(items) * len(names))
-                if across
-                else CHART_HEIGHT
-            )
-            labels = across or not crowded(len(items), len(names))
-            for col, word, x in PANELS:
-                title, series = f"{name}: {word} loss", self.by_sample(x)
-                self.chart(
-                    col,
-                    title,
-                    loss_axis(word),
-                    rows,
-                    series,
-                    "0.00%",
-                    scale,
-                    across,
-                    labels=labels,
-                    height=height,
-                )
-            if not across and len(items) * len(names) > MAX_PRECISE_BARS:
-                span = range(rows[0], rows[1] + 1)
-                cells: list[Any] = [
-                    self.cd[self.dcell(x, s, r)]
-                    for r in span
-                    for x in RATES
-                    for s in names
-                ]
-                for cell in cells:
-                    cell.number_format = "0.00%"
-            self.next_row(height)
-
-        if self.gc:
-            scale = scale_of(
-                m.loss(key, x, m.pool)
-                for _, keys in self.gc_items
-                for key in keys
-                for x in RATES
-            )
-            nf = "0.0%" if scale[1] >= SMALL_LOSS else "0.00%"
-            for j, (col, word, _) in enumerate(PANELS):
-                series = self.by_type(2 + j * len(types))
-                self.chart(
-                    col,
-                    f"GC content{tail}: {word} loss",
-                    loss_axis(word),
-                    self.gc,
-                    series,
-                    nf,
-                    scale,
-                    line=True,
-                    xtitle="GC % of region",
-                )
+            bars = len(items) * len(names)
+            if across:
+                height = 4.5 + 0.42 * len(items) * len(names)
+                self.height = max(CHART_HEIGHT, height)
+            keys = [k for _, k in items]
+            self.loss_panels(name, keys, rows, "bar" if across else "col")
+            if not across and bars > MAX_PRECISE_BARS:
+                for r, x, s in product(range(rows[0], rows[1] + 1), RATES, names):
+                    self.cd[self.dcell(x, s, r)].number_format = "0.00%"
             self.next_row()
 
-        self._notes(names)
+        if self.gc:
+            keys = [k for _, group in self.gc_items for k in group]
+            self.loss_panels(f"GC content{tail}", keys, self.gc, "line")
+            self.next_row()
 
-    def _notes(self, names: list[str]) -> None:
+        self._notes()
+
+    def loss_panels(
+        self, name: str, keys: list[Key], rows: tuple[int, int], kind: ChartKind
+    ) -> None:
+        """Draw recall, precision and F1 on the same scale."""
+        line = kind == "line"
+        samples = [self.m.pool] if line else self.m.names
+        losses = (self.m.loss(*args) for args in product(keys, RATES, samples))
+        scale = nice_scale(max((v for v in losses if v is not None), default=0))
+        nf = "0.0%" if line and scale[1] >= SMALL_LOSS else "0.00%"
+        for j, (col, word, metric) in enumerate(PANELS):
+            series = (
+                self.by_type(2 + j * len(self.types))
+                if line
+                else self.by_sample(metric)
+            )
+            title = f"{name}: {word} loss"
+            self.chart(col, title, loss_axis(word), rows, series, nf, scale, kind)
+
+    def _notes(self) -> None:
         ws, m = self.ch, self.m
-        notes: list[str] = [
-            n for i, n in enumerate(NOTES) if i != POOLED_NOTE or len(names) > 1
-        ]
+        notes = NOTES.copy() if len(m.names) > 1 else NOTES[:1] + NOTES[2:]
         if self.dropped:
             few = f"Excluded from charts, fewer than {self.min_truth:,} true variants"
             notes.append(f"{few}: {'; '.join(self.dropped)}.")
@@ -1007,10 +923,9 @@ class Report:
                     len(text) / WRAP_NOTE
                 )
         ws.print_area = f"A1:AB{self.row + 1 + len(notes)}"
-        sheets: list[Any] = [self.cd, self.wb[COMBINED]]
-        for sheet in sheets:
+        for sheet in (self.cd, self.wb[COMBINED]):
             sheet.sheet_format.defaultRowHeight = ROW_HEIGHT
-        for page in sheets[:1] + [ws]:
+        for page in (self.cd, ws):
             page.page_setup.orientation = "landscape"
             page.page_setup.fitToWidth, page.page_setup.fitToHeight = 1, 0
             page.sheet_properties.pageSetUpPr.fitToPage = True
@@ -1018,7 +933,7 @@ class Report:
 
 def load_config(path: Path | None) -> dict[str, Any]:
     """Return DEFAULTS updated from a JSON file, raising ValueError if invalid."""
-    cfg = json.loads(json.dumps(DEFAULTS))
+    cfg = deepcopy(DEFAULTS)
     if path is None:
         return cfg
     try:
@@ -1104,7 +1019,7 @@ def main() -> None:
         cfg = load_config(args.config)
         model = Model(read_samples(args.inputs, args.label))
         if args.list_subsets:
-            print("\n".join(sorted({k[2] for k in model.keys}, key=str.lower)))
+            print("\n".join(sorted(model.subsets, key=str.lower)))
             return
         if len(model.names) > len(SAMPLE_COLORS):
             LOGGER.warning("Charts reuse colours beyond %d samples", len(SAMPLE_COLORS))
