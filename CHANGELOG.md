@@ -3,19 +3,14 @@
 ## Version History
 
 ### v1.5.7 - 2026-12-24
-- Feature: Add `--confident_regions_csv` to pass each sample's confident regions (e.g. GIAB noinconsistent) to hap.py `-f`.
-- Feature: Add `--sample_sex_csv` to pass each sample's sex to hap.py `--gender`.
-- Feature: Add `--stratification_tsv` to run hap.py with native `--stratification` for per-stratum recall, precision and F1 in each sample's `extended.csv`, such as GIAB v3.5 stratifications.
-- Feature: Split hap.py's 16+ bp indel size bins at 25 and 49 bp: `16_25`, `26_49` and `50_PLUS`.
-- Feature: With `--stratification_tsv`, write `strata_summary_<label>.xlsx` (failures generate warnings). Skip with `--skip_strata_summary`.
-- Improvement: Default `--max_cpus` to 8 instead of 16.
-- Improvement: Default hap.py `--threads` to the task's CPUs instead of every core on the node.
-- Improvement: Document testing a branch with a container built from it.
-- Improvement: Give RTG Tools 75% of hap.py's task memory with `RTG_MEM`, so vcfeval's Java heap stays within the SLURM memory limit instead of sizing from the node's RAM.
-- Improvement: Ignore the unfixed Pillow ImageMath advisory GHSA-rr9w-vmjp-9cg9 in `uv audit` until a fix is released; Precision Toolkit doesn't use ImageMath.
-- Improvement: Install the code and its container together in the Quick Start.
-- Improvement: On SLURM, give hap.py `--max_cpus`, `--max_memory` and `--max_hours` on every attempt.
+- Feature: Add hap.py metrics by region with `--stratification_tsv`. Skip the Excel report with `--skip_strata_summary`.
+- Feature: Set hap.py confident regions and sex per sample with `--confident_regions_csv` and `--sample_sex_csv`.
+- Feature: Split hap.py's 16+ bp indel bin into `16_25`, `26_49` and `50_PLUS`.
+- Improvement: Default hap.py threads to task CPUs and allocate 75% of task memory to RTG Tools.
+- Improvement: Document installation and branch testing with matching containers. Improve the [Variant Benchmark guide](docs/workflows/variant_benchmark.md).
 - Improvement: Rename `summarize-diagnostic-metrics` to `summarise-diagnostic-metrics`.
+- Improvement: Set default workflow limits to 8 CPUs, 32 GB and 12 hours. SLURM requests these limits on every hap.py attempt.
+- Improvement: Temporarily exclude Pillow advisory GHSA-rr9w-vmjp-9cg9 from `uv audit`. The toolkit does not use ImageMath.
 
 ---
 

@@ -45,7 +45,6 @@ process run_happy {
 
 process summarise_strata {
     tag "${label}"
-    // The report is informational: a failure warns instead of stopping the run
     errorStrategy 'ignore'
     publishDir { "${params.output_dir}/${params.variant_benchmark_subdir}" }, mode: 'copy'
 
