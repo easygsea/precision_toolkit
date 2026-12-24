@@ -15,6 +15,7 @@
 - Improvement: Ignore the unfixed Pillow ImageMath advisory GHSA-rr9w-vmjp-9cg9 in `uv audit` until a fix is released; Precision Toolkit doesn't use ImageMath.
 - Improvement: Install the code and its container together in the Quick Start.
 - Improvement: On SLURM, give hap.py `--max_cpus` and `--max_memory` on every attempt.
+- Improvement: Rename `summarize-diagnostic-metrics` to `summarise-diagnostic-metrics`.
 
 ---
 

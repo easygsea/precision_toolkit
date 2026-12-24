@@ -1,7 +1,7 @@
 """Write an Excel report of hap.py stratified metrics per sample and pooled.
 
 Usage:
-    summarize-strata <sample.extended.csv> [...] --output <report.xlsx>
+    summarise-strata <sample.extended.csv> [...] --output <report.xlsx>
     [--label <label>] [--min-truth <n>]
 
 The Metrics sheet lists recall, precision and F1 per sample and, for two or more
@@ -181,7 +181,7 @@ def write_report(table: pd.DataFrame, output: Path, min_truth: int) -> int:
 def main() -> None:
     """Write the report, exiting 1 on invalid input."""
     parser = argparse.ArgumentParser(
-        prog="summarize-strata",
+        prog="summarise-strata",
         description="Write an Excel report of hap.py extended.csv metrics per sample "
         "and pooled across samples, with loss charts. Informational use only.",
     )

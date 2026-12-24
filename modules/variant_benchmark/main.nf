@@ -43,7 +43,7 @@ process run_happy {
     """
 }
 
-process summarize_strata {
+process summarise_strata {
     tag "${label}"
     // The report is informational: a failure warns instead of stopping the run
     errorStrategy 'ignore'
@@ -58,7 +58,7 @@ process summarize_strata {
 
     script:
     """
-    summarize-strata ${extended_csvs} --label ${label} --output "strata_summary_${label}.xlsx"
+    summarise-strata ${extended_csvs} --label ${label} --output "strata_summary_${label}.xlsx"
     """
 }
 
@@ -217,7 +217,7 @@ process run_truvari_bench {
         --output "${PREFIX}" \
         ${truvari_options}
 
-    # Create temporary copies of summary.json and params.json which can be uniquely identified when passed to summarize_diagnostic_metrics
+    # Create temporary copies of summary.json and params.json which can be uniquely identified when passed to summarise_diagnostic_metrics
     cp "${PREFIX}/summary.json" "${PREFIX}.summary.json"
     cp "${PREFIX}/params.json" "${PREFIX}.params.json"
     """
@@ -283,7 +283,7 @@ process run_wittyer {
     """
 }
 
-process summarize_diagnostic_metrics {
+process summarise_diagnostic_metrics {
     publishDir { "${params.output_dir}${output_dir ? '/' + output_dir : ''}" }, mode: 'copy'
 
     input:
@@ -304,7 +304,7 @@ process summarize_diagnostic_metrics {
     script:
     PREFIX = "diagnostic_metrics"
     """
-    summarize-diagnostic-metrics --metrics ${diagnostic_metrics} \
+    summarise-diagnostic-metrics --metrics ${diagnostic_metrics} \
         --engine "${variant_benchmark_engine}" \
         ${raw_variant_benchmark_outputs != [] ? "--raw-files " + raw_variant_benchmark_outputs.findAll { file -> !file.name.endsWith('.params.json') }.join(' ') : ""} \
         ${curated_variant_benchmark_outputs != [] ? "--curated-files " + curated_variant_benchmark_outputs.findAll { file -> !file.name.endsWith('.params.json') }.join(' ') : ""} \

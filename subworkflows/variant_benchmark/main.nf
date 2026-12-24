@@ -5,8 +5,8 @@ include {
 include {
     run_happy as run_happy_raw ;
     run_happy as run_happy_curated ;
-    summarize_strata as summarize_strata_raw ;
-    summarize_strata as summarize_strata_curated ;
+    summarise_strata as summarise_strata_raw ;
+    summarise_strata as summarise_strata_curated ;
     run_sompy as run_sompy_raw ;
     run_sompy as run_sompy_curated ;
     run_truvari_bench as run_truvari_bench_curated ;
@@ -19,7 +19,7 @@ include {
     confident_regions_by_sample ;
     sample_sex_by_sample ;
     with_sample_inputs ;
-    summarize_diagnostic_metrics
+    summarise_diagnostic_metrics
 } from '../../modules/variant_benchmark'
 
 // Main variant benchmark workflow
@@ -72,7 +72,7 @@ workflow variant_benchmark_workflow {
             )
             summary_files = happy_raw.happy_summary.collect()
             if (params.stratification_tsv && !params.skip_strata_summary) {
-                summarize_strata_raw(happy_raw.happy_extended.collect(), "raw")
+                summarise_strata_raw(happy_raw.happy_extended.collect(), "raw")
             }
         }
 
@@ -91,7 +91,7 @@ workflow variant_benchmark_workflow {
             )
             summary_files_curated = happy_curated.happy_summary.collect()
             if (params.stratification_tsv && !params.skip_strata_summary) {
-                summarize_strata_curated(happy_curated.happy_extended.collect(), "curated")
+                summarise_strata_curated(happy_curated.happy_extended.collect(), "curated")
             }
         }
     }
@@ -227,7 +227,7 @@ workflow variant_benchmark_workflow {
         }
     }
 
-    summarize_diagnostic_metrics(
+    summarise_diagnostic_metrics(
         params.variant_benchmark_engine,
         summary_files,
         summary_files_curated,

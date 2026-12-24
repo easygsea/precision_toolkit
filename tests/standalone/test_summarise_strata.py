@@ -1,4 +1,4 @@
-"""Test summarize-strata against hand-computed hap.py extended.csv files."""
+"""Test summarise-strata against hand-computed hap.py extended.csv files."""
 
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ import pytest
 from openpyxl import load_workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
-from precision_toolkit.cli.summarize_strata import main
+from precision_toolkit.cli.summarise_strata import main
 
 HEADER = "Type,Subtype,Subset,Filter,Genotype,QQ.Field,QQ,TRUTH.TOTAL,TRUTH.TP,"
 HEADER += "TRUTH.FN,QUERY.TOTAL,QUERY.TP,QUERY.FP\n"
@@ -35,7 +35,7 @@ def run(mp: pytest.MonkeyPatch, tmp_path: Path, files: dict, *extra: str) -> Pat
         (tmp_path / name).write_text(HEADER + rows)
     output = tmp_path / "report.xlsx"
     inputs = [str(tmp_path / name) for name in files]
-    argv = ["summarize-strata", *inputs, "--output", str(output), *extra]
+    argv = ["summarise-strata", *inputs, "--output", str(output), *extra]
     mp.setattr(sys, "argv", argv)
     main()
     return output
@@ -116,7 +116,7 @@ def test_summary_csv_is_rejected(
 ) -> None:
     """A summary.csv lacks the stratum columns."""
     (tmp_path / "s.summary.csv").write_text("Type,Filter,TRUTH.TOTAL\nSNP,PASS,1\n")
-    argv = ["summarize-strata", str(tmp_path / "s.summary.csv")]
+    argv = ["summarise-strata", str(tmp_path / "s.summary.csv")]
     monkeypatch.setattr(sys, "argv", [*argv, "--output", str(tmp_path / "r.xlsx")])
     with pytest.raises(SystemExit):
         main()
