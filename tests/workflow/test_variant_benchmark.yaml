@@ -473,7 +473,7 @@
       - "'stratification_tsv' cannot be used with '--no-write-counts'"
 
 - name: variant_benchmark_happy_confident_regions
-  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_happy_confident_regions --confident_regions_csv tests_data/confident_regions/regions.csv
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/snv_truth_vcfs --query_dir tests_data/snv_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_happy_confident_regions --confident_regions_csv tests_data/stratification/confidence_regions.csv
   files:
     - path: tests_variant_benchmark_happy_confident_regions/variant_benchmark/raw/happy/sample1_AB00001.raw.summary.csv
       contains:
@@ -518,7 +518,7 @@
       - "'sample_sex_csv' cannot be used with '--gender' in 'happy_options'."
 
 - name: variant_benchmark_confident_regions_missing_sample
-  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/indel_truth_vcfs --query_dir tests_data/indel_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_missing_sample --confident_regions_csv tests_data/confident_regions/regions.csv
+  command: nextflow run main.nf --workflows variant_benchmark --variant_benchmark_engine happy --truth_dir tests_data/indel_truth_vcfs --query_dir tests_data/indel_query_vcfs --genome_ref tests_data/genome.fa --output_dir tests_variant_benchmark_confident_regions_missing_sample --confident_regions_csv tests_data/stratification/confidence_regions.csv
   exit_code: 1
   stderr:
     contains:
