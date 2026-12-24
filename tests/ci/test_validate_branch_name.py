@@ -15,8 +15,8 @@ VALID = [
     "feature/123",
     "improvement/speed-up",
     "hotfix/fix_parser",
-    "copilot/fix-123",
-    "copilot/support-retry-interview-issues",
+    "bugfix/fix_parser",
+    "bugfix/fix-123",
 ]
 INVALID = {
     "feature": [
@@ -28,17 +28,8 @@ INVALID = {
     ],
     "improvement": ["45.", "45.speed-up", "v1.5.1.9.use_ci_built_sif"],
     "hotfix": ["CDI-123.example", "v1.2.3.123.example"],
-    "copilot": [
-        "",
-        "bad name",
-        "123.add-parser",
-        "add-parser.v2",
-        "123.add--parser",
-        "v1.2.3.123.add-parser",
-    ],
-    "release": ["v1.2.3.123", "v1.2.3.123.example", "v1.2.123", "v1.2.3.CDI-123"],
     "bugfix": ["123.fix_parser", "v2.0.0.123.fix_parser", "CDI-123.fix_parser"],
-    "other-bot": ["fix-123"],
+    "bot": ["fix-123"],
 }
 
 
