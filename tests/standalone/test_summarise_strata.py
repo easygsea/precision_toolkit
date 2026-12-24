@@ -300,3 +300,22 @@ def test_regions_fall_back_to_input_names(
     notes = [c.value for c in book["Charts"]["B"] if isinstance(c.value, str)]
     assert any("charted under their hap.py names" in n for n in notes)
     assert not any("by region" in n for n in notes if "Not in the input" in n)
+
+
+def test_truth_share_is_blank_without_truth(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A type with only false positives leaves its truth share blank."""
+    rows = extended()
+    for row in rows:
+        if row[0] == "INDEL":
+            row[:] = line(*row[:4], 0, 0, 0, 5)
+    a = write(tmp_path / "s1.extended.csv", rows)
+    output = tmp_path / "r.xlsx"
+    run(monkeypatch, a, "--output", output)
+    data = load_workbook(output)["Chart data"]
+    head = next(
+        c for r in data.iter_rows() for c in r if c.value == "INDEL truth share"
+    )
+    share = data.cell(head.row + 1, head.column).value
+    assert share.startswith("=IF(") and '=0,"",' in share

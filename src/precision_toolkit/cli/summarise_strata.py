@@ -709,7 +709,10 @@ class Report:
         for j, (lab, _) in enumerate(ctx):
             at = [(first + i * len(ctx) + j, self.w + i) for i in range(len(types))]
             share = [f"={errs(r)}/{errs(w)}" for r, w in at]
-            rows.append([lab, *share, *(f"={truth(r)}/{truth(w)}" for r, w in at)])
+            blank_without_truth = [
+                f'=IF({truth(w)}=0,"",{truth(r)}/{truth(w)})' for r, w in at
+            ]
+            rows.append([lab, *share, *blank_without_truth])
         heads = ["Context", *types, *(f"{t} truth share" for t in types)]
         title = "Errors (FN + FP) by context. Contexts can overlap."
         self.ctx = self.small_table(title, heads, rows, ["0.0%"] * 2 * len(types))
