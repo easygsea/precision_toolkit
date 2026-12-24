@@ -127,6 +127,37 @@ def test_two_samples_build_every_tab(
     assert any("Not in the input files" in n and "VDJ" in n for n in notes)
 
 
+def test_missing_counts_are_numeric_in_workbook(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Missing counts contribute zero to the model and to Excel formulas."""
+    rows = extended()
+    for column, missing in (("QUERY.FP", "."), ("TRUTH.FN", "")):
+        rows[0][HEADER.index(column)] = missing
+    path = write(tmp_path / "s.extended.csv", rows)
+    sample = Sample("s", path)
+    output = tmp_path / "report.xlsx"
+    run(monkeypatch, path, "--output", output)
+    sheet = load_workbook(output)["s"]
+    for column in ("QUERY.FP", "TRUTH.FN"):
+        assert sample.data[("SNP", "*", "*", "PASS")][column] == 0
+        assert sheet.cell(2, HEADER.index(column) + 1).value == 0
+
+
+def test_exact_subset_names_win_over_ambiguous_aliases(tmp_path: Path) -> None:
+    """A prefixed region must never supply counts for a distinct exact match."""
+    rows = [
+        line("SNP", "*", name, "PASS", total, 1, 1, 0)
+        for name, total in [("GRCh38_MHC", 10), ("MHC", 20)]
+    ]
+    model = Model([Sample("s", write(tmp_path / "s.csv", rows))])
+    for name, total in [("GRCh38_MHC", 10), ("MHC", 20)]:
+        key = model.key("SNP", subset=name)
+        assert key is not None
+        assert model.count(key, "TRUTH.TOTAL", "s") == total
+    assert model.key("SNP", subset="MHC.bed.gz") is None
+
+
 def test_pooled_loss_is_from_summed_counts(tmp_path: Path) -> None:
     """Combined recall is summed TP over summed truth, not a mean of rates."""
     a = Sample("a", write(tmp_path / "a.csv", extended()))

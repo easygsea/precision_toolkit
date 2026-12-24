@@ -182,16 +182,18 @@ class Sample:
                 raise ValueError(f"{path} repeats stratum {', '.join(key)}")
             self.index[key] = number
             self.data[key] = record = {c: row[at[c]] for c in RATIOS + COUNTS}
-            for column, value in [(c, record[c]) for c in COUNTS]:
+            for column in COUNTS:
+                value = record[column]
                 if value in (None, "."):
-                    record[column] = 0
+                    value = 0
                 elif isinstance(value, float) and value.is_integer():
-                    record[column] = value = int(value)
+                    value = int(value)
                 if not isinstance(value, int) or value < 0:
                     raise ValueError(
                         f"{path} row {number}: {column} needs integer counts >= 0, "
                         f"not {value!r}"
                     )
+                row[at[column]] = record[column] = value
         if not self.index:
             raise ValueError(f"{path} has no rows with Genotype * and QQ *")
         data = self.data.values()
@@ -253,9 +255,17 @@ class Model:
         self.series = self.names + ([COMBINED] if len(samples) > 1 else [])
         self.keys = list(dict.fromkeys(k for s in samples for k in s.index))
         self.row = {k: i for i, k in enumerate(self.keys, start=2)}
-        self.subsets: dict[str, str] = {}
-        for key in self.keys:
-            self.subsets.setdefault(norm_subset(key[2]), key[2])
+        self.subsets = dict.fromkeys(k[2] for k in self.keys)
+        self.aliases: dict[str, str | None] = {}
+        for name in self.subsets:
+            short = norm_subset(name)
+            self.aliases[short] = None if short in self.aliases else name
+
+    def resolve_subset(self, subset: str) -> str | None:
+        """Prefer exact names and use only unambiguous aliases."""
+        if subset in self.subsets:
+            return subset
+        return self.aliases.get(norm_subset(subset))
 
     def count(self, key: Key, column: str, who: str) -> int:
         """Return ``column`` of ``key`` for one sample or summed over all."""
@@ -281,7 +291,7 @@ class Model:
         self, kind: str, subtype: str = "*", subset: str = "*", filt: str = "PASS"
     ) -> Key | None:
         """Return the stratum key if any sample has it."""
-        name = self.subsets.get(norm_subset(subset))
+        name = self.resolve_subset(subset)
         key = (kind, subtype, name or "", filt)
         return key if name is not None and key in self.row else None
 
@@ -305,7 +315,9 @@ class Model:
     def gc_bins(self, pattern: str) -> list[tuple[str, str]]:
         """Return (label, subset) GC bins matching ``pattern``, low to high."""
         found = []
-        for short in self.subsets:
+        for short in self.aliases:
+            if self.resolve_subset(short) is None:
+                continue
             if match := re.fullmatch(pattern, short):
                 low, high = int(match[1]), match[2]
                 if high:
@@ -660,14 +672,14 @@ class Report:
         cfg, m = self.cfg, self.m
         if any(m.key(t, subset=s) for _, s in cfg["regions"] for t in self.types):
             return cfg["regions"]
-        skip = {norm_subset(s) for _, s in cfg["homopolymers"]}
-        skip |= {s for _, s in m.gc_bins(cfg["gc_pattern"])}
+        skip = {m.resolve_subset(s) for _, s in cfg["homopolymers"]}
+        skip |= {m.resolve_subset(s) for _, s in m.gc_bins(cfg["gc_pattern"])}
         found = [
-            (short, short)
-            for short in m.subsets
-            if short != "*"
-            and short not in skip
-            and any(m.key(t, subset=short) for t in self.types)
+            (short if m.aliases[short] is not None else name, name)
+            for name in m.subsets
+            if (short := norm_subset(name)) != "*"
+            and name not in skip
+            and any(m.key(t, subset=name) for t in self.types)
         ]
         if found:
             LOGGER.info(
