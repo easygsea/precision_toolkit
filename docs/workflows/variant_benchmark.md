@@ -370,9 +370,10 @@ low_mappability	Mappability/GRCh38_lowmappabilityall.bed.gz
   fractions per sample, from `TRUTH.TP`, `TRUTH.FN`, `QUERY.TP` and `QUERY.FP`. Rows
   with `Genotype *` and `QQ *` cover all genotypes and quality scores. A 0 denominator
   gives 0 or blank, and F1 is blank when recall and precision are both 0.
-- **Excel summary**: `strata_summary_<label>.xlsx` lists metrics per sample and
-  `combined` (pooled counts, not an average), and charts recall and precision loss for
-  `PASS` strata and indel sizes with 100+ truth variants. A failure only warns.
+- **Excel summary**: `strata_summary_<label>.xlsx` charts errors and recall, precision
+  and F1 loss by region, indel size, homopolymer length and GC content, per sample and
+  pooled (summed counts). Groups with fewer than 100 truth variants are skipped.
+  Failures generate warnings only.
 
 ### Variant Benchmark Output
 

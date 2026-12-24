@@ -1,123 +1,233 @@
-"""Test summarise-strata against hand-computed hap.py extended.csv files."""
+"""Test summarise-strata against hand-built hap.py extended.csv files."""
 
+import gzip
+import json
 import sys
 from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
-from openpyxl.worksheet.worksheet import Worksheet
 
-from precision_toolkit.cli.summarise_strata import main
-
-HEADER = "Type,Subtype,Subset,Filter,Genotype,QQ.Field,QQ,TRUTH.TOTAL,TRUTH.TP,"
-HEADER += "TRUTH.FN,QUERY.TOTAL,QUERY.TP,QUERY.FP\n"
-SAMPLE1 = (
-    "SNP,*,*,PASS,*,QUAL,*,4,3,1,4,3,1\n"
-    "SNP,*,low,PASS,*,QUAL,*,2,1,1,1,1,0\n"
-    "SNP,*,low,PASS,het,QUAL,*,9,9,9,9,9,9\n"
-    "SNP,*,low,ALL,*,QUAL,*,2,2,0,3,2,1\n"
-    "INDEL,*,*,PASS,*,QUAL,*,3,3,0,3,3,0\n"
-    "INDEL,C1_5,*,PASS,*,QUAL,*,1,1,0,0,0,0\n"
-    "INDEL,I16_25,*,PASS,*,QUAL,*,1,1,0,1,1,0\n"
-    "INDEL,D1_5,*,PASS,*,QUAL,*,1,1,0,1,1,0\n"
-    "INDEL,I1_5,*,PASS,*,QUAL,*,1,1,0,1,1,0\n"
-)
-SAMPLE2 = (
-    "SNP,*,*,PASS,*,QUAL,*,4,2,2,3,2,1\n"
-    "SNP,*,low,PASS,*,QUAL,*,2,0,2,0,0,0\n"
-    "SNP,*,high,PASS,*,QUAL,*,1,0,1,1,0,1\n"
+from precision_toolkit.cli.summarise_strata import (
+    DEFAULTS,
+    Model,
+    Sample,
+    main,
+    nice_scale,
+    norm_subset,
 )
 
+HEADER = [
+    *("Type", "Subtype", "Subset", "Filter", "Genotype", "QQ.Field", "QQ"),
+    *("METRIC.Recall", "METRIC.Precision", "METRIC.Frac_NA", "METRIC.F1_Score"),
+    *("TRUTH.TOTAL", "TRUTH.TP", "TRUTH.FN", "QUERY.TOTAL", "QUERY.TP", "QUERY.FP"),
+    *("QUERY.UNK", "FP.gt", "FP.al"),
+]
+WHOLE = [
+    ("SNP", "*", "*", "PASS", 1000, 990, 980, 10),
+    ("SNP", "*", "*", "ALL", 1000, 995, 985, 40),
+    ("INDEL", "*", "*", "PASS", 500, 480, 470, 20),
+    ("INDEL", "*", "*", "ALL", 500, 485, 475, 50),
+]
+REGIONS = [
+    ("GRCh38_notinalldifficultregions", 800, 795, 790, 2),
+    ("GRCh38_AllTandemRepeatsandHomopolymers_slop5", 150, 140, 135, 6),
+    ("GRCh38_alllowmapandsegdupregions", 120, 110, 100, 5),
+    ("GRCh38_segdups", 50, 45, 44, 2),
+    ("GRCh38_gc15_slop50", 200, 195, 190, 1),
+    ("GRCh38_gc15to20_slop50", 200, 194, 190, 2),
+    ("GRCh38_gc20to25_slop50", 200, 193, 190, 3),
+    ("GRCh38_gc85_slop50", 200, 192, 190, 4),
+]
+SIZES = [("D1_5", 200, 195, 190, 5), ("I1_5", 150, 140, 138, 4)]
+SIZES += [("D50_PLUS", 10, 5, 5, 1), ("I6_15", 120, 115, 110, 3)]
 
-def run(mp: pytest.MonkeyPatch, tmp_path: Path, files: dict, *extra: str) -> Path:
-    """Write each file's rows after HEADER, run the CLI and return the workbook."""
-    for name, rows in files.items():
-        (tmp_path / name).write_text(HEADER + rows)
-    output = tmp_path / "report.xlsx"
-    inputs = [str(tmp_path / name) for name in files]
-    argv = ["summarise-strata", *inputs, "--output", str(output), *extra]
-    mp.setattr(sys, "argv", argv)
+
+def line(kind: str, subtype: str, subset: str, filt: str, *counts: int) -> list:
+    """Return one Genotype * row with metrics computed from its counts."""
+    total, tp, qtp, qfp = counts
+    recall = tp / total if total else 0
+    precision = qtp / (qtp + qfp) if qtp + qfp else 0
+    f1 = 2 * recall * precision / (recall + precision) if recall + precision else ""
+    ids = [kind, subtype, subset, filt, "*", "QUAL", "*"]
+    counts_out = [total, tp, total - tp, qtp + qfp, qtp, qfp, 0, 0, 0]
+    return [*ids, recall, precision, 0, f1, *counts_out]
+
+
+def extended(scale: int = 1) -> list[list]:
+    """Return extended.csv rows; ``scale`` multiplies the truth counts."""
+    rows = [line(*w[:4], *(c * scale for c in w[4:])) for w in WHOLE]
+    for kind in ("SNP", "INDEL"):
+        for subset, *counts in REGIONS:
+            rows.append(line(kind, "*", subset, "PASS", *(c * scale for c in counts)))
+    for subtype, *counts in SIZES:
+        rows.append(line("INDEL", subtype, "*", "PASS", *(c * scale for c in counts)))
+    rows.append(["SNP", "*", "*", "PASS", "het", "QUAL", "*", 1, 1, 0, 1])
+    rows[-1] += [9] * 9
+    return rows
+
+
+def write(path: Path, rows: list[list], header: list[str] = HEADER) -> Path:
+    """Write ``rows`` under ``header`` as CSV, gzipped for a .gz name."""
+    text = "\n".join(",".join(map(str, r)) for r in [header, *rows]) + "\n"
+    if path.suffix == ".gz":
+        path.write_bytes(gzip.compress(text.encode()))
+    else:
+        path.write_text(text)
+    return path
+
+
+def run(mp: pytest.MonkeyPatch, *argv: str | Path) -> None:
+    """Run the CLI with ``argv``."""
+    mp.setattr(sys, "argv", ["summarise-strata", *map(str, argv)])
     main()
-    return output
 
 
-def rows(sheet: Worksheet) -> list[tuple]:
-    """Return a sheet's values row by row."""
-    return list(sheet.iter_rows(values_only=True))
-
-
-def test_counts_are_pooled_and_charted(
+def test_two_samples_build_every_tab(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Combined sums counts before metrics; charts use pooled PASS rows only."""
-    files = {"s1.raw.extended.csv": SAMPLE1, "s2.raw.extended.csv": SAMPLE2}
-    output = run(monkeypatch, tmp_path, files, "--label", "raw", "--min-truth", "1")
+    """Sample tabs copy hap.py rows; combined pools them with live formulas."""
+    a = write(tmp_path / "s1.raw.extended.csv", extended())
+    b = write(tmp_path / "s2.raw.extended.csv.gz", extended(2))
+    output = tmp_path / "out" / "report.xlsx"
+    run(monkeypatch, a, b, "--label", "raw", "--output", output, "--min-truth", "40")
     book = load_workbook(output)
-    metrics = rows(book["Metrics"])
-    assert metrics[0][:5] == ("Sample", "Type", "Subtype", "Subset", "Filter")
-    assert {row[0] for row in metrics[1:]} == {"s1", "s2", "combined"}
-    combined = {row[1:5]: row[5:] for row in metrics if row[0] == "combined"}
-    assert combined["SNP", "*", "low", "PASS"] == (4, 1, 3, 1, 1, 0, 0.25, 1.0, 0.4)
-    s2_low = next(row for row in metrics if row[0] == "s2" and row[3] == "low")
-    assert s2_low[-3:] == (0.0, None, None)
-    s2_high = next(row for row in metrics if row[0] == "s2" and row[3] == "high")
-    assert s2_high[-3:] == (0.0, 0.0, None)
-    assert len(book["Charts"]._charts) == 3
-    charts = [row for row in rows(book["Charts"]) if row[0] is not None]
-    titles = [row[0] for row in charts if row[1] == "Truth variants"]
-    charts = [row[0] if row[1] == "Truth variants" else row for row in charts]
-    assert titles == [
-        "SNP by stratum, PASS",
-        "INDEL by stratum, PASS",
-        "INDEL by size, whole genome, PASS",
+    assert book.sheetnames == ["s1", "s2", "combined", "Charts", "Chart data"]
+    assert book.active.title == "Charts"
+    s1 = list(book["s1"].iter_rows(values_only=True))
+    assert list(s1[0]) == HEADER
+    assert len(s1) == len(extended()) + 1
+    combined = book["combined"]
+    heads = [c.value for c in combined[1]]
+    assert heads[:4] == ["Type", "Subtype", "Subset", "Filter"]
+    assert "METRIC.Recall.s2_minus_s1" in heads
+    total = heads.index("TRUTH.TOTAL.combined") + 1
+    tp, recall = heads.index("TRUTH.TP.combined"), heads.index("METRIC.Recall.combined")
+    row = [c.value for c in combined[2]]
+    assert row[0] == "='s1'!A2"
+    assert row[total - 1].startswith("=SUM(")
+    assert "/" in row[recall] and combined.cell(1, tp + 1).value == "TRUTH.TP.combined"
+    het_rows = 1
+    assert combined.max_row == 1 + len(extended()) - het_rows
+    charts = book["Charts"]
+    titles = [c.title.tx.rich.p[0].r[0].t for c in charts._charts]
+    assert "INDEL by size: recall loss" in titles
+    assert "SNP by region: F1 loss" in titles
+    assert "GC content, both samples: F1 loss" in titles
+    notes = [c.value for c in charts["B"] if isinstance(c.value, str)]
+    assert any(
+        "fewer than 40 true variants: INDEL by size: Del 50+ bp (30)" in n
+        for n in notes
+    )
+    assert any("Not in the input files" in n and "VDJ" in n for n in notes)
+
+
+def test_pooled_loss_is_from_summed_counts(tmp_path: Path) -> None:
+    """Combined recall is summed TP over summed truth, not a mean of rates."""
+    a = Sample("a", write(tmp_path / "a.csv", extended()))
+    b = Sample("b", write(tmp_path / "b.csv", extended(2)))
+    model = Model([a, b])
+    key = model.key("SNP", subset="alllowmapandsegdupregions")
+    assert key == ("SNP", "*", "GRCh38_alllowmapandsegdupregions", "PASS")
+    assert model.count(key, "TRUTH.TOTAL", "combined") == 360
+    assert model.loss(key, "METRIC.Recall", "combined") == pytest.approx(1 - 330 / 360)
+    assert model.loss(key, "METRIC.Precision", "a") == pytest.approx(5 / 105)
+    assert model.size_bins()["D"] == [
+        ("Del 1-5 bp", "D1_5"),
+        ("Del 50+ bp", "D50_PLUS"),
     ]
-    assert ("low", 4, 3, 0, 0.75, 0.0) in charts
-    sizes = [row[0] for row in charts[charts.index(titles[2]) + 1 :]]
-    assert sizes == ["Del 1-5 bp", "Ins 1-5 bp", "Ins 16-25 bp", "Complex 1-5 bp"]
+    gc = [label for label, _ in model.gc_bins(DEFAULTS["gc_pattern"])]
+    assert gc == ["<15", "15-20", "20-25", ">85"]
 
 
-def test_single_sample_and_min_truth(
+def test_helpers() -> None:
+    """Region names lose reference prefixes; axis scales are round."""
+    assert norm_subset("GRCh38_MHC.bed.gz") == "MHC"
+    assert norm_subset("CHM13v2.0_MHC") == "MHC"
+    assert nice_scale(0.034) == (0.04, 0.01)
+    assert nice_scale(0) == (0.01, 0.002)
+
+
+def test_one_sample_has_no_combined_series(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """One sample has no combined rows; rows under --min-truth are not charted."""
-    files = {"s1.extended.csv": SAMPLE1}
-    output = run(monkeypatch, tmp_path, files, "--min-truth", "4")
+    """With one sample the combined tab has no pooled columns."""
+    a = write(tmp_path / "s1.extended.csv", extended())
+    monkeypatch.chdir(tmp_path)
+    run(monkeypatch, a, "--label", "raw", "--title", "Run 7")
+    output = tmp_path / "strata_summary_raw.xlsx"
     book = load_workbook(output)
-    assert {row[0] for row in rows(book["Metrics"])[1:]} == {"s1"}
-    charted = [row[0] for row in rows(book["Charts"])[2:] if row[0]]
-    assert charted == ["SNP by stratum, PASS", "Whole genome"]
+    assert book["Charts"]["B1"].value == "Run 7"
+    heads = [c.value for c in book["combined"][1]]
+    assert not any(str(h).endswith(".combined") for h in heads)
+
+
+def test_config_and_list_subsets(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--write-config writes the defaults; --list-subsets prints region names."""
+    config = tmp_path / "config.json"
+    run(monkeypatch, "--write-config", config)
+    assert json.loads(config.read_text()) == DEFAULTS
+    a = write(tmp_path / "s1.extended.csv", extended())
+    run(monkeypatch, a, "--list-subsets")
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0] == "*"
+    assert "GRCh38_segdups" in printed
 
 
 @pytest.mark.parametrize(
-    ("files", "message"),
+    ("names", "rows", "header", "config", "message"),
     [
-        ({"combined.extended.csv": SAMPLE1, "s.csv": SAMPLE2}, "'combined'"),
-        ({"s.raw.extended.csv": SAMPLE1, "s.extended.csv": SAMPLE2}, "'s'"),
-        ({"s.csv": "SNP,*,*,PASS,*,QUAL,*,1,x,0,1,1,0\n"}, "integer counts"),
+        (["combined.extended.csv"], None, HEADER, None, "is reserved"),
+        (["s.raw.extended.csv", "S.extended.csv"], None, HEADER, None, "not unique"),
+        (
+            ["s.csv"],
+            [line("SNP", "*", "x", "PASS", 1, 1, 1, 0)],
+            HEADER,
+            None,
+            "No PASS rows",
+        ),
+        (
+            ["s.csv"],
+            [["SNP", "*", "*", "PASS", "*", "Q", "*", *[1] * 12, "x"]],
+            HEADER,
+            None,
+            "integer counts",
+        ),
+        (
+            ["s.summary.csv"],
+            [],
+            HEADER[:4] + ["TRUTH.TOTAL"],
+            None,
+            "missing METRIC.Recall",
+        ),
+        (["s.csv"], [], ["Type", "Filter", "TRUTH.TOTAL"], None, "missing Subtype"),
+        (["s.csv"], None, HEADER, {"regions": [["only label"]]}, "[label, subset]"),
+        (["s.csv"], None, HEADER, {"colours": []}, "Unknown setting"),
+        (["s.csv"], None, HEADER, {"gc_pattern": "gc(\\d+)"}, "two groups"),
     ],
 )
 def test_invalid_input_exits_1(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
-    files: dict,
+    names: list[str],
+    rows: list[list] | None,
+    header: list[str],
+    config: dict | None,
     message: str,
 ) -> None:
-    """Reserved or duplicate sample names and non-integer counts exit 1."""
-    extra = ("--label", "raw") if "s.raw.extended.csv" in files else ()
+    """Bad names, counts, columns and config exit 1 with a clear message."""
+    data = extended() if rows is None else rows
+    paths = [write(tmp_path / name, data, header) for name in names]
+    extra: list[str | Path] = ["--label", "raw", "--output", tmp_path / "r.xlsx"]
+    if config is not None:
+        (tmp_path / "c.json").write_text(json.dumps(config))
+        extra += ["--config", tmp_path / "c.json"]
     with pytest.raises(SystemExit) as exit_info:
-        run(monkeypatch, tmp_path, files, *extra)
+        run(monkeypatch, *paths, *extra)
     assert exit_info.value.code == 1
     assert message in caplog.text
-
-
-def test_summary_csv_is_rejected(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A summary.csv lacks the stratum columns."""
-    (tmp_path / "s.summary.csv").write_text("Type,Filter,TRUTH.TOTAL\nSNP,PASS,1\n")
-    argv = ["summarise-strata", str(tmp_path / "s.summary.csv")]
-    monkeypatch.setattr(sys, "argv", [*argv, "--output", str(tmp_path / "r.xlsx")])
-    with pytest.raises(SystemExit):
-        main()
-    assert "missing Subtype" in caplog.text

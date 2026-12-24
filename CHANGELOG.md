@@ -7,7 +7,7 @@
 - Feature: Add `--sample_sex_csv` to pass each sample's sex to hap.py `--gender`.
 - Feature: Add `--stratification_tsv` to run hap.py with native `--stratification` for per-stratum recall, precision and F1 in each sample's `extended.csv`, such as GIAB v3.5 stratifications.
 - Feature: Split hap.py's 16+ bp indel size bins at 25 and 49 bp: `16_25`, `26_49` and `50_PLUS`.
-- Feature: With `--stratification_tsv`, write `strata_summary_<label>.xlsx`: per-sample and pooled metrics with loss charts. Skip with `--skip_strata_summary`; failures only warn.
+- Feature: With `--stratification_tsv`, write `strata_summary_<label>.xlsx` (failures generate warnings). Skip with `--skip_strata_summary`.
 - Improvement: Default `--max_cpus` to 8 instead of 16.
 - Improvement: Default hap.py `--threads` to the task's CPUs instead of every core on the node.
 - Improvement: Document testing a branch with a container built from it.
