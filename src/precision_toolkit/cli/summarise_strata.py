@@ -69,6 +69,7 @@ RATIOS = [*RATES, "METRIC.Frac_NA"]
 COUNTS = ["TRUTH.TOTAL", "TRUTH.TP", "TRUTH.FN", "QUERY.TOTAL", "QUERY.TP", "QUERY.FP"]
 COUNTS += ["QUERY.UNK", "FP.gt", "FP.al"]
 CHART_COUNTS = ["TRUTH.TOTAL", "TRUTH.FN", "QUERY.FP"]
+TABLE_COUNTS = ["TRUTH.TP", "TRUTH.FN", "QUERY.FP"]
 ID_COLUMNS = {*KEYS, "Genotype", "QQ.Field", "QQ"}
 COMBINED = "combined"
 RESERVED = {COMBINED, "charts", "chart data"}
@@ -94,7 +95,8 @@ POOLED_NOTE = 1
 NOTES = [
     " ".join(note.split())
     for note in """
-Loss = 100% - metric. FN = missed truth variant; FP = incorrect call.
+Loss = 100% - metric. TP = true positive (TRUTH.TP); FN = false negative (TRUTH.FN);
+FP = false positive (QUERY.FP).
 
 Combined recall = summed TRUTH.TP / summed TRUTH.TOTAL.
 Combined precision = summed QUERY.TP / (summed QUERY.TP + QUERY.FP).
@@ -833,25 +835,15 @@ class Report:
     def table(self, col0: int, items: list[Item]) -> int:
         """Write a summary table linked to the combined tab; return the next row."""
         ws, r = self.ch, 5
-        heads = ["Variant", "Sample", "Recall", "Precision", "F1"]
-        header(
-            ws,
-            4,
-            col0,
-            [
-                *heads,
-                "True Positive (TP)",
-                "False Negative (FN)",
-                "False Positive (FP)",
-            ],
-            2,
-        )
+        heads = ["Variant", "Sample", "Recall", "Precision", "F1", "TP", "FN", "FP"]
+        header(ws, 4, col0, heads, 2)
+        ws.row_dimensions[4].height = ROW_HEIGHT
         for label, key in items:
             for who in self.m.series:
                 bold = who == COMBINED
                 put(ws, f"{col_letter(col0)}{r}", label)
                 put(ws, f"{col_letter(col0 + 1)}{r}", who)
-                for i, x in enumerate(RATES + CHART_COUNTS, start=col0 + 2):
+                for i, x in enumerate(RATES + TABLE_COUNTS, start=col0 + 2):
                     q, ref = self.ref(f"{x}.{who}", key), f"{col_letter(i)}{r}"
                     if x in RATES:
                         put(

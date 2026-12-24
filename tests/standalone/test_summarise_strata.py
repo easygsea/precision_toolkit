@@ -111,6 +111,11 @@ def test_two_samples_build_every_tab(
     assert combined.max_row == 1 + len(extended()) - het_rows
     charts = book["Charts"]
     titles = [c.title.tx.rich.p[0].r[0].t for c in charts._charts]
+    assert [c.value for c in charts[4][1:9]] == [
+        *("Variant", "Sample", "Recall", "Precision", "F1", "TP", "FN", "FP")
+    ]
+    tp_col = heads.index("TRUTH.TP.s1") + 1
+    assert charts["G5"].value == f"=combined!{combined.cell(1, tp_col).column_letter}2"
     assert "INDEL by size: recall loss" in titles
     assert "SNP by region: F1 loss" in titles
     assert "GC content, both samples: F1 loss" in titles
