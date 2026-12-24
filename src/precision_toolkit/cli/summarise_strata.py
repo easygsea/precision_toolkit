@@ -77,7 +77,7 @@ SIZE_BIN = re.compile(r"([DI])(\d+)_(\d+|PLUS)")
 BAD_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
 SHEET_NAME_LIMIT, PAIR, HIGH_GC, MIN_GC_BINS = 31, 2, 50, 3
 MAX_LABELLED_BARS, MAX_PRECISE_BARS, FEW_BARS, WRAP_NOTE = 16, 12, 6, 230
-METRIC_TOLERANCE, SMALL_LOSS, FINE_STEP = 1e-4, 0.001, 0.0001
+SMALL_LOSS, FINE_STEP = 0.001, 0.0001
 
 SAMPLE_COLORS = ["257DE0", "F47230", "00B894", "F2A600", "EE7FAC", "008A17"]
 SAMPLE_COLORS += ["6A4CE2", "A0522D", "00A3B4", "C0392B"]
@@ -170,7 +170,7 @@ class Sample:
         ]
         self.col = {h: col_letter(i + 1) for i, h in enumerate(head)}
         self.index: dict[Key, int] = {}
-        self.data: dict[Key, dict[str, Any]] = {}
+        self.data: dict[Key, dict[str, int]] = {}
         at = {h: i for i, h in enumerate(head)}
         split = [at[c] for c in ("Genotype", "QQ") if c in at]
         for number, row in enumerate(self.rows, start=2):
@@ -181,34 +181,19 @@ class Sample:
             if key in self.index:
                 raise ValueError(f"{path} repeats stratum {', '.join(key)}")
             self.index[key] = number
-            self.data[key] = record = {c: row[at[c]] for c in RATIOS + COUNTS}
+            self.data[key] = {}
             for column in COUNTS:
-                value = record[column]
+                value = row[at[column]]
                 if value in (None, "."):
                     value = 0
-                elif isinstance(value, float) and value.is_integer():
-                    value = int(value)
-                if not isinstance(value, int) or value < 0:
+                if isinstance(value, str) or value < 0 or value != int(value):
                     raise ValueError(
                         f"{path} row {number}: {column} needs integer counts >= 0, "
                         f"not {value!r}"
                     )
-                row[at[column]] = record[column] = value
+                row[at[column]] = self.data[key][column] = int(value)
         if not self.index:
             raise ValueError(f"{path} has no rows with Genotype * and QQ *")
-        data = self.data.values()
-        checks = [(d[RECALL], d["TRUTH.TP"], d["TRUTH.TOTAL"]) for d in data]
-        checks += [
-            (d[PRECISION], d["QUERY.TP"], d["QUERY.TP"] + d["QUERY.FP"]) for d in data
-        ]
-        if bad := sum(
-            abs(top / bottom - value) > METRIC_TOLERANCE
-            for value, top, bottom in checks
-            if bottom and isinstance(value, (int, float))
-        ):
-            LOGGER.warning(
-                "%s: %d recall or precision values do not match their counts", name, bad
-            )
 
 
 def sheet_name(name: str, taken: set[str]) -> str:
@@ -967,13 +952,12 @@ class Report:
             self.next_row(height)
 
         if self.gc:
-            pool = m.pool
-            items = [
-                (f"{t}, GC {lab}%", ks[i])
-                for lab, ks in self.gc_items
-                for i, t in enumerate(types)
-            ]
-            scale = scale_of(m.loss(key, x, pool) for _, key in items for x in RATES)
+            scale = scale_of(
+                m.loss(key, x, m.pool)
+                for _, keys in self.gc_items
+                for key in keys
+                for x in RATES
+            )
             nf = "0.0%" if scale[1] >= SMALL_LOSS else "0.00%"
             for j, (col, word, _) in enumerate(PANELS):
                 series = self.by_type(2 + j * len(types))
