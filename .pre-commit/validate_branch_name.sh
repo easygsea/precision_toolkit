@@ -9,8 +9,8 @@ branch="${BRANCH_NAME:-$(git rev-parse --abbrev-ref HEAD)}"
 task='[A-Za-z0-9]+([_-][A-Za-z0-9]+)*'
 
 [[ $branch == HEAD || $branch == main ]] && exit 0
-[[ $branch =~ ^(feature|hotfix|improvement|copilot)/$task$ ]] && exit 0
+[[ $branch =~ ^(bugfix|feature|hotfix|improvement)/$task$ ]] && exit 0
 
 echo "ERROR: Invalid branch name: '$branch'
-Use (feature|hotfix|improvement|copilot)/brief_description." >&2
+Use (bugfix|feature|hotfix|improvement)/brief_description." >&2
 exit 1

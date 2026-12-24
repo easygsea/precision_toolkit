@@ -15,3 +15,4 @@ tests_data/contamination/population_variants.vcf.gz.tbi
 
 # Written into fixtures by tests/standalone/test_plot_gene_boxplots_call.py
 tests/standalone/data/failure_threshold_*_boxplot*.png
+/precision_toolkit.sif

@@ -46,10 +46,18 @@ enum ConfidenceIntervalMethod {
     wilson,
 }
 
-def validate_genome_ref(genome_ref) {
-    if (!file(genome_ref).exists()) {
+def genome_reference(engine, genome_ref) {
+    if (engine == 'wittyer') {
+        return null
+    }
+    if (!genome_ref) {
+        throw new IllegalArgumentException("genome_ref parameter is required for ${engine} engine")
+    }
+    def reference = file(genome_ref)
+    if (!reference.exists()) {
         throw new IllegalArgumentException("Invalid 'genome_ref': ${genome_ref}. " + "File does not exist.")
     }
+    return reference
 }
 
 // Function to validate engine selection
@@ -81,6 +89,25 @@ def validate_ci_method(method) {
     validate_enum_value([method], ConfidenceIntervalMethod)
 }
 
+def validate_happy_inputs(files, engine, happy_options) {
+    files
+        .findAll { _name, path -> path }
+        .each { name, path ->
+            if (engine != 'happy') {
+                throw new IllegalArgumentException("'${name}' requires 'variant_benchmark_engine' happy, not ${engine}.")
+            }
+            if (!file(path).isFile()) {
+                throw new IllegalArgumentException("Invalid '${name}': ${path}. File does not exist.")
+            }
+        }
+    if (files.stratification_tsv && happy_options =~ /(^|\s)--no-write-counts(\s|$)/) {
+        throw new IllegalArgumentException("'stratification_tsv' cannot be used with '--no-write-counts' in 'happy_options', which stops hap.py writing per-stratum counts.")
+    }
+    if (files.sample_sex_csv && happy_options =~ /(^|\s)--gender(\s|=|$)/) {
+        throw new IllegalArgumentException("'sample_sex_csv' cannot be used with '--gender' in 'happy_options'.")
+    }
+}
+
 include { prepare_variant_benchmark_inputs } from '../subworkflows/prepare_variant_benchmark_inputs'
 include { variant_benchmark_workflow } from '../subworkflows/variant_benchmark'
 
@@ -90,11 +117,11 @@ workflow variant_benchmark {
     validate_happy_engine(params.happy_engine)
     validate_tp_method(params.concordance_tp)
     validate_ci_method(params.ci_method)
-    if (params.variant_benchmark_engine in ['happy', 'sompy', 'truvari']) {
-        validate_genome_ref(params.genome_ref)
-    }
+    validate_happy_inputs([stratification_tsv: params.stratification_tsv, confident_regions_csv: params.confident_regions_csv, sample_sex_csv: params.sample_sex_csv], params.variant_benchmark_engine, params.happy_options)
+    def reference = genome_reference(params.variant_benchmark_engine, params.genome_ref)
     def variant_benchmark_inputs = prepare_variant_benchmark_inputs()
     variant_benchmark_workflow(
+        reference,
         variant_benchmark_inputs.vcf_pairs,
         variant_benchmark_inputs.vcf_tbi_pairs,
         variant_benchmark_inputs.curated_vcf_pairs,

@@ -1,7 +1,7 @@
 """Summarize and compute diagnostic metrics from VCF comparisons.
 
 Usage:
-    summarize-diagnostic-metrics --engine <engine> --raw-files <raw_files>
+    summarise-diagnostic-metrics --engine <engine> --raw-files <raw_files>
     --curated-files <curated_files> --prefix <prefix> --metrics <metrics>
     --tp-method <concordance true positive method: truth, query, or min>
     --decimals <number of decimal places>
@@ -10,7 +10,7 @@ Usage:
     --include_all-data-csv <"true" or "false">
 
 Example:
-    summarize-diagnostic-metrics --engine happy --raw-files A.raw.summary.csv
+    summarise-diagnostic-metrics --engine happy --raw-files A.raw.summary.csv
     B.raw.summary.csv --curated-files A.curated.summary.csv B.curated.summary.csv
     --prefix diagnostic_metrics --metrics concordance sensitivity precision f1_score
     --tp-method min --decimals 1 --ci-method wilson --ci-level 0.95
@@ -69,7 +69,7 @@ def generate_all_data_csv(
 
 
 def main() -> None:
-    """Summarize diagnostic metrics; returns CSV, Markdown, and Word outputs."""
+    """Summarise diagnostic metrics; returns CSV, Markdown, and Word outputs."""
     parser = argparse.ArgumentParser(
         description=("Summarize and compute diagnostic metrics from VCF comparisons.")
     )

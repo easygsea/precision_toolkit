@@ -1,8 +1,8 @@
 # Containerized Tools
 
 The Precision Toolkit image (Linux, amd64 only) bundles these tools.
-[Download it](../../README.md#using-containerized-tools) or reuse a workflow's cached
-copy, and bind your data paths
+[Use the SIF installed with the code](../../README.md#quick-start) or a workflow's
+cached copy, and bind your data paths
 ([bind paths](https://apptainer.org/docs/user/main/bind_paths_and_mounts.html#user-defined-bind-paths)):
 
 ```bash
@@ -19,7 +19,7 @@ apptainer exec -B "$(pwd)" /path/to/precision_toolkit.sif bcftools view <input_v
 - [`d2`](https://github.com/terrastruct/d2/blob/v0.7.0/README.md) 0.7.0: diagram
   compiler
 - [`hap.py`](https://github.com/Illumina/hap.py/blob/v0.3.15/README.md) 0.3.15: small
-  variant benchmarking
+  variant benchmarking, with indel size bins split at 25 and 49 bp
 - [`htslib`](https://github.com/samtools/htslib/blob/1.21/README.md) 1.21: HTS library,
   `bgzip`, `tabix`
 - [`mafft`](https://mafft.cbrc.jp/alignment/software) 7.505-1: multiple sequence

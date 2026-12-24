@@ -1,4 +1,4 @@
-"""Tests for the summarize_diagnostic_metrics script."""
+"""Tests for the summarise_diagnostic_metrics script."""
 
 import subprocess
 from pathlib import Path
@@ -38,10 +38,10 @@ def curated_summary_files(test_data_dir: Path) -> list[Path]:
     ]
 
 
-def test_summarize_diagnostic_metrics(
+def test_summarise_diagnostic_metrics(
     tmp_path: Path, raw_summary_files: list[Path], curated_summary_files: list[Path]
 ) -> None:
-    """Test the summarize_diagnostic_metrics script."""
+    """Test the summarise_diagnostic_metrics script."""
     output_prefix = tmp_path / "diagnostic_metrics"
     output_csvs = [
         output_prefix.with_name(f"{output_prefix.name}_happy_{prefix}_{metric}.csv")
@@ -57,7 +57,7 @@ def test_summarize_diagnostic_metrics(
 
     subprocess.run(
         [
-            "summarize-diagnostic-metrics",
+            "summarise-diagnostic-metrics",
             "--engine",
             "happy",
             "--raw-files",

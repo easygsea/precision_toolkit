@@ -1,6 +1,6 @@
 [project]
 name = "precision-toolkit"
-version = "1.5.6"
+version = "1.5.7"
 description = "An integrated toolset to support clinical validation"
 readme = "README.md"
 requires-python = ">=3.11,<4"
@@ -45,7 +45,8 @@ plot-dragen-metrics = "precision_toolkit.cli.plot_dragen_metrics:main"
 plot-gene-boxplots = "precision_toolkit.cli.plot_gene_boxplots:main"
 plot-signal-correlation = "precision_toolkit.cli.plot_signal_correlation:main"
 plot-target-tracts = "precision_toolkit.cli.plot_target_tracts:main"
-summarize-diagnostic-metrics = "precision_toolkit.cli.summarize_diagnostic_metrics:main"
+summarise-diagnostic-metrics = "precision_toolkit.cli.summarise_diagnostic_metrics:main"
+summarise-strata = "precision_toolkit.cli.summarise_strata:main"
 
 [tool.pytest.ini_options]
 testpaths = [
@@ -101,6 +102,8 @@ preview-features = ["malware-check", "audit-command"]
 
 [tool.uv.audit]
 malware-check = true
+# Unfixed Pillow ImageMath advisory; precision toolkit doesn't use ImageMath.
+ignore-until-fixed = ["GHSA-rr9w-vmjp-9cg9"]
 
 [build-system]
 requires = ["uv_build>=0.10.7,<0.14.0"]

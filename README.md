@@ -24,13 +24,17 @@ listed in [Containerized Tools](./docs/containerized_tools/README.md).
 
 ## Quick Start
 
-1. Clone the [release](https://github.com/easygsea/precision_toolkit/tags) you need:
+1. Install a [release](https://github.com/easygsea/precision_toolkit/tags) with its
+   container (v1.5.1+; older releases use the Quay image in that tag's README):
 
    ```bash
-   git clone --branch v1.5.6 https://github.com/easygsea/precision_toolkit.git
+   git clone --branch v1.5.7 https://github.com/easygsea/precision_toolkit.git &&
+   cd precision_toolkit &&
+   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.7 &&
+   perl -pi -e 's|oras://[^"]*|$ENV{PWD}/precision_toolkit.sif|' nextflow.config
    ```
 
-2. Run one or more workflows, for example:
+2. Run one or more workflows from any directory, for example:
 
    ```bash
    nextflow run <path/to/precision_toolkit>/main.nf \
@@ -42,28 +46,14 @@ listed in [Containerized Tools](./docs/containerized_tools/README.md).
        --output_dir output_precision_toolkit
    ```
 
-> Nextflow pulls the tested SIF anonymously from GHCR, possibly caching a copy per work
-> directory ([docs](https://nextflow.io/docs/latest/container.html)). To share one,
-> export `NXF_APPTAINER_CACHEDIR=/shared/nextflow_apptainer_cache` or set
-> `apptainer.cacheDir` in `nextflow.config`. [Deployments](deployment/README.md) already
-> use a local SIF.
-
 ### Using Containerized Tools
 
-1. Use a cached image (see above) or pull the one matching your checkout tag. From
-   v1.5.1 onward, no login is needed; older releases use the Quay image in that tag's
-   README.
+Run a tool from the installed SIF
+([apptainer exec](https://apptainer.org/docs/user/main/cli/apptainer_exec.html)):
 
-   ```bash
-   apptainer pull precision_toolkit.sif oras://ghcr.io/easygsea/precision_toolkit:v1.5.6
-   ```
-
-2. Run a tool inside the container
-   ([apptainer exec](https://apptainer.org/docs/user/main/cli/apptainer_exec.html)):
-
-   ```bash
-   apptainer exec -B <data_path> precision_toolkit.sif manual-diagnostic-metric-curation -h
-   ```
+```bash
+apptainer exec -B <data_path> <path/to/precision_toolkit>/precision_toolkit.sif manual-diagnostic-metric-curation -h
+```
 
 `liftover_sv_vcf.sh` runs from source without a container.
 
@@ -107,11 +97,15 @@ Workflows run locally with the default `standard` profile or on SLURM with
 `-profile slurm`, processing samples in parallel where possible.
 
 - Most tasks request 2 CPUs and 4 GB. Resource-intensive tasks scale per retry: 4 CPUs,
-  8 GB, 4 hours; then 6 CPUs, 16 GB, 8 hours; then up to 8 CPUs, 32 GB, 12 hours. Under
-  `standard`, their time limit is 24 hours on every attempt.
+  8 GB, 4 hours; then 6 CPUs, 16 GB, 8 hours; then at least 8 CPUs, 32 GB, and 12 hours,
+  subject to the configured per-task limits. With defaults, later attempts request 8
+  CPUs, 32 GB, and 12 hours.
 - They retry up to 5 times on exit status 104, 134, 137, 139, 140 or 143 (out of memory
   or time, or killed by the scheduler). Other failures stop the run.
-- `--max_cpus` (default: 16) and `--max_memory` (default: 64 GB) cap any task.
+- `--max_cpus` (default: 8), `--max_memory` (default: 32 GB) and `--max_hours` (default:
+  12h) cap per-task CPU, memory, and time.
+- On SLURM, hap.py requests the configured `--max_cpus`, `--max_memory`, and
+  `--max_hours` on every attempt.
 - On SLURM, the optional `--slurm_account` sets the billing account (not your login) and
   `--slurm_queue` the partition.
 
@@ -138,7 +132,7 @@ git config core.commentChar ';'
 uv run pre-commit run --all-files
 ```
 
-Name branches `(feature|hotfix|improvement|copilot)/brief_description`. Start commit
+Name branches `(bugfix|feature|hotfix|improvement)/brief_description`. Start commit
 subjects with `#<issue>`; `core.commentChar` stops Git from discarding them as comments.
 The first run needs network access, and `uv` must support the audit and malware checks
 configured in [pyproject.toml](./pyproject.toml).
@@ -197,6 +191,20 @@ excluded) with Apptainer and `sudo`, and prints its path under `$RUNNER_TEMP` or
 `$HOME/.cache/precision_toolkit_image`. It needs Docker only when `base/` has no image
 matching the builder, `Dockerfile`, `pyproject.toml` and `uv.lock`; the toolkit's own
 version is ignored for this match.
+
+### Testing a Branch with Its Container
+
+Run a branch with its own SIF via `-with-apptainer`, which overrides the release image
+in `nextflow.config`. Download the one-day `precision_toolkit` artifact of the branch's
+latest CI run from its Actions page (then unzip) or with the
+[GitHub CLI](https://cli.github.com/); otherwise build it locally with
+`src/test_image.sh`, which needs Apptainer, `sudo` and Docker:
+
+```bash
+gh run download <run-id> -n precision_toolkit && sif=$PWD/precision_toolkit.sif
+# or: sif=$(src/test_image.sh | tail -n 1)
+nextflow run main.nf -with-apptainer "$sif" --workflows variant_benchmark ...
+```
 
 # Citation
 
