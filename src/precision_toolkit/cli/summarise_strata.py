@@ -5,11 +5,6 @@ Usage:
     [--label <label>] [--min-truth <n>] [--title <title>] [--config <json>]
     summarise-strata <sample.extended.csv> [...] --list-subsets
     summarise-strata --write-config <json>
-
-Tabs: raw rows per sample, ``combined``, Charts, and Chart data.
-
-``--config`` overrides DEFAULTS: regions are [chart label, hap.py Subset] pairs;
-gc_pattern defines low and high GC bounds.
 """
 
 import argparse
@@ -149,9 +144,9 @@ def sample_name(path: Path, label: str | None) -> str:
 class Sample:
     """One hap.py extended.csv: raw rows plus Genotype * and QQ * counts."""
 
-    def __init__(self, name: str, path: Path) -> None:
+    def __init__(self, name: str, path: Path, sheet: str | None = None) -> None:
         """Read ``path``, raising ValueError on unusable input."""
-        self.name, self.path = name, path
+        self.name, self.path, self.sheet = name, path, sheet or name
         opener = gzip.open if path.name.endswith(".gz") else open
         try:
             with opener(path, "rt", newline="", encoding="utf-8-sig") as handle:
@@ -188,7 +183,9 @@ class Sample:
             for column, value in [(c, record[c]) for c in COUNTS]:
                 if value in (None, "."):
                     record[column] = 0
-                elif not isinstance(value, int) or value < 0:
+                elif isinstance(value, float) and value.is_integer():
+                    record[column] = value = int(value)
+                if not isinstance(value, int) or value < 0:
                     raise ValueError(
                         f"{path} row {number}: {column} needs integer counts >= 0, "
                         f"not {value!r}"
@@ -210,26 +207,36 @@ class Sample:
             )
 
 
+def sheet_name(name: str, taken: set[str]) -> str:
+    """Return ``name`` as a valid Excel sheet name not in ``taken`` (lower case)."""
+    base = BAD_SHEET_CHARS.sub("_", name).strip("'") or "sample"
+    sheet, n = base[:SHEET_NAME_LIMIT], 1
+    while sheet.lower() in taken:
+        n += 1
+        tag = f"~{n}"
+        sheet = base[: SHEET_NAME_LIMIT - len(tag)] + tag
+    return sheet
+
+
 def read_samples(paths: Sequence[Path], label: str | None) -> list[Sample]:
-    """Return one Sample per path with unique, sheet-safe names."""
+    """Return one Sample per path with a unique name and sheet name."""
     seen: set[str] = set()
+    sheets = set(RESERVED)
     samples = []
     for path in paths:
         name = sample_name(path, label)
-        quote = name[:1] == "'" or name[-1:] == "'"
-        if (
-            not name
-            or len(name) > SHEET_NAME_LIMIT
-            or BAD_SHEET_CHARS.search(name)
-            or quote
-        ):
-            raise ValueError(f"Sample name '{name}' of {path} cannot be a sheet name")
-        if name.lower() in RESERVED:
+        if not name:
+            raise ValueError(f"{path} gives an empty sample name")
+        if name.lower() == COMBINED:
             raise ValueError(f"Sample name '{name}' of {path} is reserved")
         if name.lower() in seen:
             raise ValueError(f"Sample name '{name}' of {path} is not unique")
         seen.add(name.lower())
-        samples.append(Sample(name, path))
+        sheet = sheet_name(name, sheets)
+        sheets.add(sheet.lower())
+        if sheet != name:
+            LOGGER.info("Sample %s is on sheet %s", name, sheet)
+        samples.append(Sample(name, path, sheet))
     return samples
 
 
@@ -419,6 +426,7 @@ class Report:
         book._named_styles["Normal"].font = book._fonts[0]
         self.dropped: list[str] = []
         self.absent: list[str] = []
+        self.fallback = False
         self.next, self.row, self.on_page = 4, 0, 0
         self.colors = [
             SAMPLE_COLORS[i % len(SAMPLE_COLORS)] for i in range(len(model.names))
@@ -440,7 +448,7 @@ class Report:
     def write_samples(self) -> None:
         """Copy each sample's hap.py rows to its own tab."""
         for s in self.m.samples:
-            ws = self.wb.create_sheet(s.name)
+            ws = self.wb.create_sheet(s.sheet)
             for row in [s.header, *s.rows]:
                 ws.append(row)
             for i, h in enumerate(s.header):
@@ -490,7 +498,7 @@ class Report:
             return f"{self.cc[f'{column}.{who}']}{r}"
 
         def raw(s: Sample, column: str) -> str:
-            return f"{quoted(s.name)}!{s.col[column]}{s.index[key]}"
+            return f"{quoted(s.sheet)}!{s.col[column]}{s.index[key]}"
 
         f = {k: f"={raw(here[0], k)}" for k in KEYS}
         for x in COUNTS:
@@ -627,9 +635,10 @@ class Report:
         )
         self._error_contexts()
         self.triples: list[tuple[str, list[Item], tuple[int, int], bool]] = []
+        regions = self._regions()
         for t in self.types:
-            regions = [(lab, m.key(t, subset=s)) for lab, s in cfg["regions"]]
-            self.triple(f"{t} by region", regions, True)
+            items = [(lab, m.key(t, subset=s)) for lab, s in regions]
+            self.triple(f"{t} by region", items, True)
         self.bins = m.size_bins()
         if "INDEL" in self.types:
             sizes = [(lab, m.key("INDEL", s)) for d in "DI" for lab, s in self.bins[d]]
@@ -643,6 +652,28 @@ class Report:
             cd.column_dimensions[column].width = width
         for i in range(6, 6 + 6 * len(m.series)):
             cd.column_dimensions[col_letter(i)].width = 16
+
+    def _regions(self) -> list[tuple[str, str]]:
+        """Return configured regions, or every other one if none fit."""
+        cfg, m = self.cfg, self.m
+        if any(m.key(t, subset=s) for _, s in cfg["regions"] for t in self.types):
+            return cfg["regions"]
+        skip = {norm_subset(s) for _, s in cfg["homopolymers"]}
+        skip |= {s for _, s in m.gc_bins(cfg["gc_pattern"])}
+        found = [
+            (short, short)
+            for short in m.subsets
+            if short != "*"
+            and short not in skip
+            and any(m.key(t, subset=short) for t in self.types)
+        ]
+        if found:
+            LOGGER.info(
+                "No configured region is in the input; charting all %d regions",
+                len(found),
+            )
+            self.fallback = True
+        return found or cfg["regions"]
 
     def _error_contexts(self) -> None:
         m, pool, types = self.m, self.m.pool, self.types
@@ -962,6 +993,11 @@ class Report:
         if self.dropped:
             few = f"Excluded from charts, fewer than {self.min_truth:,} true variants"
             notes.append(f"{few}: {'; '.join(self.dropped)}.")
+        if self.fallback:
+            notes.append(
+                "No configured region is in the input, so regions are charted "
+                "under their hap.py names. Use --config to choose and label them."
+            )
         if self.absent:
             notes.append(f"Not in the input files: {'; '.join(self.absent)}.")
         notes += [
@@ -1039,7 +1075,7 @@ def parse_args() -> argparse.Namespace:
     add(
         "--output",
         type=Path,
-        help="Output .xlsx (default: happy_strata_summary[_<label>].xlsx)",
+        help="Output .xlsx (default: strata_summary[_<label>].xlsx)",
     )
     add("--label", help="Drop .<label> from sample names, e.g. raw or curated")
     add("--min-truth", type=int, default=100, help="Least truth variants to chart")
@@ -1057,7 +1093,7 @@ def parse_args() -> argparse.Namespace:
     if not args.inputs:
         parser.error("give at least one hap.py extended.csv")
     suffix = f"_{args.label}" if args.label else ""
-    args.output = args.output or Path(f"happy_strata_summary{suffix}.xlsx")
+    args.output = args.output or Path(f"strata_summary{suffix}.xlsx")
     if not args.list_subsets and args.output.suffix.lower() != ".xlsx":
         parser.error(f"--output must be an .xlsx file, not {args.output}")
     if args.min_truth < 0:

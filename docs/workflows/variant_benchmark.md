@@ -372,8 +372,9 @@ low_mappability	Mappability/GRCh38_lowmappabilityall.bed.gz
   gives 0 or blank, and F1 is blank when recall and precision are both 0.
 - **Excel summary**: `strata_summary_<label>.xlsx` charts errors and recall, precision
   and F1 loss by region, indel size, homopolymer length and GC content, per sample and
-  pooled (summed counts). Groups with fewer than 100 truth variants are skipped.
-  Failures generate warnings only.
+  pooled (summed counts). Groups with fewer than 100 truth variants are skipped. Regions
+  are GIAB subsets by name; if none is in the index, every region is charted under its
+  own name. Failures generate warnings only.
 
 ### Variant Benchmark Output
 

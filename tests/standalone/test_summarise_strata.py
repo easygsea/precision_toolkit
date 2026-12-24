@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from precision_toolkit.cli.summarise_strata import (
     DEFAULTS,
@@ -231,3 +231,67 @@ def test_invalid_input_exits_1(
         run(monkeypatch, *paths, *extra)
     assert exit_info.value.code == 1
     assert message in caplog.text
+
+
+def chart_titles(book: Workbook) -> list[str]:
+    """Return the titles of the charts on the Charts tab."""
+    return [c.title.tx.rich.p[0].r[0].t for c in book["Charts"]._charts]
+
+
+def test_whole_number_float_counts_are_accepted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Counts written as 1000.0 read as integers; 1.5 is still refused."""
+    rows = extended()
+    for row in rows:
+        row[11:20] = [float(v) for v in row[11:20]]
+    a = write(tmp_path / "s1.extended.csv", rows)
+    output = tmp_path / "r.xlsx"
+    run(monkeypatch, a, "--output", output)
+    assert "SNP by region: F1 loss" in chart_titles(load_workbook(output))
+    sample = Sample("s1", a)
+    assert sample.data[("SNP", "*", "*", "PASS")]["TRUTH.TOTAL"] == 1000
+    rows[0][11] = 1.5
+    with pytest.raises(ValueError, match="integer counts"):
+        Sample("s1", write(tmp_path / "bad.csv", rows))
+
+
+def test_long_sample_names_get_short_unique_sheets(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Names over 31 characters keep their full name but get a shortened tab."""
+    long = "HG002_NA24385_WGS_30x_PCRfree_rep"
+    a = write(tmp_path / f"{long}1.raw.extended.csv", extended())
+    b = write(tmp_path / f"{long}2.raw.extended.csv", extended(2))
+    output = tmp_path / "r.xlsx"
+    run(monkeypatch, a, b, "--label", "raw", "--output", output)
+    book = load_workbook(output)
+    first, second = long[:31], long[:29] + "~2"
+    assert book.sheetnames[:2] == [first, second]
+    combined = book["combined"]
+    assert combined["A2"].value == f"='{first}'!A2"
+    heads = [c.value for c in combined[1]]
+    assert f"TRUTH.TP.{long}2" in heads
+    assert f"METRIC.Recall.{long}2_minus_{long}1" in heads
+
+
+def test_regions_fall_back_to_input_names(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With no configured region in the input, every other region is charted."""
+    rows = [r for r in extended() if r[2] == "*"]
+    for kind in ("SNP", "INDEL"):
+        rows.append(line(kind, "*", "not_in_all_difficult", "PASS", 800, 795, 790, 2))
+        rows.append(line(kind, "*", "low_mappability", "PASS", 150, 140, 135, 6))
+        rows.append(line(kind, "*", "gc15to20_slop50", "PASS", 200, 194, 190, 2))
+    a = write(tmp_path / "s1.extended.csv", rows)
+    output = tmp_path / "r.xlsx"
+    run(monkeypatch, a, "--output", output)
+    book = load_workbook(output)
+    assert "SNP by region: F1 loss" in chart_titles(book)
+    labels = [c.value for c in book["Chart data"]["A"]]
+    assert {"not_in_all_difficult", "low_mappability"} <= set(labels)
+    assert "gc15to20_slop50" not in labels
+    notes = [c.value for c in book["Charts"]["B"] if isinstance(c.value, str)]
+    assert any("charted under their hap.py names" in n for n in notes)
+    assert not any("by region" in n for n in notes if "Not in the input" in n)
