@@ -46,10 +46,18 @@ enum ConfidenceIntervalMethod {
     wilson,
 }
 
-def validate_genome_ref(genome_ref) {
-    if (!file(genome_ref).exists()) {
+def genome_reference(engine, genome_ref) {
+    if (engine == 'wittyer') {
+        return null
+    }
+    if (!genome_ref) {
+        throw new IllegalArgumentException("genome_ref parameter is required for ${engine} engine")
+    }
+    def reference = file(genome_ref)
+    if (!reference.exists()) {
         throw new IllegalArgumentException("Invalid 'genome_ref': ${genome_ref}. " + "File does not exist.")
     }
+    return reference
 }
 
 // Function to validate engine selection
@@ -110,11 +118,10 @@ workflow variant_benchmark {
     validate_tp_method(params.concordance_tp)
     validate_ci_method(params.ci_method)
     validate_happy_inputs([stratification_tsv: params.stratification_tsv, confident_regions_csv: params.confident_regions_csv, sample_sex_csv: params.sample_sex_csv], params.variant_benchmark_engine, params.happy_options)
-    if (params.variant_benchmark_engine in ['happy', 'sompy', 'truvari']) {
-        validate_genome_ref(params.genome_ref)
-    }
+    def reference = genome_reference(params.variant_benchmark_engine, params.genome_ref)
     def variant_benchmark_inputs = prepare_variant_benchmark_inputs()
     variant_benchmark_workflow(
+        reference,
         variant_benchmark_inputs.vcf_pairs,
         variant_benchmark_inputs.vcf_tbi_pairs,
         variant_benchmark_inputs.curated_vcf_pairs,

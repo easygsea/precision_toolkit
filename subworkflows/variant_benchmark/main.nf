@@ -25,6 +25,7 @@ include {
 // Main variant benchmark workflow
 workflow variant_benchmark_workflow {
     take:
+    genome_ref_path
     vcf_pairs
     vcf_tbi_pairs
     curated_vcf_pairs
@@ -40,22 +41,17 @@ workflow variant_benchmark_workflow {
     def summary_files = []
     def summary_files_curated = []
 
+    def genome_fai_path = null
+    if (genome_ref_path) {
+        def index = file("${genome_ref_path}.fai")
+        genome_fai_path = index.exists() ? index : generate_fai(genome_ref_path).genome_fai
+    }
+
     // Run analysis based on selected engine
     if (params.variant_benchmark_engine == "happy") {
-        if (!params.genome_ref) {
-            error("genome_ref parameter is required for happy engine")
-        }
-
-        def genome_ref_path = file(params.genome_ref)
         def strata = stratification_inputs(params.stratification_tsv)
         def regions = confident_regions_by_sample(params.confident_regions_csv)
         def sexes = sample_sex_by_sample(params.sample_sex_csv)
-
-        // Check if .fai index file exists, if not generate it
-        def genome_fai_path = file("${params.genome_ref}.fai")
-        if (!genome_fai_path.exists()) {
-            genome_fai_path = generate_fai(genome_ref_path).genome_fai
-        }
 
         // Only run raw analysis if skip_raw is false
         if (!params.skip_raw) {
@@ -96,18 +92,6 @@ workflow variant_benchmark_workflow {
         }
     }
     else if (params.variant_benchmark_engine == "sompy") {
-        if (!params.genome_ref) {
-            error("genome_ref parameter is required for sompy engine")
-        }
-
-        def genome_ref_path = file(params.genome_ref)
-
-        // Check if .fai index file exists, if not generate it
-        def genome_fai_path = file("${params.genome_ref}.fai")
-        if (!genome_fai_path.exists()) {
-            genome_fai_path = generate_fai(genome_ref_path).genome_fai
-        }
-
         // Only run raw analysis if skip_raw is false
         if (!params.skip_raw) {
             summary_files = run_sompy_raw(
@@ -133,18 +117,6 @@ workflow variant_benchmark_workflow {
         }
     }
     else if (params.variant_benchmark_engine == "truvari") {
-        if (!params.genome_ref) {
-            error("genome_ref parameter is required for truvari engine")
-        }
-
-        def genome_ref_path = file(params.genome_ref)
-
-        // Check if .fai index file exists, if not generate it
-        def genome_fai_path = file("${params.genome_ref}.fai")
-        if (!genome_fai_path.exists()) {
-            genome_fai_path = generate_fai(genome_ref_path).genome_fai
-        }
-
         def enable_refine = params.enable_refine
         if (params.enable_refine && params.truvari_bench_options =~ /(^|\s)--sizemax(=|\s+)-1(\s|$)/) {
             log.warn(" truvari refine is disabled when --sizemax is -1 to avoid performance issues with large SVs.")

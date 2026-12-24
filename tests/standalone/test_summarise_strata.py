@@ -159,14 +159,21 @@ def test_exact_subset_names_win_over_ambiguous_aliases(tmp_path: Path) -> None:
 
 
 def test_pooled_loss_is_from_summed_counts(tmp_path: Path) -> None:
-    """Combined recall is summed TP over summed truth, not a mean of rates."""
+    """Unequal sample sizes and rates distinguish pooling from averaging."""
     a = Sample("a", write(tmp_path / "a.csv", extended()))
-    b = Sample("b", write(tmp_path / "b.csv", extended(2)))
+    subset = "GRCh38_alllowmapandsegdupregions"
+    b = Sample(
+        "b",
+        write(tmp_path / "b.csv", [line("SNP", "*", subset, "PASS", 240, 120, 90, 60)]),
+    )
     model = Model([a, b])
     key = model.key("SNP", subset="alllowmapandsegdupregions")
-    assert key == ("SNP", "*", "GRCh38_alllowmapandsegdupregions", "PASS")
+    assert key == ("SNP", "*", subset, "PASS")
     assert model.count(key, "TRUTH.TOTAL", "combined") == 360
-    assert model.loss(key, "METRIC.Recall", "combined") == pytest.approx(1 - 330 / 360)
+    assert model.loss(key, "METRIC.Recall", "combined") == pytest.approx(1 - 230 / 360)
+    assert model.loss(key, "METRIC.Precision", "combined") == pytest.approx(
+        1 - 190 / 255
+    )
     assert model.loss(key, "METRIC.Precision", "a") == pytest.approx(5 / 105)
     assert model.size_bins()["D"] == [
         ("Del 1-5 bp", "D1_5"),
